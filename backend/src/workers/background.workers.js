@@ -12,7 +12,7 @@ const { Worker }   = require('bullmq');
 const { getRedis } = require('../config/redis');
 
 const { runReminderScan }          = require('../services/reminder.service');
-const { generateCycles }           = require('../services/cycle_generation.service');
+const { processCycleGenerationJob } = require('../services/cycle_generation.service');
 const { runCycleLifecycle }        = require('../services/cycle_lifecycle.service');
 const { runTaskOverdueCheck }      = require('../services/task_overdue.service');
 const { runInviteCleanup }         = require('../services/invite_cleanup.service');
@@ -30,7 +30,7 @@ function createReminderWorker() {
 function createCycleGenerationWorker() {
   return new Worker(
     'cycle-generation-queue',
-    async (job) => generateCycles(job.data),
+    async (job) => processCycleGenerationJob(job.data),
     { connection: getRedis(), concurrency: 5 }
   );
 }

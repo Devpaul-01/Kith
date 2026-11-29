@@ -13,7 +13,10 @@ jest.mock('../../../src/utils/logger', () => ({
   info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
 }));
 
-const { generateCycles } = require('../../../src/services/cycle_generation.service');
+jest.mock('../../../src/queues', () => require('../../mocks/bullmq.mock'));
+
+const { generateCycles, runCycleGenerationMaintenance, processCycleGenerationJob } = require('../../../src/services/cycle_generation.service');
+const { __mockQueueAdd, __resetBullmqMock } = require('../../mocks/bullmq.mock');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 const CONTAINER_ID = 'container-1';
@@ -183,5 +186,64 @@ describe('services/cycle_generation.service — generateCycles', () => {
 
     const targetUpserts = mockSupabaseInstance.getCalls().filter((c) => c.method === 'upsert' && c.args[0]?.workspace_member_id);
     expect(targetUpserts).toHaveLength(0);
+  });
+});
+
+
+describe('services/cycle_generation.service — maintenance fan-out', () => {
+  beforeEach(() => {
+    mockSupabaseInstance.reset();
+    jest.clearAllMocks();
+    __resetBullmqMock();
+    __mockQueueAdd.mockImplementation(() => Promise.resolve({ id: 'mock-job-id' }));
+  });
+
+  it('enqueues one per-container job for every active recurring pool', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'pool-1' }, { id: 'pool-2' }], error: null });
+
+    await expect(runCycleGenerationMaintenance({ generate_months_ahead: 3 })).resolves.toEqual({ enqueued: 2, failed: 0 });
+
+    expect(__mockQueueAdd).toHaveBeenCalledTimes(2);
+    expect(__mockQueueAdd).toHaveBeenCalledWith('generate-cycles', { container_id: 'pool-1', generate_months_ahead: 3 }, { attempts: 3 });
+    expect(__mockQueueAdd).toHaveBeenCalledWith('generate-cycles', { container_id: 'pool-2', generate_months_ahead: 3 }, { attempts: 3 });
+    const filters = mockSupabaseInstance.getCalls().filter((c) => c.method === 'eq').map((c) => c.args.join('='));
+    expect(filters).toEqual(expect.arrayContaining(['container_type=recurring', 'status=active']));
+    expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'is' && c.args[0] === 'deleted_at')).toBe(true);
+  });
+
+  it('does nothing when there are no recurring pools', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+    await expect(runCycleGenerationMaintenance()).resolves.toEqual({ enqueued: 0, failed: 0 });
+    expect(__mockQueueAdd).not.toHaveBeenCalled();
+  });
+
+  it('keeps going when one container fails to enqueue', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'pool-1' }, { id: 'pool-2' }], error: null });
+    __mockQueueAdd.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(runCycleGenerationMaintenance()).resolves.toEqual({ enqueued: 1, failed: 1 });
+  });
+
+  it('fails the job when no container could be enqueued', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'pool-1' }], error: null });
+    __mockQueueAdd.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(runCycleGenerationMaintenance()).rejects.toThrow('could not enqueue any container');
+  });
+
+  it('fails visibly when the container list cannot be read', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'boom' } });
+    await expect(runCycleGenerationMaintenance()).rejects.toThrow('could not list recurring containers');
+    expect(__mockQueueAdd).not.toHaveBeenCalled();
+  });
+
+  it('routes jobs with a container_id to generation and others to maintenance', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    await processCycleGenerationJob({ container_id: CONTAINER_ID });
+    expect(__mockQueueAdd).not.toHaveBeenCalled();
+
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'pool-9' }], error: null });
+    await processCycleGenerationJob({ generate_months_ahead: 3 });
+    expect(__mockQueueAdd).toHaveBeenCalledWith('generate-cycles', { container_id: 'pool-9', generate_months_ahead: 3 }, { attempts: 3 });
   });
 });

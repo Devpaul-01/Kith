@@ -6,6 +6,66 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
+const { getQueue } = require('../queues');
+
+const MAINTENANCE_PAGE_SIZE = 500;
+
+/**
+ * Daily maintenance fan-out. The cron job carries no container_id, so without
+ * this it would have nothing to generate. It enqueues one per-container job for
+ * every active recurring pool, which also recovers pools whose initial enqueue
+ * failed at creation time. Per-container generation is idempotent.
+ */
+async function runCycleGenerationMaintenance({ generate_months_ahead = 3 } = {}) {
+  let offset = 0;
+  let enqueued = 0;
+  let failed = 0;
+
+  for (;;) {
+    const { data, error } = await supabaseAdmin
+      .from('containers')
+      .select('id')
+      .eq('container_type', 'recurring')
+      .eq('status', 'active')
+      .is('deleted_at', null)
+      .order('id', { ascending: true })
+      .range(offset, offset + MAINTENANCE_PAGE_SIZE - 1);
+
+    // Fail the job visibly rather than silently skipping every pool.
+    if (error || !Array.isArray(data)) {
+      throw new Error(`Cycle generation maintenance could not list recurring containers: ${error?.message ?? 'invalid response'}`);
+    }
+
+    for (const { id } of data) {
+      try {
+        await getQueue('cycle-generation-queue').add(
+          'generate-cycles',
+          { container_id: id, generate_months_ahead },
+          { attempts: 3 },
+        );
+        enqueued++;
+      } catch (err) {
+        failed++;
+        logger.error('Cycle generation maintenance: failed to enqueue container', { containerId: id, error: err.message });
+      }
+    }
+
+    if (data.length < MAINTENANCE_PAGE_SIZE) break;
+    offset += MAINTENANCE_PAGE_SIZE;
+  }
+
+  logger.info('Cycle generation maintenance complete', { enqueued, failed });
+  if (failed > 0 && enqueued === 0) {
+    throw new Error('Cycle generation maintenance could not enqueue any container');
+  }
+  return { enqueued, failed };
+}
+
+/** Route a cycle-generation job: per-container work, or the maintenance fan-out. */
+async function processCycleGenerationJob(data = {}) {
+  if (data.container_id) return generateCycles(data);
+  return runCycleGenerationMaintenance(data);
+}
 
 async function generateCycles({ container_id, generate_months_ahead = 3 }) {
   logger.info('Generating cycles', { container_id, generate_months_ahead });
@@ -136,4 +196,4 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
   logger.info('Cycle generation complete', { container_id });
 }
 
-module.exports = { generateCycles };
+module.exports = { generateCycles, runCycleGenerationMaintenance, processCycleGenerationJob };
