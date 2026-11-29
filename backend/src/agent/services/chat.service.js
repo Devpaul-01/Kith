@@ -20,6 +20,7 @@ const { selectDisputeContribution, raiseDisputeDefinition } = require('./dispute
 const { selectDisputeResolution, resolveDisputeDefinition } = require('./dispute-resolve-proposal.service');
 const { selectDisputeNote, addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
 const { selectContainerArchive, archiveContainerDefinition } = require('./container-archive-proposal.service');
+const { selectTaskReassignment, reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { selectParticipantAddition, addParticipantsDefinition } = require('./participant-addition-proposal.service');
@@ -81,6 +82,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     : await selectDisputeNote({ context: actorContext, disputeId: input.data.selected_dispute_note.dispute_id });
   const containerArchiveSelection = input.data.selected_container_archive === undefined ? undefined
     : await selectContainerArchive({ context: actorContext, containerId: input.data.selected_container_archive.container_id });
+  const taskReassignmentSelection = input.data.selected_task_reassignment === undefined ? undefined
+    : await selectTaskReassignment({ context: actorContext, containerId: input.data.selected_task_reassignment.container_id,
+      taskId: input.data.selected_task_reassignment.task_id, assigneeId: input.data.selected_task_reassignment.assignee_id });
   let proposalConversationId = null;
   const proposalSupport = {
     definitions: Object.freeze([
@@ -98,6 +102,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(disputeResolutionSelection ? [resolveDisputeDefinition] : []),
       ...(disputeNoteSelection ? [addDisputeNoteDefinition] : []),
       ...(containerArchiveSelection ? [archiveContainerDefinition] : []),
+      ...(taskReassignmentSelection ? [reassignTaskDefinition] : []),
       createContainerDefinition,
       createMemberDefinition,
     ].filter((definition) => definition.minRole === 'member'
@@ -114,6 +119,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(disputeResolutionSelection ? { disputeResolutionSelection } : {}),
     ...(disputeNoteSelection ? { disputeNoteSelection } : {}),
     ...(containerArchiveSelection ? { containerArchiveSelection } : {}),
+    ...(taskReassignmentSelection ? { taskReassignmentSelection } : {}),
     resolveTarget: ({ purpose, query, member_query: memberQuery }) => resolveTarget({ context: actorContext, purpose, query, memberQuery }),
     create: ({ name, args, turnId, selection: resolved }) => createProposal({
       context: actorContext, tool: name,
@@ -124,6 +130,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === resolveDisputeDefinition.name ? disputeResolutionSelection
         : name === addDisputeNoteDefinition.name ? disputeNoteSelection
         : name === archiveContainerDefinition.name ? containerArchiveSelection
+        : name === reassignTaskDefinition.name ? taskReassignmentSelection
         : name === createLedgerEntryDefinition.name ? ledgerSelection
         : name === updateTaskDefinition.name ? taskSelection
         : name === adminConfirmTaskDefinition.name ? taskConfirmationSelection

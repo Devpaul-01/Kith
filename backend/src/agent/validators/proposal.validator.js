@@ -10,6 +10,9 @@ const {
   resolutionContextMatches, plannedResolvedDisputeState,
 } = require('../../validators/dispute-resolve.validator');
 const {
+  taskReassignTargetSchema, taskReassignContextSchema, taskReassignResultSchema,
+} = require('../../validators/task-reassign.validator');
+const {
   containerArchiveTargetSchema, containerArchiveContextSchema, containerArchiveResultSchema,
 } = require('../../validators/container-archive.validator');
 const {
@@ -391,6 +394,28 @@ function containerArchiveResultMatches(proposal, result) {
     container_id: parsed.data.container_id, status: parsed.data.status })) === JSON.stringify(proposal.after);
 }
 
+const taskReassignArgumentsSchema = z.object({}).strict();
+const taskReassignParametersSchema = z.object({
+  container_id: z.string().uuid(), task_id: z.string().uuid(), assignee_id: z.string().uuid(),
+}).strict();
+const taskReassignAfterSchema = z.object({ task_id: z.string().uuid(), assigned_to: z.string().uuid() }).strict();
+const TASK_REASSIGN_SUMMARY = 'Reassign the selected task to the selected member.';
+
+function taskReassignParametersFromSelection(selection) {
+  const selected = taskReassignContextSchema.parse(selection);
+  return taskReassignParametersSchema.parse({ container_id: selected.container.container_id,
+    task_id: selected.task.task_id, assignee_id: selected.assignee.member_id });
+}
+function taskReassignAfter(selection) {
+  const selected = taskReassignContextSchema.parse(selection);
+  return taskReassignAfterSchema.parse({ task_id: selected.task.task_id, assigned_to: selected.assignee.member_id });
+}
+function taskReassignResultMatches(proposal, result) {
+  const parsed = taskReassignResultSchema.safeParse(result);
+  return parsed.success && JSON.stringify(taskReassignAfterSchema.parse({
+    task_id: parsed.data.task_id, assigned_to: parsed.data.assigned_to })) === JSON.stringify(proposal.after);
+}
+
 const containerCreationArgumentsSchema = eventContainerCreationDataSchema
   .omit({ container_type: true }).partial({
     subtitle: true, description: true, enable_money: true, enable_tasks: true,
@@ -549,6 +574,11 @@ const archiveContainerProposalSchema = z.object({
   summary: z.literal(CONTAINER_ARCHIVE_SUMMARY), parameters: containerArchiveParametersSchema,
   before: containerArchiveContextSchema, after: containerArchiveAfterSchema, expires_at: z.string().datetime(),
 }).strict();
+const reassignTaskProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('reassign_task'), tier: z.literal(3),
+  summary: z.literal(TASK_REASSIGN_SUMMARY), parameters: taskReassignParametersSchema,
+  before: taskReassignContextSchema, after: taskReassignAfterSchema, expires_at: z.string().datetime(),
+}).strict();
 const addParticipantProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_participants'), tier: z.literal(3),
   summary: z.literal(PARTICIPANT_ADDITION_SUMMARY), parameters: participantAdditionParametersSchema,
@@ -589,6 +619,7 @@ const proposalSchema = z.union([
   resolveDisputeProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
+  reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
   confirmLedgerEntryProposalSchema,
@@ -669,6 +700,11 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(disputeNoteAfter(value.before, value.parameters)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute note mismatch' });
   }
+  if (value.tool === 'reassign_task'
+      && (JSON.stringify(value.parameters) !== JSON.stringify(taskReassignParametersFromSelection(value.before))
+        || JSON.stringify(value.after) !== JSON.stringify(taskReassignAfter(value.before)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task reassignment mismatch' });
+  }
   if (value.tool === 'archive_container'
       && (value.parameters.container_id !== value.before.container.container_id
         || JSON.stringify(value.after) !== JSON.stringify(containerArchiveAfter(value.before)))) {
@@ -725,6 +761,7 @@ const proposalResultSchema = z.union([
   resolveDisputeResultSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
+  taskReassignResultSchema,
   participantAdditionRowSchema,
   selfLedgerResultSchema,
   ledgerConfirmationResultSchema,
@@ -812,6 +849,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'add_dispute_note'
       && !disputeNoteResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute note result mismatch' });
+  } else if (record.proposal.tool === 'reassign_task'
+      && !taskReassignResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task reassignment result mismatch' });
   } else if (record.proposal.tool === 'archive_container'
       && !containerArchiveResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container archive result mismatch' });
@@ -875,6 +915,9 @@ const resolveDisputeStatusFields = z.object({
 const disputeNoteStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_dispute_note'), dispute_id: z.string().uuid(),
 }).strict();
+const taskReassignStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('reassign_task'), task_id: z.string().uuid(),
+}).strict();
 const containerArchiveStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('archive_container'), container_id: z.string().uuid(),
 }).strict();
@@ -908,6 +951,10 @@ const proposalStatusSchema = z.union([
       && value.result.dispute.workspace_id === value.result.entry.workspace_id
       && value.result.dispute.raised_by === value.result.entry.contributor_id,
   'Dispute resolution receipt target mismatch')),
+  ...incompleteStatuses.map((status) => taskReassignStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => taskReassignStatusFields.extend({
+    status: z.literal(status), result: taskReassignResultSchema,
+  }).refine((value) => value.task_id === value.result.task_id, 'Task reassignment receipt target mismatch')),
   ...incompleteStatuses.map((status) => containerArchiveStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => containerArchiveStatusFields.extend({
     status: z.literal(status), result: containerArchiveResultSchema,
@@ -987,6 +1034,9 @@ const proposedToolResultSchema = z.object({
 }).strict();
 
 module.exports = {
+  taskReassignTargetSchema, taskReassignContextSchema, taskReassignArgumentsSchema, taskReassignParametersSchema,
+  taskReassignAfterSchema, taskReassignResultSchema, taskReassignParametersFromSelection, taskReassignAfter,
+  taskReassignResultMatches, TASK_REASSIGN_SUMMARY,
   containerArchiveTargetSchema, containerArchiveContextSchema, containerArchiveArgumentsSchema,
   containerArchiveParametersSchema, containerArchiveAfterSchema, containerArchiveResultSchema,
   containerArchiveAfter, containerArchiveResultMatches, CONTAINER_ARCHIVE_SUMMARY,

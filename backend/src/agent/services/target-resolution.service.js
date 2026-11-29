@@ -26,11 +26,14 @@ function describeDispute(dispute) {
 function describeContainer(container) {
   return { title: clip(container.name, 200) || 'Untitled', subtitle: join(container.container_type, container.status) };
 }
-function describeAssignment({ container, member }) {
+function describeAssignment({ primary: container, secondary: member }) {
   return { title: clip(container.name, 200) || 'Untitled', subtitle: join(member ? `Assign to ${member.display_name}` : 'Unassigned') };
 }
-function describeParticipant({ container, member }) {
+function describeParticipant({ primary: container, secondary: member }) {
   return { title: clip(`Add ${member.display_name}`, 200), subtitle: join(`to ${container.name}`) };
+}
+function describeReassignment({ primary: task, secondary: member }) {
+  return { title: clip(task.title, 200) || 'Untitled task', subtitle: join(`Reassign to ${member.display_name}`, task.status) };
 }
 function describeContact(contact) {
   return { title: clip(contact.label || contact.value, 200), subtitle: join(contact.type, contact.label && contact.value) };
@@ -57,6 +60,7 @@ function table() {
   const { selectContact } = require('./contact-proposal.service');
   const { selectLedgerContainer } = require('./ledger-proposal.service');
   const { selectTaskCreation } = require('./task-creation-proposal.service');
+  const { selectTaskReassignment } = require('./task-reassign-proposal.service');
   const { selectParticipantAddition } = require('./participant-addition-proposal.service');
   const { selectLedgerEntry } = require('./ledger-confirmation-proposal.service');
   const { selectDisputeContribution } = require('./dispute-raise-proposal.service');
@@ -80,12 +84,16 @@ function table() {
 
   // autoBind is true only for Tier 2/3 tools. Tier 4 always needs an explicit tap.
   return {
+    reassign_task: { tool: tool('reassign_task'), field: 'selected_task_reassignment', key: 'taskReassignmentSelection', autoBind: true,
+      primary: tasks, primaryLabel: 'task', secondary: memberSearch, secondaryRequired: true,
+      select: (context, task, member) => selectTaskReassignment({ context, containerId: task.container_id, taskId: task.id, assigneeId: member.id }),
+      payload: (task, member) => ({ container_id: task.container_id, task_id: task.id, assignee_id: member.id }), describe: describeReassignment },
     create_task: { tool: tool('create_task'), field: 'selected_task_creation', key: 'taskCreationSelection', autoBind: true,
-      primary: containerSearch, secondary: memberSearch, secondaryRequired: false,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: false,
       select: (context, container, member) => selectTaskCreation({ context, containerId: container.id, assigneeId: member?.id ?? null }),
       payload: (container, member) => ({ container_id: container.id, assignee_id: member?.id ?? null }), describe: describeAssignment },
     add_participants: { tool: tool('add_participants'), field: 'selected_participant_addition', key: 'participantAdditionSelection', autoBind: true,
-      primary: containerSearch, secondary: memberSearch, secondaryRequired: true,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
       select: (context, container, member) => selectParticipantAddition({ context, containerId: container.id, memberId: member.id }),
       payload: (container, member) => ({ container_id: container.id, member_id: member.id }), describe: describeParticipant },
     update_task: { tool: tool('update_task'), field: 'selected_task', key: 'taskSelection', autoBind: true, list: true,
@@ -148,9 +156,9 @@ async function resolveCompound({ context, purpose, config, query, memberQuery })
   ]);
   const primaries = containers.candidates.slice(0, COMPOUND_PARTS);
   const secondaries = members.candidates.slice(0, COMPOUND_PARTS);
-  const pairs = primaries.flatMap((container, containerIndex) => secondaries.map((member, memberIndex) => ({
-    container, member, containerIndex, memberIndex })));
-  const outcomes = await Promise.allSettled(pairs.map(({ container, member }) => config.select(context, container, member)));
+  const pairs = primaries.flatMap((primary, primaryIndex) => secondaries.map((secondary, secondaryIndex) => ({
+    primary, secondary, primaryIndex, secondaryIndex })));
+  const outcomes = await Promise.allSettled(pairs.map(({ primary, secondary }) => config.select(context, primary, secondary)));
   const eligible = [];
   let ineligible = 0;
   for (const [index, outcome] of outcomes.entries()) {
@@ -160,20 +168,20 @@ async function resolveCompound({ context, purpose, config, query, memberQuery })
   }
   if (eligible.length === 0) {
     return { kind: 'not_found', ineligible_matches: ineligible,
-      ...(containers.candidates.length === 0 ? { missing: 'container' } : secondaries.length === 0 ? { missing: 'member' } : {}) };
+      ...(containers.candidates.length === 0 ? { missing: config.primaryLabel } : secondaries.length === 0 ? { missing: 'member' } : {}) };
   }
   const [top] = eligible;
   const strong = (candidate) => candidate === null || STRONG.includes(candidate.match_type);
   const truncated = containers.candidates.length > COMPOUND_PARTS || members.candidates.length > COMPOUND_PARTS;
-  if (config.autoBind && eligible.length === 1 && top.containerIndex === 0 && top.memberIndex === 0
-      && !containers.has_more && !members.has_more && !truncated && strong(top.container) && strong(top.member)) {
+  if (config.autoBind && eligible.length === 1 && top.primaryIndex === 0 && top.secondaryIndex === 0
+      && !containers.has_more && !members.has_more && !truncated && strong(top.primary) && strong(top.secondary)) {
     return { kind: 'bound', purpose, tool: config.tool.name, selectionKey: config.key, selection: top.selection,
       label: config.describe(top) };
   }
   const shown = eligible.slice(0, PICKER_MAX);
   const request = selectionRequestSchema.parse({
     purpose, selected_field: config.field, query, status: shown.length === 1 ? 'single_match' : 'ambiguous',
-    candidates: shown.map((pair) => ({ selection: config.payload(pair.container, pair.member), ...config.describe(pair) })),
+    candidates: shown.map((pair) => ({ selection: config.payload(pair.primary, pair.secondary), ...config.describe(pair) })),
     has_more: Boolean(containers.has_more || members.has_more) || truncated || eligible.length > PICKER_MAX,
   });
   return { kind: 'choose', request };
