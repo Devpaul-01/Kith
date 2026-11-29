@@ -10,12 +10,14 @@ const { randomUUID } = require('crypto');
 const { runReadTurnWithHistory } = require('../../../src/agent/services/read-loop.service');
 const { createContainerDefinition } = require('../../../src/agent/services/container-creation-proposal.service');
 const {
-  containerCreationParametersFromArgs, containerCreationAfter, CONTAINER_CREATION_SUMMARY,
+  containerCreationParametersFromArgs, containerCreationAfter, containerCreationSummary,
 } = require('../../../src/agent/validators/proposal.validator');
 const containers = require('../../../src/services/container.service');
 const search = require('../../../src/services/search.service');
 const { context, OTHER_ID } = require('../../helpers/agent-proposal');
-const { adminContext, creationContext, creationArguments, creationResult } = require('../../helpers/agent-container-creation');
+const {
+  adminContext, creationContext, creationArguments, creationResult, recurringArguments, recurringResult,
+} = require('../../helpers/agent-container-creation');
 
 const call = (name = 'create_container', args = creationArguments(), id = 'call_1') => ({ id, name, arguments: JSON.stringify(args) });
 const model = (...replies) => {
@@ -27,7 +29,7 @@ const card = (args = creationArguments(), before = creationContext()) => {
   const id = randomUUID();
   const parameters = containerCreationParametersFromArgs(args);
   return {
-    id, tool: 'create_container', tier: 3, summary: CONTAINER_CREATION_SUMMARY, parameters,
+    id, tool: 'create_container', tier: 3, summary: containerCreationSummary(parameters.container_type), parameters,
     before: { ...before, container: null }, after: containerCreationAfter(before, parameters, id),
     expires_at: new Date(Date.now() + 60000).toISOString(),
   };
@@ -253,4 +255,99 @@ it('rejects a receipt that claims a different created-container target before pr
     .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_RESULT' });
   expect(provider.chat).not.toHaveBeenCalled();
   expect(containers.createContainer).not.toHaveBeenCalled();
+});
+
+describe('recurring pool creation', () => {
+  const poolMessage = 'Create a monthly rent pool starting January 1st 2099 with a 1500.50 budget.';
+  const poolCall = (args = recurringArguments()) => call('create_container', args);
+
+  it('emits the exact full pool card from the model-requested schedule and pauses before insertion', async () => {
+    const proposals = support();
+    const provider = model({ text: 'The pool is ready.', toolCalls: [poolCall()] });
+    const result = await run(provider, { proposalSupport: proposals, data: { message: poolMessage } });
+    expect(result.reply.proposal).toMatchObject({
+      tier: 3, summary: containerCreationSummary('recurring'),
+      parameters: containerCreationParametersFromArgs(recurringArguments()),
+      before: { ...creationContext(), container: null },
+      after: {
+        container_id: result.reply.proposal.id, container_type: 'recurring', recurrence_cadence: 'monthly',
+        recurrence_start: '2099-01-01', budget_target: 1500.5, budget_currency: 'GBP',
+        carry_forward_unpaid: false, created_at: 'on_approval', updated_at: 'on_approval',
+      },
+    });
+    expect(result.reply.text).toBe('Review the proposal and use its approval control if you want to apply it.');
+    expect(proposals.create).toHaveBeenCalledWith({ name: 'create_container', args: recurringArguments(), turnId: expect.any(String) });
+    expect(containers.createContainer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['name', { name: 'Another pool' }], ['cadence', { recurrence_cadence: 'weekly' }],
+    ['start', { recurrence_start: '2099-01-02' }], ['end', { recurrence_end: '2099-12-31' }],
+    ['budget', { budget_target: 1 }], ['no budget', { budget_target: undefined }],
+    ['money flag', { enable_money: false, budget_target: undefined }], ['tasks flag', { enable_tasks: true }],
+  ])('rejects a valid returned pool card that differs from the requested %s', async (_label, changes) => {
+    const proposals = support(card(recurringArguments(changes)));
+    await expect(run(model({ toolCalls: [poolCall()] }), { proposalSupport: proposals }))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(containers.createContainer).not.toHaveBeenCalled();
+  });
+
+  it('rejects an event card returned for a pool request, and a pool card for an event request', async () => {
+    await expect(run(model({ toolCalls: [poolCall()] }), { proposalSupport: support(card(creationArguments())) }))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(run(model({ toolCalls: [call()] }), { proposalSupport: support(card(recurringArguments())) }))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it.each([{ workspace_id: OTHER_ID }, { actor_member_id: OTHER_ID }])('rejects a pool card for another workspace or creator: %j', async (changes) => {
+    const proposals = support(card(recurringArguments(), creationContext(changes)));
+    await expect(run(model({ toolCalls: [poolCall()] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it.each([
+    ['missing cadence', { recurrence_cadence: undefined }], ['custom without days', { recurrence_cadence: 'custom' }],
+    ['model currency', { budget_currency: 'USD' }], ['carry-forward', { carry_forward_unpaid: true }],
+    ['event date', { event_date: '2099-02-01' }], ['past-looking bad date', { recurrence_start: 'last week' }],
+  ])('rejects invalid pool arguments (%s) before requesting a card', async (_label, changes) => {
+    const proposals = support();
+    await expect(run(model({ toolCalls: [poolCall(recurringArguments(changes))] }), { proposalSupport: proposals }))
+      .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
+    expect(proposals.create).not.toHaveBeenCalled();
+    expect(containers.createContainer).not.toHaveBeenCalled();
+  });
+
+  it('reports a past pool creation only from a fresh server receipt, without another card or write', async () => {
+    const first = await run(model({ toolCalls: [poolCall()] }), { proposalSupport: support() });
+    const proposal = first.reply.proposal;
+    const receipt = {
+      proposal_id: proposal.id, tool: 'create_container', container_id: proposal.id, status: 'executed',
+      expires_at: proposal.expires_at, checked_at: '2026-11-14T12:03:00.000Z',
+      result: recurringResult({ ...proposal.after, created_at: '2026-11-14T12:02:00.000Z', updated_at: '2026-11-14T12:02:00.000Z' }),
+    };
+    const loadActionReceipts = jest.fn().mockResolvedValue([receipt]);
+    const provider = model({ text: 'The pool exists; its cycles are generated in the background.' });
+    const result = await run(provider, { history: first.history, loadActionReceipts, data: { message: 'Did the pool get created?' } });
+    const { messages, tools } = provider.chat.mock.calls[0][0];
+    expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { action_receipts: [receipt] } });
+    expect(tools.map((tool) => tool.name)).not.toContain('create_container');
+    expect(result.reply).not.toHaveProperty('proposal');
+    expect(containers.createContainer).not.toHaveBeenCalled();
+  });
+
+  // Result-versus-card integrity is enforced when records are read (see the
+  // recurring proposal tests); the loop only checks the receipt's target.
+  it('rejects a pool receipt that claims a different created-container target before provider access', async () => {
+    const changes = { container_id: OTHER_ID };
+    const first = await run(model({ toolCalls: [poolCall()] }), { proposalSupport: support() });
+    const proposal = first.reply.proposal;
+    const receipt = {
+      proposal_id: proposal.id, tool: 'create_container', container_id: proposal.id, status: 'executed',
+      expires_at: proposal.expires_at, checked_at: '2026-11-14T12:03:00.000Z',
+      result: recurringResult({ ...proposal.after, created_at: '2026-11-14T12:02:00.000Z', updated_at: '2026-11-14T12:02:00.000Z', ...changes }),
+    };
+    const provider = model({ text: 'Should never be requested.' });
+    await expect(run(provider, { history: first.history, loadActionReceipts: jest.fn().mockResolvedValue([receipt]) }))
+      .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_RESULT' });
+    expect(provider.chat).not.toHaveBeenCalled();
+  });
 });

@@ -39,7 +39,40 @@ const createdContainer = (overrides = {}) => {
   return { ...state, id: container_id, ...overrides };
 };
 
+// Recurring pools. The start is far in the future so the real-clock start-date
+// floor never makes these fixtures time-dependent.
+const recurringArguments = (overrides = {}) => ({
+  name: 'Monthly rent', description: 'Shared rent pool', container_type: 'recurring',
+  recurrence_cadence: 'monthly', recurrence_start: '2099-01-01', enable_money: true, budget_target: 1500.5,
+  ...overrides,
+});
+const recurringData = (overrides = {}) => ({
+  name: 'Monthly rent', subtitle: null, description: 'Shared rent pool', container_type: 'recurring',
+  enable_money: true, enable_tasks: false, recurrence_cadence: 'monthly', recurrence_days: null,
+  recurrence_start: '2099-01-01', recurrence_end: null, budget_target: 1500.5, ...overrides,
+});
+const recurringState = (overrides = {}) => ({
+  container_id: CONTAINER_ID, workspace_id: context().workspace.id, name: 'Monthly rent', subtitle: null,
+  description: 'Shared rent pool', container_type: 'recurring', enable_money: true, enable_tasks: false,
+  event_date: null, event_type: null, event_type_category: 'other', recurrence_cadence: 'monthly',
+  recurrence_days: null, recurrence_start: '2099-01-01', recurrence_end: null, carry_forward_unpaid: false,
+  auto_generate_cycles: true, budget_target: 1500.5, budget_currency: 'GBP', public_token: null,
+  public_show_names: true, cover_photos: [], status: 'active', outcome_details: null, outcome_files: [],
+  converted_from_id: null, completed_at: null, deleted_at: null, created_by: context().member.id, ...overrides,
+});
+const recurringAfter = (overrides = {}) => ({
+  ...recurringState(), created_at: 'on_approval', updated_at: 'on_approval', ...overrides,
+});
+const recurringResult = (overrides = {}) => ({
+  ...recurringState(), created_at: '2026-11-14T12:02:00.000Z', updated_at: '2026-11-14T12:02:00.000Z', ...overrides,
+});
+const createdPool = (overrides = {}) => {
+  const { container_id, ...state } = recurringResult();
+  return { ...state, id: container_id, ...overrides };
+};
+
 module.exports = {
   CONTAINER_ID, adminContext, adminMember, creationWorkspace, creationContext,
   creationArguments, creationData, creationState, creationAfter, creationResult, createdContainer,
+  recurringArguments, recurringData, recurringState, recurringAfter, recurringResult, createdPool,
 };
