@@ -172,6 +172,8 @@ const containerCreationContextSchema = z.object({
   workspace_updated_at: z.string().datetime({ offset: true }),
   actor_member_id: z.string().uuid(),
   member_role: z.literal('admin'),
+  // Pinned in the reviewed card: recurring budgets are base-currency only.
+  workspace_base_currency: z.enum(SUPPORTED_CURRENCIES),
 }).strict();
 
 // Stored-state fields are required and never normalize missing or unexpected

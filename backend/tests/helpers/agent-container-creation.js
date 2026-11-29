@@ -4,13 +4,13 @@ const CONTAINER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const adminContext = () => ({ ...context(), member: { ...context().member, role: 'admin' } });
 const adminMember = (overrides = {}) => ({ ...member(), role: 'admin', is_proxy: false, deleted_at: null, ...overrides });
 const creationWorkspace = (overrides = {}) => ({
-  id: context().workspace.id, name: 'Family', updated_at: '2026-11-14T12:00:00.000Z',
+  id: context().workspace.id, name: 'Family', base_currency: 'GBP', updated_at: '2026-11-14T12:00:00.000Z',
   deleted_at: null, ...overrides,
 });
 const creationContext = (overrides = {}) => ({
   workspace_id: context().workspace.id, workspace_name: 'Family',
   workspace_updated_at: '2026-11-14T12:00:00.000Z',
-  actor_member_id: context().member.id, member_role: 'admin', ...overrides,
+  actor_member_id: context().member.id, member_role: 'admin', workspace_base_currency: 'GBP', ...overrides,
 });
 const creationArguments = (overrides = {}) => ({
   name: 'Family groceries', subtitle: 'November plans', description: 'Shared event',

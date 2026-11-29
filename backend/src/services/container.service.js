@@ -8,8 +8,9 @@ const { supabaseAdmin }      = require('../config/supabase');
 const { AppError, NotFoundError, BusinessRuleError, ForbiddenError, ValidationError, ConflictError } = require('../utils/errors');
 const { z } = require('zod');
 const {
-  eventContainerCreationDataSchema, containerCreationContextSchema,
-  eventContainerCreationStateSchema, buildEventContainerCreationState,
+  containerCreationDataSchema, containerCreationContextSchema, createWorkspaceSchema,
+  containerCreationStateSchema, buildContainerCreationState, containerCreationStateKeys,
+  recurringStartIsInPast,
 } = require('../validators/workspace.validator');
 const {
   containerArchiveCallerSchema, containerArchiveContextSchema, containerArchiveReadRowSchema,
@@ -91,6 +92,7 @@ const reviewedContainerCreationSchema = z.object({
 }).strict();
 const containerCreationWorkspaceSchema = z.object({
   id: z.string().uuid(), name: containerCreationContextSchema.shape.workspace_name,
+  base_currency: createWorkspaceSchema.shape.base_currency,
   updated_at: z.string().datetime({ offset: true }),
   deleted_at: z.string().datetime({ offset: true }).nullable(),
 });
@@ -134,7 +136,7 @@ async function getContainerCreationContext({ workspaceId, callerId, userId, isAd
   if (!isAdmin) throw new ForbiddenError('Only workspace admins can create containers');
 
   const workspaceRaw = await readContainerCreationRow(() => supabaseAdmin.from('workspaces')
-    .select('id, name, updated_at, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+    .select('id, name, base_currency, updated_at, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
   if (!workspaceRaw) throw new NotFoundError('Workspace not found');
   const workspace = containerCreationWorkspaceSchema.safeParse(workspaceRaw);
   if (!workspace.success || workspace.data.id !== workspaceId) throw containerCreationUnavailable();
@@ -154,13 +156,13 @@ async function getContainerCreationContext({ workspaceId, callerId, userId, isAd
 
   return containerCreationContextSchema.parse({
     workspace_id: workspaceId, workspace_name: workspace.data.name, workspace_updated_at: workspace.data.updated_at,
-    actor_member_id: callerId, member_role: member.data.role,
+    actor_member_id: callerId, member_role: member.data.role, workspace_base_currency: workspace.data.base_currency,
   });
 }
 
 async function createReviewedContainer({ workspaceId, data, actorMemberId, actorCtx, reviewedCreation }) {
   const reviewed = reviewedContainerCreationSchema.safeParse(reviewedCreation);
-  const approved = eventContainerCreationDataSchema.safeParse(data);
+  const approved = containerCreationDataSchema.safeParse(data);
   if (!reviewed.success || !approved.success || !containerCreationCallerSchema.safeParse({
     workspaceId, callerId: actorMemberId, userId: reviewed.data?.userId, isAdmin: reviewed.data?.isAdmin,
   }).success) throw new ValidationError('Invalid reviewed container creation');
@@ -184,8 +186,13 @@ async function createReviewedContainer({ workspaceId, data, actorMemberId, actor
     throw new ConflictError('The workspace or creation eligibility changed since review');
   }
 
-  const state = buildEventContainerCreationState({ data: approved.data, workspaceId,
-    containerId: reviewed.data.containerId, actorMemberId });
+  // Pools never backfill cycles: a start that passed since review is stale.
+  if (approved.data.container_type === 'recurring' && recurringStartIsInPast(approved.data.recurrence_start)) {
+    throw new ConflictError('The reviewed recurring start date has passed');
+  }
+
+  const state = buildContainerCreationState({ data: approved.data, workspaceId,
+    containerId: reviewed.data.containerId, actorMemberId, workspaceBaseCurrency: current.workspace_base_currency });
   const { container_id: containerId, ...values } = state;
   const createdAt = new Date().toISOString();
   // Reuse the existing PK for the server-owned ID. A duplicate or uncertain
@@ -197,14 +204,32 @@ async function createReviewedContainer({ workspaceId, data, actorMemberId, actor
     throw containerCreationUnavailable();
   }
   const raw = response.data;
-  const actual = eventContainerCreationStateSchema.safeParse(Object.fromEntries(
-    Object.keys(eventContainerCreationStateSchema.shape).map((field) => [field, field === 'container_id' ? raw.id : raw[field]]),
+  const actual = containerCreationStateSchema.safeParse(Object.fromEntries(
+    containerCreationStateKeys(state.container_type).map((field) => [field, field === 'container_id' ? raw.id : raw[field]]),
   ));
   const timestamps = containerCreationTimestampsSchema.safeParse(raw);
   if (!actual.success || JSON.stringify(actual.data) !== JSON.stringify(state) || !timestamps.success
       || Date.parse(timestamps.data.created_at) !== Date.parse(createdAt)
       || Date.parse(timestamps.data.updated_at) !== Date.parse(createdAt)) {
     throw containerCreationUnavailable();
+  }
+
+  // The receipt certifies the pool row only. Cycles are generated
+  // asynchronously; a failed enqueue is logged and recovered by the daily
+  // cycle-gen-maintenance fan-out, never by replaying the insert.
+  if (state.container_type === 'recurring') {
+    try {
+      await getQueue('cycle-generation-queue').add(
+        'generate-cycles',
+        { container_id: containerId, generate_months_ahead: 3 },
+        { attempts: 3 },
+      );
+    } catch (queueErr) {
+      logger.error('Failed to enqueue initial cycle generation for an agent-created pool — will be picked up by daily maintenance job', {
+        containerId,
+        error: queueErr.message,
+      });
+    }
   }
 
   try {

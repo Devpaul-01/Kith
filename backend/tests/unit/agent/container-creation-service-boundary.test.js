@@ -32,10 +32,10 @@ const actorCtx = {
 
 const creationContext = (overrides = {}) => ({
   workspace_id: actor.workspace.id, workspace_name: 'Family', workspace_updated_at: REVIEWED_AT,
-  actor_member_id: actor.member.id, member_role: 'admin', ...overrides,
+  actor_member_id: actor.member.id, member_role: 'admin', workspace_base_currency: 'GBP', ...overrides,
 });
 const workspaceRow = (overrides = {}) => ({
-  id: actor.workspace.id, name: 'Family', updated_at: REVIEWED_AT, deleted_at: null, ...overrides,
+  id: actor.workspace.id, name: 'Family', base_currency: 'GBP', updated_at: REVIEWED_AT, deleted_at: null, ...overrides,
 });
 const adminRow = (overrides = {}) => ({
   ...member(), role: 'admin', is_proxy: false, deleted_at: null, ...overrides,
@@ -446,5 +446,150 @@ describe('reviewed event creation uncertain outcomes', () => {
     expect(audit.log).toHaveBeenCalledTimes(1);
     expect(getQueue).not.toHaveBeenCalled();
     expect(notification.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('reviewed recurring pool creation', () => {
+  const recurringData = (overrides = {}) => ({
+    name: 'Monthly rent', subtitle: null, description: 'Shared rent pool', container_type: 'recurring',
+    enable_money: true, enable_tasks: false, recurrence_cadence: 'monthly', recurrence_days: null,
+    recurrence_start: '2026-12-01', recurrence_end: null, budget_target: 1500.5, ...overrides,
+  });
+  // Explicit stored-row fixture; it does not use the production state builder.
+  const storedPool = (overrides = {}) => storedContainer({
+    name: 'Monthly rent', subtitle: null, description: 'Shared rent pool', container_type: 'recurring',
+    enable_money: true, enable_tasks: false, event_date: null, event_type: null, event_type_category: 'other',
+    recurrence_cadence: 'monthly', recurrence_days: null, recurrence_start: '2026-12-01', recurrence_end: null,
+    budget_target: 1500.5, budget_currency: 'GBP', ...overrides,
+  });
+  const add = jest.fn();
+  beforeEach(() => {
+    add.mockReset().mockResolvedValue({ id: 'job-1' });
+    getQueue.mockReturnValue({ add });
+  });
+
+  it('inserts the exact reviewed pool with base currency and enqueues one generation job', async () => {
+    scriptInsert({ data: storedPool(), error: null });
+    await expect(containers.createContainer(parameters({ data: recurringData() }))).resolves.toEqual(storedPool());
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
+    expect(db.builder.insert).toHaveBeenCalledWith(storedPool());
+    expect(db.builder.insert.mock.calls[0][0]).toMatchObject({
+      carry_forward_unpaid: false, auto_generate_cycles: true, public_token: null, budget_currency: 'GBP',
+    });
+    expect(getQueue).toHaveBeenCalledWith('cycle-generation-queue');
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledWith('generate-cycles', { container_id: CONTAINER_ID, generate_months_ahead: 3 }, { attempts: 3 });
+    expect(audit.log).toHaveBeenCalledWith({
+      ...actorCtx, required: true, action: AUDIT_ACTIONS.CONTAINER_CREATED, targetType: 'container',
+      targetId: CONTAINER_ID, metadata: { name: 'Monthly rent', container_type: 'recurring' },
+    });
+    expect(notification.send).not.toHaveBeenCalled();
+  });
+
+  it('stores no budget currency when no budget was reviewed', async () => {
+    const pool = { budget_target: null, budget_currency: null };
+    scriptInsert({ data: storedPool(pool), error: null });
+    await expect(containers.createContainer(parameters({ data: recurringData({ budget_target: null }) })))
+      .resolves.toEqual(storedPool(pool));
+    expect(db.builder.insert.mock.calls[0][0]).toMatchObject(pool);
+  });
+
+  it('uses the reviewed workspace base currency, never a model value', async () => {
+    const expected = creationContext({ workspace_base_currency: 'NGN' });
+    db.mockResponses({ data: workspaceRow({ base_currency: 'NGN' }), error: null }, { data: adminRow(), error: null });
+    db.mockNextResponse({ data: storedPool({ budget_currency: 'NGN' }), error: null });
+    await containers.createContainer(parameters({
+      data: recurringData(), reviewedCreation: { ...parameters().reviewedCreation, expected },
+    }));
+    expect(db.builder.insert.mock.calls[0][0].budget_currency).toBe('NGN');
+  });
+
+  it('invalidates a changed base currency before INSERT', async () => {
+    scriptContext({ workspace: { base_currency: 'USD' } });
+    await expect(containers.createContainer(parameters({ data: recurringData() })))
+      .rejects.toMatchObject({ code: 'CONFLICT' });
+    expectNoWrite();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('rejects a start date that passed since review before any read or write', async () => {
+    await expect(containers.createContainer(parameters({ data: recurringData({ recurrence_start: '2026-11-13' }) })))
+      .rejects.toMatchObject({ code: 'CONFLICT' });
+    expectNoWrite();
+    expect(add).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('accepts a start date of today', async () => {
+    scriptInsert({ data: storedPool({ recurrence_start: '2026-11-14' }), error: null });
+    await expect(containers.createContainer(parameters({ data: recurringData({ recurrence_start: '2026-11-14' }) })))
+      .resolves.toEqual(storedPool({ recurrence_start: '2026-11-14' }));
+  });
+
+  it.each([
+    ['budget without money', { enable_money: false }], ['custom without days', { recurrence_cadence: 'custom' }],
+    ['days on a monthly cadence', { recurrence_days: 14 }], ['end before start', { recurrence_end: '2026-11-30' }],
+    ['model currency', { budget_currency: 'USD' }], ['carry policy', { carry_forward_unpaid: true }],
+    ['event fields', { event_date: '2026-12-25' }], ['public link', { public_token: 'PRIVATE_TOKEN' }],
+    ['unsupported cadence', { recurrence_cadence: 'daily' }], ['missing start', { recurrence_start: undefined }],
+  ])('rejects %s before reading context or inserting', async (_label, changes) => {
+    await expect(containers.createContainer(parameters({ data: recurringData(changes) })))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(db.client.from).not.toHaveBeenCalled();
+    expectNoWrite();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cadence', { recurrence_cadence: 'weekly' }], ['start', { recurrence_start: '2026-12-02' }],
+    ['end', { recurrence_end: '2027-12-01' }], ['days', { recurrence_days: 30 }],
+    ['budget', { budget_target: 1500.51 }], ['currency', { budget_currency: 'USD' }],
+    ['carry policy', { carry_forward_unpaid: true }], ['type', { container_type: 'event' }],
+    ['public token', { public_token: 'PRIVATE_TOKEN' }], ['status', { status: 'archived' }],
+  ])('never repairs a mismatched %s after INSERT and enqueues nothing', async (_label, changes) => {
+    scriptInsert({ data: storedPool(changes), error: null });
+    await expect(containers.createContainer(parameters({ data: recurringData() }))).rejects.toMatchObject({
+      code: 'CONTAINER_CREATION_UNAVAILABLE', statusCode: 503,
+    });
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
+    expect(add).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('keeps the receipt successful when only the generation enqueue fails', async () => {
+    scriptInsert({ data: storedPool(), error: null });
+    add.mockRejectedValueOnce(new Error('PRIVATE_REDIS_FAILURE'));
+    await expect(containers.createContainer(parameters({ data: recurringData() }))).resolves.toEqual(storedPool());
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+
+  it('never replays the insert or repeats the enqueue when the post-insert audit fails', async () => {
+    scriptInsert({ data: storedPool(), error: null });
+    audit.log.mockRejectedValueOnce(new ConflictError('PRIVATE_AUDIT_FAILURE'));
+    await expect(containers.createContainer(parameters({ data: recurringData() })))
+      .rejects.toMatchObject({ code: 'CONTAINER_CREATION_UNAVAILABLE' });
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an uncertain INSERT indeterminate without enqueueing or auditing', async () => {
+    scriptInsert({ data: null, error: { code: '23505', message: 'PRIVATE_DUPLICATE_ERROR' } });
+    await expect(containers.createContainer(parameters({ data: recurringData() })))
+      .rejects.toMatchObject({ code: 'CONTAINER_CREATION_UNAVAILABLE' });
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
+    expect(add).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('exposes the base currency in the freshly read context and fails closed without one', async () => {
+    scriptContext({ workspace: { base_currency: 'NGN' } });
+    await expect(containers.getContainerCreationContext(callerParameters()))
+      .resolves.toEqual(creationContext({ workspace_base_currency: 'NGN' }));
+    db.reset();
+    scriptContext({ workspace: { base_currency: undefined } });
+    await expect(containers.getContainerCreationContext(callerParameters()))
+      .rejects.toMatchObject({ code: 'CONTAINER_CREATION_UNAVAILABLE' });
   });
 });
