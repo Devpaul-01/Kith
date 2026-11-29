@@ -15,6 +15,7 @@ const creationProposal = require('../../../src/agent/services/task-creation-prop
 const participantProposal = require('../../../src/agent/services/participant-addition-proposal.service');
 const ledgerProposal = require('../../../src/agent/services/ledger-proposal.service');
 const archiveProposal = require('../../../src/agent/services/container-archive-proposal.service');
+const reassignProposal = require('../../../src/agent/services/task-reassign-proposal.service');
 const ledgerConfirmProposal = require('../../../src/agent/services/ledger-confirmation-proposal.service');
 const { resolveTarget } = require('../../../src/agent/services/target-resolution.service');
 const { selectTargetArgsSchema, selectionRequestSchema } = require('../../../src/agent/validators/target-resolution.validator');
@@ -248,6 +249,56 @@ describe('archive_container', () => {
   it('is unavailable to members and asks for details when none were given', async () => {
     await expect(resolveTarget({ context: actor, purpose: 'archive_container', query: 'Wedding' })).resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
     await expect(resolveTarget({ context: admin, purpose: 'archive_container' })).resolves.toEqual({ kind: 'needs_details' });
+  });
+});
+
+describe('reassign_task (task and new assignee)', () => {
+  const person = (n, display_name = 'Ada', match_type = 'exact') => ({ id: id(n), display_name, role: 'member', is_proxy: false, match_type });
+  beforeEach(() => {
+    jest.spyOn(reassignProposal, 'selectTaskReassignment').mockImplementation(async ({ taskId, assigneeId }) => ({ task: { task_id: taskId }, assignee: { member_id: assigneeId } }));
+  });
+
+  it('binds a clear task and new assignee through the composed selector', async () => {
+    search.findTasks.mockResolvedValue(found([task(1)]));
+    search.findMembers.mockResolvedValue(found([person(50)]));
+    await expect(resolveTarget({ context: admin, purpose: 'reassign_task', query: 'tent', memberQuery: 'ada' })).resolves.toMatchObject({
+      kind: 'bound', tool: 'reassign_task', selectionKey: 'taskReassignmentSelection', label: { title: 'Task 1', subtitle: 'Reassign to Ada · pending' } });
+    expect(reassignProposal.selectTaskReassignment).toHaveBeenCalledWith({ context: admin, containerId: CONTAINER, taskId: id(1), assigneeId: id(50) });
+    expect(search.findTasks).toHaveBeenCalledWith(expect.objectContaining({ isAdmin: true, query: 'tent' }));
+  });
+
+  it('requires both parts and is unavailable to members', async () => {
+    await expect(resolveTarget({ context: admin, purpose: 'reassign_task', query: 'tent' })).resolves.toEqual({ kind: 'needs_details' });
+    await expect(resolveTarget({ context: admin, purpose: 'reassign_task', memberQuery: 'ada' })).resolves.toEqual({ kind: 'needs_details' });
+    await expect(resolveTarget({ context: actor, purpose: 'reassign_task', query: 'tent', memberQuery: 'ada' }))
+      .resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
+    expect(search.findTasks).not.toHaveBeenCalled();
+  });
+
+  it('lists task and assignee pairs with the full selected_task_reassignment payload', async () => {
+    search.findTasks.mockResolvedValue(found([task(1), task(2, { match_type: 'substring' })]));
+    search.findMembers.mockResolvedValue(found([person(50)]));
+    const { request } = await resolveTarget({ context: admin, purpose: 'reassign_task', query: 'tent', memberQuery: 'ada' });
+    expect(request).toMatchObject({ selected_field: 'selected_task_reassignment', status: 'ambiguous', candidates: [
+      { selection: { container_id: CONTAINER, task_id: id(1), assignee_id: id(50) }, title: 'Task 1', subtitle: 'Reassign to Ada · pending' },
+      { selection: { container_id: CONTAINER, task_id: id(2), assignee_id: id(50) }, title: 'Task 2' }] });
+  });
+
+  it('skips pairs the task cannot take and names the part that matched nothing', async () => {
+    search.findTasks.mockResolvedValue(found([task(1)]));
+    search.findMembers.mockResolvedValue(found([person(50), person(51, 'Bob')]));
+    reassignProposal.selectTaskReassignment.mockImplementation(async ({ assigneeId }) => {
+      if (assigneeId === id(50)) throw new BusinessRuleError('Already assigned');
+      return { assigneeId };
+    });
+    const { request } = await resolveTarget({ context: admin, purpose: 'reassign_task', query: 'tent', memberQuery: 'a' });
+    expect(request.candidates).toHaveLength(1);
+    search.findMembers.mockResolvedValue(found([]));
+    await expect(resolveTarget({ context: admin, purpose: 'reassign_task', query: 'tent', memberQuery: 'zz' }))
+      .resolves.toEqual({ kind: 'not_found', ineligible_matches: 0, missing: 'member' });
+    search.findTasks.mockResolvedValue(found([]));
+    await expect(resolveTarget({ context: admin, purpose: 'reassign_task', query: 'zzz', memberQuery: 'ada' }))
+      .resolves.toEqual({ kind: 'not_found', ineligible_matches: 0, missing: 'task' });
   });
 });
 

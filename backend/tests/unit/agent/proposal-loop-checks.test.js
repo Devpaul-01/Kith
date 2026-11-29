@@ -6,7 +6,9 @@ const { runReadTurnWithHistory } = require('../../../src/agent/services/read-loo
 const { markAllNotificationsReadDefinition } = require('../../../src/agent/services/notification-proposal.service');
 const { archiveContainerDefinition } = require('../../../src/agent/services/container-archive-proposal.service');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
+const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
 const {
+  taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
 } = require('../../../src/agent/validators/proposal.validator');
 const { context, member } = require('../../helpers/agent-proposal');
@@ -80,5 +82,32 @@ describe('add_dispute_note', () => {
     const before = noteSelection();
     await expect(run(build(before), addDisputeNoteDefinition, { note: 'Receipt sent' }, { disputeNoteSelection: before }, { context: context() }))
       .rejects.toBeDefined();
+  });
+});
+
+describe('reassign_task', () => {
+  const TASK_ID = '77777777-7777-4777-8777-777777777777';
+  const ASSIGNEE_ID = '55555555-5555-4555-8555-555555555555';
+  const at = '2026-11-26T10:00:00.123456+00:00';
+  const selection = (changes = {}) => ({ workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin',
+    container: { container_id: CONTAINER_ID, name: 'Wedding', status: 'active', enable_tasks: true, updated_at: at },
+    task: { task_id: TASK_ID, title: 'Tent setup', status: 'pending', assigned_to: OTHER_ID, updated_at: at, ...changes },
+    assignee: { member_id: ASSIGNEE_ID, display_name: 'Grace', member_role: 'member', is_active: true, is_proxy: false,
+      member_updated_at: at, participant_id: DISPUTE_ID, participant_added_at: at, tasks_enabled: true } });
+  const card = (before) => ({ id: randomUUID(), tool: 'reassign_task', tier: 3, summary: TASK_REASSIGN_SUMMARY,
+    parameters: taskReassignParametersFromSelection(before), before, after: taskReassignAfter(before), expires_at: expires() });
+
+  it('returns the card only when it matches the request selection', async () => {
+    const before = selection();
+    const { reply } = await run(card(before), reassignTaskDefinition, {}, { taskReassignmentSelection: before });
+    expect(reply.proposal).toMatchObject({ tool: 'reassign_task', parameters: { task_id: TASK_ID, assignee_id: ASSIGNEE_ID } });
+  });
+
+  it.each([
+    ['another task version', () => selection({ updated_at: '2026-11-26T10:30:00.000000+00:00' })],
+    ['another task', () => selection({ task_id: OTHER_ID })],
+  ])('rejects a card for %s', async (_label, other) => {
+    const before = selection();
+    await expect(run(card(other()), reassignTaskDefinition, {}, { taskReassignmentSelection: before })).rejects.toBeDefined();
   });
 });
