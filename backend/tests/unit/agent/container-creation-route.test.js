@@ -150,7 +150,8 @@ describe('HTTP admin event container creation proposals', () => {
     expect(proposal.after.updated_at).toBe('on_approval');
     const definition = wire(fetchSpy).tools.find((tool) => tool.function.name === 'create_container');
     expect(Object.keys(definition.function.parameters.properties).sort()).toEqual([
-      'description', 'enable_money', 'enable_tasks', 'event_date', 'event_type', 'event_type_category', 'name', 'subtitle',
+      'budget_target', 'container_type', 'description', 'enable_money', 'enable_tasks', 'event_date', 'event_type',
+      'event_type_category', 'name', 'recurrence_cadence', 'recurrence_days', 'recurrence_end', 'recurrence_start', 'subtitle',
     ]);
     expect(definition.function.parameters.required).toEqual(['name']);
     expect(definition.function.parameters.additionalProperties).toBe(false);

@@ -63,9 +63,11 @@ describe('admin event-container creation proposals', () => {
     jest.restoreAllMocks();
   });
 
-  it('registers an admin-only Tier 3 creation proposal with an event-only argument contract', () => {
+  it('registers an admin-only Tier 3 creation proposal whose event default stays unchanged', () => {
     expect(containerProposals.createContainerDefinition).toMatchObject({ name: 'create_container', tier: 3, minRole: 'admin' });
     expect(containerProposals.createContainerDefinition.parameterSchema.safeParse({ name: 'Family picnic' }).success).toBe(true);
+    expect(containerProposals.createContainerDefinition.parameterSchema.safeParse({ name: 'Family picnic', container_type: 'event' }).success).toBe(true);
+    // A recurring pool needs its explicit schedule; the bare type is not enough.
     expect(containerProposals.createContainerDefinition.parameterSchema.safeParse({ name: 'Family picnic', container_type: 'recurring' }).success).toBe(false);
   });
 
@@ -169,7 +171,7 @@ describe('admin event-container creation proposals', () => {
     ['money coercion', { name: 'Picnic', enable_money: 'true' }], ['task coercion', { name: 'Picnic', enable_tasks: 1 }],
     ['ID', { name: 'Picnic', id: OTHER_ID }], ['container ID', { name: 'Picnic', container_id: OTHER_ID }],
     ['workspace', { name: 'Picnic', workspace_id: OTHER_ID }], ['creator', { name: 'Picnic', created_by: OTHER_ID }],
-    ['status', { name: 'Picnic', status: 'active' }], ['type', { name: 'Picnic', container_type: 'event' }],
+    ['status', { name: 'Picnic', status: 'active' }], ['unknown type', { name: 'Picnic', container_type: 'project' }],
     ['budget', { name: 'Picnic', budget_target: 100 }], ['currency', { name: 'Picnic', budget_currency: 'NGN' }],
     ['recurrence', { name: 'Picnic', recurrence_cadence: 'monthly' }], ['carry', { name: 'Picnic', carry_forward_unpaid: true }],
     ['participants', { name: 'Picnic', member_ids: [OTHER_ID] }], ['assets', { name: 'Picnic', cover_photos: [] }],

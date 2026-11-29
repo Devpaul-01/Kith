@@ -254,7 +254,8 @@ const recurringContainerCreationDataSchema = z.object({
   budget_target: containerCreationBudgetSchema.nullable().default(null),
 }).strict().superRefine(refineRecurringCreation);
 
-const recurringContainerCreationStateSchema = z.object({
+// Plain object so agent proposal schemas can extend it with approval timestamps.
+const recurringContainerCreationStateObjectSchema = z.object({
   container_id: z.string().uuid(),
   workspace_id: z.string().uuid(),
   name: containerCreationFields.name,
@@ -276,12 +277,16 @@ const recurringContainerCreationStateSchema = z.object({
   outcome_details: z.null(), outcome_files: z.array(z.never()).length(0),
   converted_from_id: z.null(), completed_at: z.null(), deleted_at: z.null(),
   created_by: z.string().uuid(),
-}).strict().superRefine((value, ctx) => {
+}).strict();
+
+function refineRecurringContainerState(value, ctx) {
   refineRecurringCreation(value, ctx);
   if ((value.budget_target === null) !== (value.budget_currency === null)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['budget_currency'], message: 'budget_target and budget_currency must be set together' });
   }
-});
+}
+const recurringContainerCreationStateSchema = recurringContainerCreationStateObjectSchema
+  .superRefine(refineRecurringContainerState);
 
 function buildRecurringContainerCreationState({ data, workspaceId, containerId, actorMemberId, workspaceBaseCurrency }) {
   const approved = recurringContainerCreationDataSchema.parse(data);
@@ -314,7 +319,7 @@ function buildContainerCreationState({ data, workspaceId, containerId, actorMemb
 /** The stored-state field names for a row of this container type. */
 function containerCreationStateKeys(containerType) {
   return Object.keys(containerType === 'recurring'
-    ? recurringContainerCreationStateSchema.innerType().shape
+    ? recurringContainerCreationStateObjectSchema.shape
     : eventContainerCreationStateSchema.shape);
 }
 
@@ -393,6 +398,8 @@ module.exports = {
   buildEventContainerCreationState,
   recurringContainerCreationDataSchema,
   recurringContainerCreationStateSchema,
+  recurringContainerCreationStateObjectSchema,
+  refineRecurringContainerState,
   buildRecurringContainerCreationState,
   containerCreationDataSchema,
   containerCreationStateSchema,

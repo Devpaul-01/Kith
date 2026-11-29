@@ -1,17 +1,19 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
-const { eventContainerCreationDataSchema } = require('../../validators/workspace.validator');
+const {
+  containerCreationDataSchema, containerCreationStateKeys, recurringStartIsInPast,
+} = require('../../validators/workspace.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
   PROPOSAL_LIMITS, containerCreationContextSchema, containerCreationArgumentsSchema,
-  containerCreationAfterSchema, containerCreationResultSchema,
+  containerCreationResultSchema,
   containerCreationParametersFromArgs, containerCreationAfter, containerCreationResultMatches,
-  CONTAINER_CREATION_SUMMARY, proposalSchema, proposalRecordSchema,
+  containerCreationSummary, proposalSchema, proposalRecordSchema,
 } = require('../validators/proposal.validator');
 
 const createContainerDefinition = Object.freeze({
   name: 'create_container', tier: 3, minRole: 'admin',
-  description: 'Propose creating a new event container in the current workspace when the user explicitly requests it. Provide the requested name and only requested subtitle, description, event_date, event_type, event_type_category, enable_money or enable_tasks fields. Dates must be explicit calendar dates in YYYY-MM-DD; clarify relative or ambiguous dates. Omitted tracking flags are false, optional text/date fields are null, and category is other. Workspace, creator, container ID, active status, defaults and execution timestamps are server-controlled. Budgets, recurring schedules, participants, files and public links are unavailable. Creating a container needs no existing entity selection. This emits a full before/after approval card; only the separate approval endpoint creates the container.',
+  description: 'Propose creating a new container in the current workspace when the user explicitly requests it. Two kinds are supported. An event (the default, container_type omitted or "event") takes the requested name and only requested subtitle, description, event_date, event_type, event_type_category, enable_money or enable_tasks fields. A recurring pool (container_type "recurring") additionally needs recurrence_cadence (weekly, monthly, quarterly, yearly or custom) and an explicit recurrence_start date; custom cadence needs recurrence_days (1-366 days per cycle) and other cadences must not supply it. Optional recurrence_end must not be before the start. Optional budget_target is a positive amount with at most two decimals in the workspace base currency (the currency is set by the server, never supplied) and requires enable_money. Recurring pools must start today or later; clarify a past start instead of guessing. Dates must be explicit calendar dates in YYYY-MM-DD; clarify relative or ambiguous dates. Omitted tracking flags are false, optional text/date fields are null, and event category is other. Event fields cannot be combined with recurring fields. Workspace, creator, container ID, active status, currency, defaults and execution timestamps are server-controlled. Carry-forward policy, participants, targets, overrides, files and public links are unavailable. For a recurring pool the receipt certifies that the pool exists; billing cycles and contribution targets are generated afterwards in the background and may not exist yet. Creating a container needs no existing entity selection. This emits a full before/after approval card; only the separate approval endpoint creates the container.',
   parameterSchema: containerCreationArgumentsSchema,
 });
 const definitions = Object.freeze([createContainerDefinition]);
@@ -82,10 +84,13 @@ async function createProposalDraft({ context, tool, args, id, expiresAt }) {
     throw new ValidationError('Valid event container creation arguments are required');
   }
   const parameters = containerCreationParametersFromArgs(args);
+  if (parameters.container_type === 'recurring' && recurringStartIsInPast(parameters.recurrence_start)) {
+    throw new ValidationError('A recurring pool must start today or later. Please choose a start date that has not passed.');
+  }
   await assertCurrentActor(context);
   const current = await readCreationContext(context);
   const proposal = proposalSchema.parse({
-    id, tool, tier: 3, summary: CONTAINER_CREATION_SUMMARY, parameters,
+    id, tool, tier: 3, summary: containerCreationSummary(parameters.container_type), parameters,
     before: { ...current, container: null }, after: containerCreationAfter(current, parameters, id),
     expires_at: expiresAt,
   });
@@ -95,8 +100,13 @@ async function createProposalDraft({ context, tool, args, id, expiresAt }) {
 
 async function revalidateProposal({ context, proposal }) {
   assertAgentContext(context, 'admin');
-  const expected = reviewedContext(parseCreation(proposal));
+  const parsed = parseCreation(proposal);
+  const expected = reviewedContext(parsed);
   assertCreationContext(context, expected);
+  // Pools never backfill cycles: a start that passed since review is stale.
+  if (parsed.parameters.container_type === 'recurring' && recurringStartIsInPast(parsed.parameters.recurrence_start)) {
+    throw new AppError('The reviewed recurring start date has passed. Please request a new proposal.', 409, 'AGENT_PROPOSAL_STALE');
+  }
   let current;
   try {
     current = await readCreationContext(context);
@@ -116,7 +126,7 @@ async function applyProposal({ context, proposal, actorCtx }) {
   assertCreationContext(context, expected);
   const containers = require('../../services/container.service');
   const row = await containers.createContainer({
-    workspaceId: context.workspace.id, data: eventContainerCreationDataSchema.parse(parsed.parameters),
+    workspaceId: context.workspace.id, data: containerCreationDataSchema.parse(parsed.parameters),
     actorMemberId: context.member.id,
     actorCtx: {
       workspaceId: context.workspace.id, actorUserId: context.userId, actorMemberId: context.member.id,
@@ -126,7 +136,7 @@ async function applyProposal({ context, proposal, actorCtx }) {
       expected, containerId: parsed.id },
   });
   const result = containerCreationResultSchema.safeParse(Object.fromEntries(
-    Object.keys(containerCreationAfterSchema.shape)
+    [...containerCreationStateKeys(parsed.parameters.container_type), 'created_at', 'updated_at']
       .map((field) => [field, field === 'container_id' ? row?.id : row?.[field]]),
   ));
   if (!result.success || !containerCreationResultMatches(parsed, result.data)) {

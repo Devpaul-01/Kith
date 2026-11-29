@@ -34,6 +34,8 @@ const { updateProfileSchema, profileSnapshotFieldsSchema, contactSnapshotSchema 
 const {
   eventContainerCreationDataSchema, containerCreationContextSchema,
   eventContainerCreationStateSchema, buildEventContainerCreationState,
+  recurringContainerCreationDataSchema, recurringContainerCreationStateObjectSchema,
+  refineRecurringContainerState, containerCreationDataSchema, buildContainerCreationState,
 } = require('../../validators/workspace.validator');
 const {
   memberCreationDataSchema, memberCreationContextSchema,
@@ -509,33 +511,59 @@ function taskReassignResultMatches(proposal, result) {
     task_id: parsed.data.task_id, assigned_to: parsed.data.assigned_to })) === JSON.stringify(proposal.after);
 }
 
+// One flat object so providers receive a plain JSON-schema object. Event is the
+// default type; recurring fields are only valid with container_type 'recurring'.
+const recurringCreationFields = recurringContainerCreationDataSchema.innerType().shape;
+const definedFields = (value) => Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
 const containerCreationArgumentsSchema = eventContainerCreationDataSchema
   .omit({ container_type: true }).partial({
     subtitle: true, description: true, enable_money: true, enable_tasks: true,
     event_date: true, event_type: true, event_type_category: true,
+  }).extend({
+    container_type: z.enum(['event', 'recurring']).optional(),
+    recurrence_cadence: recurringCreationFields.recurrence_cadence.optional(),
+    recurrence_days: recurringCreationFields.recurrence_days.optional(),
+    recurrence_start: recurringCreationFields.recurrence_start.optional(),
+    recurrence_end: recurringCreationFields.recurrence_end.optional(),
+    budget_target: recurringCreationFields.budget_target.optional(),
+  }).superRefine((args, ctx) => {
+    const { container_type: type = 'event', ...fields } = args;
+    const result = (type === 'recurring' ? recurringContainerCreationDataSchema : eventContainerCreationDataSchema)
+      .safeParse({ ...definedFields(fields), container_type: type });
+    if (!result.success) result.error.issues.forEach((issue) => ctx.addIssue(issue));
   });
 const containerCreationBeforeSchema = containerCreationContextSchema.extend({ container: z.null() });
-const containerCreationAfterSchema = eventContainerCreationStateSchema.extend({
-  created_at: z.literal('on_approval'), updated_at: z.literal('on_approval'),
-});
-const containerCreationResultSchema = eventContainerCreationStateSchema.extend({
+const approvalTimes = { created_at: z.literal('on_approval'), updated_at: z.literal('on_approval') };
+const containerCreationAfterSchema = z.union([
+  eventContainerCreationStateSchema.extend(approvalTimes),
+  recurringContainerCreationStateObjectSchema.extend(approvalTimes).superRefine(refineRecurringContainerState),
+]);
+const storedTimes = {
   created_at: z.string().max(35).datetime({ offset: true }),
   updated_at: z.string().max(35).datetime({ offset: true }),
-}).refine((value) => Date.parse(value.created_at) === Date.parse(value.updated_at),
-  'A new container must use the same creation and update time');
+};
+const sameCreationTime = (value) => Date.parse(value.created_at) === Date.parse(value.updated_at);
+const SAME_CREATION_TIME_MESSAGE = 'A new container must use the same creation and update time';
+const containerCreationResultSchema = z.union([
+  eventContainerCreationStateSchema.extend(storedTimes).refine(sameCreationTime, SAME_CREATION_TIME_MESSAGE),
+  recurringContainerCreationStateObjectSchema.extend(storedTimes)
+    .superRefine(refineRecurringContainerState).refine(sameCreationTime, SAME_CREATION_TIME_MESSAGE),
+]);
 const CONTAINER_CREATION_SUMMARY = 'Create a new event container in this workspace.';
+const RECURRING_CONTAINER_CREATION_SUMMARY = 'Create a new recurring pool in this workspace. Billing cycles and contribution targets are generated afterwards in the background.';
+const containerCreationSummary = (containerType) => (containerType === 'recurring'
+  ? RECURRING_CONTAINER_CREATION_SUMMARY : CONTAINER_CREATION_SUMMARY);
 
 function containerCreationParametersFromArgs(args) {
-  return eventContainerCreationDataSchema.parse({
-    ...containerCreationArgumentsSchema.parse(args), container_type: 'event',
-  });
+  const { container_type: containerType = 'event', ...fields } = containerCreationArgumentsSchema.parse(args);
+  return containerCreationDataSchema.parse({ ...definedFields(fields), container_type: containerType });
 }
 
 function containerCreationAfter(context, data, containerId) {
   const current = containerCreationContextSchema.parse(context);
   return containerCreationAfterSchema.parse({
-    ...buildEventContainerCreationState({ data, workspaceId: current.workspace_id,
-      containerId, actorMemberId: current.actor_member_id }),
+    ...buildContainerCreationState({ data, workspaceId: current.workspace_id, containerId,
+      actorMemberId: current.actor_member_id, workspaceBaseCurrency: current.workspace_base_currency }),
     created_at: 'on_approval', updated_at: 'on_approval',
   });
 }
@@ -774,7 +802,8 @@ const confirmLedgerEntryExtendedProposalSchema = z.object({
 }).strict();
 const createContainerProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('create_container'), tier: z.literal(3),
-  summary: z.literal(CONTAINER_CREATION_SUMMARY), parameters: eventContainerCreationDataSchema,
+  summary: z.enum([CONTAINER_CREATION_SUMMARY, RECURRING_CONTAINER_CREATION_SUMMARY]),
+  parameters: containerCreationDataSchema,
   before: containerCreationBeforeSchema, after: containerCreationAfterSchema,
   expires_at: z.string().datetime(),
 }).strict();
@@ -996,6 +1025,7 @@ const proposalSchema = z.union([
   if (value.tool === 'create_container') {
     const { container, ...context } = value.before;
     if (value.after.container_id !== value.id
+        || value.summary !== containerCreationSummary(value.parameters.container_type)
         || JSON.stringify(value.after) !== JSON.stringify(containerCreationAfter(context, value.parameters, value.id))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container creation mismatch' });
     }
@@ -1532,6 +1562,8 @@ module.exports = {
   containerCreationAfter,
   containerCreationResultMatches,
   CONTAINER_CREATION_SUMMARY,
+  RECURRING_CONTAINER_CREATION_SUMMARY,
+  containerCreationSummary,
   memberCreationContextSchema,
   memberCreationArgumentsSchema,
   memberCreationBeforeSchema,
