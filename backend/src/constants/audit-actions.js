@@ -59,6 +59,7 @@ const AUDIT_ACTIONS = Object.freeze({
   TASK_CREATED:   'task.created',
   TASK_COMPLETED: 'task.completed',
   TASK_CONFIRMED: 'task.confirmed',
+  TASK_REASSIGNED: 'task.reassigned',
 });
 
 // Human-readable description used by the workspace activity feed. Kept
@@ -101,6 +102,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.TASK_CREATED]:                     'created a task',
   [AUDIT_ACTIONS.TASK_COMPLETED]:                   'completed a task',
   [AUDIT_ACTIONS.TASK_CONFIRMED]:                   'confirmed a task',
+  [AUDIT_ACTIONS.TASK_REASSIGNED]:                  'reassigned a task',
 });
 
 /**

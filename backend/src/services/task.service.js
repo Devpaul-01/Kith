@@ -13,6 +13,10 @@ const {
   taskCreationResultSchema, taskCreationCallerSchema, reviewedTaskCreationSchema,
   buildTaskCreationState, taskCreationState,
 } = require('../validators/task-creation.validator');
+const {
+  taskReassignCallerSchema, taskReassignContextSchema, taskReassignReadRowSchema,
+  taskReassignResultSchema, taskReassignRowSchema,
+} = require('../validators/task-reassign.validator');
 const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification           = require('./notification.service');
 const { exportTasksCSV }     = require('./export.service');
@@ -363,6 +367,138 @@ async function reassignTask({ workspaceId, containerId, taskId, assignedTo, acto
   return task;
 }
 
+const reassignUnavailable = () => new AppError('Task reassignment information is unavailable. Please try again.', 503, 'TASK_REASSIGN_UNAVAILABLE');
+
+async function reassignRead(operation) {
+  let response;
+  try { response = await operation(); } catch { throw reassignUnavailable(); }
+  // A response without a data key is malformed, not an empty result.
+  if (!response || response.error || !Object.hasOwn(response, 'data')) throw reassignUnavailable();
+  return response.data ?? null;
+}
+
+/** The assignee must be an active non-proxy member participating in the container with tasks enabled. */
+async function readReassignAssignee({ workspaceId, containerId, assigneeId }) {
+  const member = await reassignRead(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, display_name, role, is_active, is_proxy, updated_at, deleted_at')
+    .eq('id', assigneeId).eq('workspace_id', workspaceId).eq('is_active', true)
+    .eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (member === null) throw new NotFoundError('Assigned member not found');
+  if (member.id !== assigneeId || member.workspace_id !== workspaceId || member.deleted_at !== null) throw reassignUnavailable();
+  if (member.is_active !== true || member.is_proxy !== false || !['member', 'admin'].includes(member.role)) {
+    throw new BusinessRuleError('Task assignment requires an active non-proxy workspace member');
+  }
+  const participant = await reassignRead(() => supabaseAdmin.from('container_participants')
+    .select('id, container_id, workspace_member_id, tasks_enabled, added_at')
+    .eq('container_id', containerId).eq('workspace_member_id', assigneeId).maybeSingle());
+  if (participant === null) throw new BusinessRuleError('The assigned member must participate in the selected container');
+  if (participant.container_id !== containerId || participant.workspace_member_id !== assigneeId) throw reassignUnavailable();
+  if (participant.tasks_enabled !== true) throw new BusinessRuleError('Task tracking must be enabled for the assigned participant');
+  return { member, participant };
+}
+
+/** Fresh admin authority and eligibility for moving one explicitly selected task to one selected member. */
+async function getTaskReassignmentContext({ workspaceId, containerId, taskId, assigneeId, callerId, userId }) {
+  if (!taskReassignCallerSchema.safeParse({ workspaceId, containerId, taskId, assigneeId, callerId, userId }).success) {
+    throw new ValidationError('Invalid task reassignment context');
+  }
+  const workspace = await reassignRead(() => supabaseAdmin.from('workspaces')
+    .select('id, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null) throw reassignUnavailable();
+  const actor = await reassignRead(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Active workspace admin membership required');
+  }
+  const container = await reassignRead(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, status, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw reassignUnavailable();
+  if (container.status !== 'active' || container.enable_tasks !== true) {
+    throw new BusinessRuleError('Task reassignment requires an active container with task tracking enabled');
+  }
+  // Tasks have no workspace_id: the workspace-scoped container above is the scope check.
+  const row = await reassignRead(() => supabaseAdmin.from('container_tasks')
+    .select('id, container_id, title, status, assigned_to, admin_confirmed_at, deleted_at, updated_at')
+    .eq('id', taskId).eq('container_id', containerId).is('deleted_at', null).maybeSingle());
+  if (row === null) throw new NotFoundError('Task not found');
+  const task = taskReassignReadRowSchema.safeParse(row);
+  if (!task.success || task.data.id !== taskId || task.data.container_id !== containerId) throw reassignUnavailable();
+  if (!['pending', 'overdue'].includes(task.data.status) || task.data.admin_confirmed_at !== null) {
+    throw new BusinessRuleError('Only pending or overdue unconfirmed tasks can be reassigned');
+  }
+  const { member, participant } = await readReassignAssignee({ workspaceId, containerId, assigneeId });
+  const assignee = taskCreationAssigneeSchema.safeParse({
+    member_id: member.id, display_name: member.display_name, member_role: member.role,
+    is_active: member.is_active, is_proxy: member.is_proxy, member_updated_at: member.updated_at,
+    participant_id: participant.id, participant_added_at: participant.added_at, tasks_enabled: participant.tasks_enabled,
+  });
+  if (!assignee.success) throw reassignUnavailable();
+  if (task.data.assigned_to === assigneeId) throw new BusinessRuleError('The task is already assigned to this member');
+  const context = taskReassignContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: container.id, name: container.name, status: container.status,
+      enable_tasks: container.enable_tasks, updated_at: container.updated_at },
+    task: { task_id: task.data.id, title: task.data.title, status: task.data.status,
+      assigned_to: task.data.assigned_to, updated_at: task.data.updated_at },
+    assignee: assignee.data,
+  });
+  if (!context.success) throw reassignUnavailable();
+  return context.data;
+}
+
+/**
+ * Reassigns exactly the reviewed task version with one conditional update matching the
+ * approved status, previous assignee and updated_at. Zero matched rows prove nothing was
+ * written; any other failure or unverifiable result is uncertain and not retried.
+ */
+async function reassignReviewedTask({ workspaceId, containerId, taskId, expected, actorCtx, actorDisplayName, proposalId }) {
+  const reviewed = taskReassignContextSchema.safeParse(expected);
+  if (!reviewed.success || reviewed.data.workspace_id !== workspaceId
+      || reviewed.data.container.container_id !== containerId || reviewed.data.task.task_id !== taskId) {
+    throw new ValidationError('Valid reviewed task reassignment details are required');
+  }
+  const { task, assignee } = reviewed.data;
+  // The participant can be removed between review and execution; refuse before writing.
+  try {
+    await readReassignAssignee({ workspaceId, containerId, assigneeId: assignee.member_id });
+  } catch (err) {
+    if (err.code === 'NOT_FOUND' || err.code === 'BUSINESS_RULE_VIOLATION') throw new ConflictError('The new assignee can no longer receive this task');
+    throw err;
+  }
+  let query = supabaseAdmin.from('container_tasks')
+    .update({ assigned_to: assignee.member_id, updated_at: new Date().toISOString() })
+    .eq('id', taskId).eq('container_id', containerId).is('deleted_at', null).is('admin_confirmed_at', null)
+    .eq('status', task.status).eq('updated_at', task.updated_at);
+  query = task.assigned_to === null ? query.is('assigned_to', null) : query.eq('assigned_to', task.assigned_to);
+  let response;
+  try { response = await query.select('id, assigned_to, updated_at').maybeSingle(); } catch { throw reassignUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The task changed and can no longer be reassigned');
+  }
+  const row = taskReassignRowSchema.safeParse(response?.error === null ? response.data : undefined);
+  if (!row.success || row.data.id !== taskId || row.data.assigned_to !== assignee.member_id) throw reassignUnavailable();
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.TASK_REASSIGNED, targetType: 'task', targetId: taskId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, container_id: containerId,
+        previous_assigned_to: task.assigned_to, assigned_to: assignee.member_id } });
+  } catch { throw reassignUnavailable(); }
+  try {
+    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [assignee.member_id], referenceType: 'task',
+      referenceId: taskId, variables: { actor: actorDisplayName, task_title: task.title } });
+  } catch (err) {
+    logger.warn('Task reassignment notification failed', { taskId, errorCode: err?.code });
+  }
+  const result = taskReassignResultSchema.safeParse({ task_id: row.data.id, assigned_to: row.data.assigned_to, updated_at: row.data.updated_at });
+  if (!result.success) throw reassignUnavailable();
+  return result.data;
+}
+
 // overrideTaskStatus is an admin-only hard override; enforced via
 // requireAdmin at the route level.
 async function overrideTaskStatus({ containerId, taskId, status, note, actorMemberId }) {
@@ -650,6 +786,8 @@ module.exports = {
   getTaskCreationContext,
   updateTask,
   reassignTask,
+  getTaskReassignmentContext,
+  reassignReviewedTask,
   overrideTaskStatus,
   getTaskConfirmationContext,
   adminConfirmTask,
