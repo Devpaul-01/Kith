@@ -1130,6 +1130,33 @@ arguments; the target is never a model argument.
 - **Not included:** rename, complete, delete, settings changes, un-archiving and
   archiving cancelled or already archived containers.
 
+## Task reassignment
+
+`reassign_task` is a Tier 3 admin proposal that moves one task to one member.
+Both come from `selected_task_reassignment: { container_id, task_id,
+assignee_id }`, or from `select_target` (`query` names the task, `member_query`
+the new assignee; both required). It takes no arguments.
+
+- **Eligibility:** a fresh read requires an active non-proxy admin; an active,
+  task-enabled container; an unconfirmed `pending` or `overdue` task in it; and a
+  new assignee who is an active non-proxy workspace member participating in the
+  container with tasks enabled and who is not already the assignee. Started,
+  completed or confirmed tasks, unassigning and other fields are unavailable.
+- **Card:** binds the container, the task (title, status, current assignee,
+  `updated_at`) and the new assignee with their participant record; `after` is
+  `{ task_id, assigned_to }`. The whole snapshot is compared again at approval.
+- **Execution:** `reassignReviewedTask` re-checks the assignee's participation
+  (a removed participant is a definite conflict), then performs one conditional
+  update that also matches the approved status, previous assignee and
+  `updated_at`, so a task changed after review is never silently reassigned.
+  Zero matched rows prove nothing was written (stale 409). Any error or
+  unverifiable result is indeterminate and is not retried. A required
+  `task.reassigned` audit (agent-initiated, with previous and new assignee)
+  follows the write, and the assignee is notified best-effort afterwards.
+- **Limit:** the participant re-check and the update are separate statements, so a
+  participant removed in that instant could still receive the task, as with the
+  ordinary route; a database function would be needed to close it.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:

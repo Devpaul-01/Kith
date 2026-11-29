@@ -71,7 +71,8 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 `archive_container` (reviewed compare-and-set, no schema change).
 - [ ] Tier 3 containers: `update_container`.
 - [ ] Tier 3 membership: `update_member`, `update_participant`.
-- [ ] Tier 3 tasks: `bulk_create_tasks`, `reassign_task`.
+- [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change).
+- [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [ ] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [ ] Tier 3 invitations: `create_invite`.
 - [ ] Tier 4 ledger: `add_correction`, on-behalf/proxy `create_ledger_entry`,

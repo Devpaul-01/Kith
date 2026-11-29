@@ -85,6 +85,11 @@ is one conditional update that matches that version, so a container changed
 after review is stale instead of silently archived. See
 [container archiving](PROPOSALS.md#container-archiving).
 
+An admin's current `selected_task_reassignment` (`{ container_id, task_id,
+assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
+the new assignee are both part of the explicit selection; the model supplies
+nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
+
 An admin's current `selected_dispute_resolution` enables Tier 4
 `resolve_dispute` for one eligible owner-raised dispute on a base-currency
 contribution with recorded confirmation metadata. The full card marks both
@@ -174,16 +179,18 @@ With no `query`, `update_task` lists the member's own open tasks (soonest due
 first) and `delete_contact` lists their contacts; other purposes ask for
 details.
 
-`create_task` and `add_participants` (admin only) take a container and a member,
-so the model also sets `member_query` to the user's words naming the assignee or
-member (omit it for an unassigned task; `add_participants` requires it). The
+`create_task`, `add_participants` and `reassign_task` (admin only) take two
+parts, so the model also sets `member_query` to the user's words naming the assignee or
+member (omit it for an unassigned task; `add_participants` and `reassign_task`
+require it; for `reassign_task`, `query` names the task). The
 server searches both, validates each container-and-member pair with the same
 composed selector a client selection uses, and binds only when exactly one pair
 is eligible, both parts are top-ranked strong matches, and nothing was omitted.
 Otherwise the picker lists up to five pairs; its `selection` is
 `{ container_id, assignee_id }` (null for unassigned) or
-`{ container_id, member_id }`. A missing part is reported as `not_found` with
-`missing: "container"` or `"member"`.
+`{ container_id, member_id }` or `{ container_id, task_id, assignee_id }`. A
+missing part is reported as `not_found` with `missing: "container"`, `"task"` or
+`"member"`.
 
 `selection_request` is built by the server from database rows:
 
