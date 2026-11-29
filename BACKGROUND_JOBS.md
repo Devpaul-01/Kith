@@ -204,9 +204,9 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 |---|---|
 | **Purpose** | Generates upcoming billing/contribution cycles for recurring containers (pools), including per-participant target amounts, honoring pause/skip/adjust overrides. |
 | **Trigger** | Two sources: (1) cron `cycle-gen-maintenance`, `0 3 * * *` daily, with `{ generate_months_ahead: 3 }`; (2) directly enqueued from `container.service.js#createContainer` and `#convertToRecurring` when a recurring container is first created/converted. |
-| **Worker** | `background.workers.js#createCycleGenerationWorker` → `generateCycles()` in `cycle_generation.service.js` |
+| **Worker** | `background.workers.js#createCycleGenerationWorker` → `processCycleGenerationJob()` in `cycle_generation.service.js`: jobs with a `container_id` run `generateCycles()`; the container-less cron job runs `runCycleGenerationMaintenance()`, which enqueues one `generate-cycles` job per active, non-deleted recurring container |
 | **Concurrency** | 5 |
-| **Inputs** | `container_id`, `generate_months_ahead` |
+| **Inputs** | `container_id` (omitted by the maintenance cron, which fans out per container), `generate_months_ahead` |
 | **Outputs** | Upserts rows into `container_cycles` and `contributor_targets` |
 | **Retry** | `attempts: 3` on the request-triggered enqueue calls; the daily cron job uses BullMQ defaults |
 | **Idempotency** | `container_cycles` upsert uses `onConflict: 'container_id,cycle_start', ignoreDuplicates: true`; `contributor_targets` upsert uses `ignoreDuplicates: true`. Safe to re-run for the same container/date range. All override lookups (`pool_cycle_overrides`) are batch-fetched once per run into in-memory `Set`/`Map` structures rather than queried per-cycle-per-participant. |

@@ -30,9 +30,12 @@ in an active event container or an open cycle of a recurring container (proofs a
 shown without storage paths and bound by digest). Its full card binds the reviewed financial values
 to the confirmed state and authenticated admin; confirmation time is generated
 on approval. Admins can also request Tier 3 `create_container` for a new event
-with basic metadata/date and money/task tracking flags. Creation needs no
-existing entity selection; its full card fixes the new ID, creator, defaults
-and complete resulting state.
+with basic metadata/date and money/task tracking flags, or for a recurring pool
+with an explicit cadence/start/optional end and an optional base-currency budget
+(see [recurring pool creation](PROPOSALS.md#recurring-pool-creation)). Creation
+needs no existing entity selection; its full card fixes the new ID, creator,
+defaults and complete resulting state. A pool receipt certifies the pool, not
+its asynchronously generated cycles.
 
 Admins can also request Tier 3 `create_member` for an ordinary member record or
 a proxy managed by the requesting admin. The full card fixes the new ID, role

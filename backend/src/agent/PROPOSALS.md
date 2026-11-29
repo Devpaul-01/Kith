@@ -137,8 +137,9 @@ Dates must be explicit valid `YYYY-MM-DD` calendar dates. Relative or ambiguous
 dates require clarification. Tracking flags default to false and category to
 `other`; only requested values should be supplied.
 
-This milestone creates active event containers. Budgets, recurring schedules,
-participants, assets/uploads and public links are excluded. The model cannot
+This section covers active event containers; recurring pools are covered in
+[Recurring pool creation](#recurring-pool-creation). Participants,
+assets/uploads and public links are excluded for both kinds. The model cannot
 supply a workspace, creator, ID, state, execution time or inert-default fields.
 The server allocates the new container UUID from the proposal UUID. Separate
 approved cards create separate containers, including when names are identical.
@@ -184,6 +185,64 @@ coverage. Unit checks cover explicit permission denial, normalized/fixed state,
 Unicode and size boundaries, strict args/approval, stale context, uncertain
 outcomes, duplicate approvals, receipts, scripted turns and mocked HTTP/SSE.
 Live database concurrency and live model evaluation remain unverified.
+
+### Recurring pool creation
+
+`create_container` also creates a recurring pool when the model supplies
+`container_type: "recurring"`; omitting the type still means an event. The same
+Tier 3 card, admin-only gate, separate approval endpoint, preallocated ID,
+execution claim and audit apply. The tool is one flat object; the combination
+rules below are enforced by strict validation before any read or write.
+
+Model-supplied fields: `name`, optional `subtitle`/`description`,
+`enable_money`/`enable_tasks` (default false), `recurrence_cadence`
+(`weekly`, `monthly`, `quarterly`, `yearly`, `custom`) and an explicit
+`recurrence_start` (`YYYY-MM-DD`) are required. `recurrence_days` (1–366) is
+required for `custom` and forbidden otherwise. Optional `recurrence_end` must
+not be before the start. Optional `budget_target` is a positive amount with at
+most two decimals and requires `enable_money`. Event fields (`event_date`,
+`event_type`, `event_type_category`) cannot be combined with recurring fields.
+
+Server-controlled and fixed: workspace, creator, ID, active status, timestamps,
+`carry_forward_unpaid: false`, `auto_generate_cycles: true`, no public token,
+`event_*` fields null/`other`, and the budget currency. The currency is the
+workspace base currency pinned in the reviewed `before` context
+(`workspace_base_currency`) and is never model-supplied; there are no exchange
+rates and no foreign-currency or crypto budgets. A budget is stored with the
+base currency, and no currency is stored when there is no budget.
+
+Start-date floor: a pool must start today or later, judged on the UTC calendar
+date. A past start is rejected at draft time, treated as stale at revalidation
+(`AGENT_PROPOSAL_STALE`, nothing created) and rechecked inside the service
+before the insert (conflict, nothing inserted). The check lives outside the
+Zod schemas so stored records keep re-parsing as time passes. Users west of UTC
+late in their day may need to choose the next date. Backfilling a past pool
+is not supported through the agent because cycle generation would create every
+past cycle as open.
+
+The recurring card summary states that billing cycles and contribution targets
+are generated afterwards in the background. **A receipt certifies that the pool
+row exists, not that any cycle or target does.** After a verified insert the
+service enqueues one `generate-cycles` job (`generate_months_ahead: 3`,
+`attempts: 3`). A failed enqueue is logged and never fails or replays the
+creation; the daily `cycle-gen-maintenance` job now enqueues generation for
+every active recurring pool and so recovers it. Before this change that cron
+job carried no container ID and generated nothing, so a pool whose initial
+enqueue failed was never recovered. Maintenance is idempotent per container.
+
+The execution path, uncertain-outcome handling (no automatic replay, indeterminate
+receipts, retained claim) and verified-receipt rules are unchanged and are
+checked against the full recurring stored state, including budget, currency and
+schedule. Participants, targets, overrides and carry-forward are not available
+through this tool; `add_participants` still supports events only, so a new pool
+needs participants added elsewhere until that tool is extended.
+
+Unit coverage: strict argument and cross-field rules, exact card/after state,
+base currency, start-date floor (including crossing midnight before approval),
+approval, tampering, saved-result integrity, uncertain outcomes, service insert
+verification and enqueue behavior, maintenance fan-out, the scripted loop and
+mocked JSON/SSE routes. Live Postgres/Redis/BullMQ integration, concurrent
+writers and live model behavior remain unverified.
 
 ## Member creation
 
