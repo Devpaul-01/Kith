@@ -211,6 +211,121 @@ function buildEventContainerCreationState({ data, workspaceId, containerId, acto
   });
 }
 
+// ── Recurring pool creation (agent) ────────────────────────────────
+// Time-independent structure only. "Start is not in the past" depends on the
+// clock, so it is checked at draft/revalidate/execute and never in a schema
+// that later re-parses stored proposal records.
+
+const containerCreationBudgetSchema = z.number().positive().max(9999999999999.99)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'Budget allows at most two decimal places');
+const containerCreationRecurrenceDaysSchema = z.number().int().min(1).max(366);
+
+function refineRecurringCreation(value, ctx) {
+  const issue = (path, message) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (value.recurrence_cadence === 'custom' && value.recurrence_days === null) {
+    issue('recurrence_days', 'recurrence_days is required for a custom cadence');
+  }
+  if (value.recurrence_cadence !== 'custom' && value.recurrence_days !== null) {
+    issue('recurrence_days', 'recurrence_days is only allowed for a custom cadence');
+  }
+  if (value.recurrence_end !== null && value.recurrence_end < value.recurrence_start) {
+    issue('recurrence_end', 'recurrence_end must not be before recurrence_start');
+  }
+  if (value.budget_target !== null && !value.enable_money) {
+    issue('budget_target', 'budget_target requires enable_money=true');
+  }
+}
+
+// Model-supplied fields only. The budget currency is never supplied: it is the
+// workspace base currency pinned in the reviewed context.
+const recurringContainerCreationDataSchema = z.object({
+  name: supportedContainerCreationText(containerCreationFields.name.trim().min(2)),
+  subtitle: canonicalContainerText(containerCreationFields.subtitle.unwrap()),
+  description: canonicalContainerText(containerCreationFields.description.unwrap()),
+  container_type: z.literal('recurring'),
+  enable_money: containerCreationFields.enable_money,
+  enable_tasks: containerCreationFields.enable_tasks,
+  recurrence_cadence: z.enum(RECURRENCE_CADENCES),
+  recurrence_days: containerCreationRecurrenceDaysSchema.nullable().default(null),
+  recurrence_start: containerCreationDateSchema,
+  recurrence_end: containerCreationDateSchema.nullable().default(null),
+  budget_target: containerCreationBudgetSchema.nullable().default(null),
+}).strict().superRefine(refineRecurringCreation);
+
+const recurringContainerCreationStateSchema = z.object({
+  container_id: z.string().uuid(),
+  workspace_id: z.string().uuid(),
+  name: containerCreationFields.name,
+  subtitle: containerCreationFields.subtitle.unwrap().nullable(),
+  description: containerCreationFields.description.unwrap().nullable(),
+  container_type: z.literal('recurring'),
+  enable_money: containerCreationFields.enable_money.removeDefault(),
+  enable_tasks: containerCreationFields.enable_tasks.removeDefault(),
+  event_date: z.null(), event_type: z.null(), event_type_category: z.literal('other'),
+  recurrence_cadence: z.enum(RECURRENCE_CADENCES),
+  recurrence_days: containerCreationRecurrenceDaysSchema.nullable(),
+  recurrence_start: containerCreationDateSchema,
+  recurrence_end: containerCreationDateSchema.nullable(),
+  carry_forward_unpaid: z.literal(false), auto_generate_cycles: z.literal(true),
+  budget_target: containerCreationBudgetSchema.nullable(),
+  budget_currency: z.enum(SUPPORTED_CURRENCIES).nullable(),
+  public_token: z.null(), public_show_names: z.literal(true),
+  cover_photos: z.array(z.never()).length(0), status: z.literal('active'),
+  outcome_details: z.null(), outcome_files: z.array(z.never()).length(0),
+  converted_from_id: z.null(), completed_at: z.null(), deleted_at: z.null(),
+  created_by: z.string().uuid(),
+}).strict().superRefine((value, ctx) => {
+  refineRecurringCreation(value, ctx);
+  if ((value.budget_target === null) !== (value.budget_currency === null)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['budget_currency'], message: 'budget_target and budget_currency must be set together' });
+  }
+});
+
+function buildRecurringContainerCreationState({ data, workspaceId, containerId, actorMemberId, workspaceBaseCurrency }) {
+  const approved = recurringContainerCreationDataSchema.parse(data);
+  return recurringContainerCreationStateSchema.parse({
+    container_id: containerId, workspace_id: workspaceId,
+    name: approved.name, subtitle: approved.subtitle, description: approved.description,
+    container_type: 'recurring', enable_money: approved.enable_money, enable_tasks: approved.enable_tasks,
+    event_date: null, event_type: null, event_type_category: 'other',
+    recurrence_cadence: approved.recurrence_cadence, recurrence_days: approved.recurrence_days,
+    recurrence_start: approved.recurrence_start, recurrence_end: approved.recurrence_end,
+    carry_forward_unpaid: false, auto_generate_cycles: true,
+    budget_target: approved.budget_target,
+    budget_currency: approved.budget_target === null ? null : workspaceBaseCurrency,
+    public_token: null, public_show_names: true, cover_photos: [], status: 'active',
+    outcome_details: null, outcome_files: [], converted_from_id: null, completed_at: null,
+    deleted_at: null, created_by: actorMemberId,
+  });
+}
+
+const containerCreationDataSchema = z.union([eventContainerCreationDataSchema, recurringContainerCreationDataSchema]);
+const containerCreationStateSchema = z.union([eventContainerCreationStateSchema, recurringContainerCreationStateSchema]);
+
+/** Build the exact stored state for either supported container type. */
+function buildContainerCreationState({ data, workspaceId, containerId, actorMemberId, workspaceBaseCurrency }) {
+  return data?.container_type === 'recurring'
+    ? buildRecurringContainerCreationState({ data, workspaceId, containerId, actorMemberId, workspaceBaseCurrency })
+    : buildEventContainerCreationState({ data, workspaceId, containerId, actorMemberId });
+}
+
+/** The stored-state field names for a row of this container type. */
+function containerCreationStateKeys(containerType) {
+  return Object.keys(containerType === 'recurring'
+    ? recurringContainerCreationStateSchema.innerType().shape
+    : eventContainerCreationStateSchema.shape);
+}
+
+/** Current UTC calendar date (YYYY-MM-DD) used for the recurring start-date floor. */
+function utcCalendarDate(now = new Date()) {
+  return now.toISOString().slice(0, 10);
+}
+
+/** Agent recurring pools must start today or later (UTC); never backfill cycles. */
+function recurringStartIsInPast(recurrenceStart, now = new Date()) {
+  return recurrenceStart < utcCalendarDate(now);
+}
+
 const updateContainerSchema = z.object({
   name:                z.string().min(2).max(100).optional(),
   subtitle:            z.string().max(200).optional().nullable(),
@@ -274,6 +389,15 @@ module.exports = {
   containerCreationContextSchema,
   eventContainerCreationStateSchema,
   buildEventContainerCreationState,
+  recurringContainerCreationDataSchema,
+  recurringContainerCreationStateSchema,
+  buildRecurringContainerCreationState,
+  containerCreationDataSchema,
+  containerCreationStateSchema,
+  buildContainerCreationState,
+  containerCreationStateKeys,
+  utcCalendarDate,
+  recurringStartIsInPast,
   updateContainerSchema,
   completeContainerSchema,
   convertToRecurringSchema,
