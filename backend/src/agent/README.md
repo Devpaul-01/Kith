@@ -21,7 +21,9 @@ account contact. An explicit current-request task selection enables Tier 2
 `update_task` to start or complete the caller's own active, unconfirmed task,
 optionally updating its completion note. Selecting an eligible event container
 also enables Tier 2 `create_ledger_entry`: an exact base-currency self contribution
-that remains pending for admin review, including for admin callers. An admin's
+that remains pending for admin review, including for admin callers. For a recurring
+container the request also carries `selected_cycle_id`, which must be an open cycle of
+that container; the model never supplies a cycle or dates. An admin's
 explicit current-request ledger-entry selection enables Tier 3
 `confirm_ledger_entry` for one pending, proof-free base-currency contribution
 in an active event container. Its full card binds the reviewed financial values

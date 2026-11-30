@@ -826,14 +826,46 @@ without rounding. Supported payment methods are `cash`, `bank_transfer`,
 `mobile_money` and `other`; notes have at most 500 characters. Either optional
 field may be null, and omitted fields become null.
 
-This milestone supports self contributions in the workspace's freshly read
-base currency, in active event containers with money tracking enabled for both
-the container and the caller's participation. The authenticated membership
+This tool supports self contributions in the workspace's freshly read
+base currency, in active event containers or in one open cycle of an active
+recurring container, with money tracking enabled for both the container and the
+caller's participation. The authenticated membership
 must be active, non-deleted and non-proxy. Admins use their real role and follow
-the same pending-submission rule. Recurring cycles, foreign currency, expenses,
+the same pending-submission rule. Foreign currency, expenses,
 crypto, acting on behalf of others, force overrides and uploads are outside
 this tool. IDs in chat text, search candidates and historical selections do
 not select a target; ambiguous container names require an explicit choice.
+
+### Recurring cycles
+
+For a recurring container the client sends the explicitly chosen cycle beside
+the container, in the same request:
+
+```json
+{
+  "message": "Submit my NGN 5,000 contribution to this cycle.",
+  "selected_container_id": "<recurring-container-uuid>",
+  "selected_cycle_id": "<cycle-uuid>",
+  "conversation_id": null
+}
+```
+
+`selected_cycle_id` without `selected_container_id` is rejected, as is a cycle
+for an event container or a recurring container without a cycle. The cycle is
+never a model argument: the server reads it through the ledger service, which
+requires that it belongs to the selected container and has status `open`.
+`upcoming`, `closed` and `skipped` cycles are refused, so is a cycle read that
+returns another container's row. The reviewed context additionally carries the
+cycle ID, number, start/end dates and status; the card summary names the
+selected cycle, and the pending entry's `cycle_id` is that exact ID. Admins
+still submit pending entries. Recurring pool totals are not computed or shown.
+
+Cycle state is rechecked at selection, draft, approval and again immediately
+before the INSERT. As for events, these service checks are not atomic with the
+INSERT: a cycle closed in that window can still receive the pending entry
+(admin review remains the control). Closing it atomically needs a database/RPC
+design decision. Result verification requires the stored `cycle_id` to equal
+the reviewed one, and receipts and status projections carry it.
 
 The server fixes the contributor and container, copies the exact amount into
 `original_amount` and `base_amount`, and fixes `entry_type: contribution`,
