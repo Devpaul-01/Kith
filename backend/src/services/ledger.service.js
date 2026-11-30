@@ -10,7 +10,7 @@ const { z } = require('zod');
 const { SUPPORTED_CURRENCIES } = require('../validators/auth.validator');
 const {
   selfLedgerContextSchema, selfLedgerSubmissionDataSchema, normalizeSelfLedgerAmount,
-  entryConfirmationSnapshotSchema, entryConfirmationContextSchema,
+  entryConfirmationSnapshotSchema, entryConfirmationContextSchema, selfLedgerRecurringContextSchema, selfLedgerAnyContextSchema, selfLedgerAnySubmissionDataSchema,
 } = require('../validators/ledger.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
@@ -172,9 +172,10 @@ async function validateContributorForContainer({ workspaceId, containerId, contr
 const selfLedgerCallerSchema = z.object({
   workspaceId: z.string().uuid(), containerId: z.string().uuid(),
   callerId: z.string().uuid(), userId: z.string().uuid(), isAdmin: z.boolean(),
+  cycleId: z.string().uuid().optional(),
 }).strict();
 const selfSubmissionSchema = z.object({
-  userId: z.string().uuid(), expected: selfLedgerContextSchema,
+  userId: z.string().uuid(), expected: selfLedgerAnyContextSchema,
 }).strict();
 const agentLedgerKeySchema = z.string().length(42)
   .regex(/^agent:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/);
@@ -190,6 +191,11 @@ const selfLedgerContainerRowSchema = z.object({
   container_type: z.enum(['event', 'recurring']),
   status: z.enum(['active', 'completed', 'archived', 'cancelled']),
   enable_money: z.boolean(), updated_at: z.string().datetime({ offset: true }),
+});
+const selfLedgerCycleRowSchema = z.object({
+  id: z.string().uuid(), container_id: z.string().uuid(), cycle_number: z.number().int().positive(),
+  cycle_start: z.string().date(), cycle_end: z.string().date(),
+  status: z.enum(['upcoming', 'open', 'closed', 'skipped']),
 });
 const selfLedgerParticipantRowSchema = z.object({
   id: z.string().uuid(), container_id: z.string().uuid(),
@@ -222,8 +228,8 @@ async function readSelfLedgerRow(operation, unavailable = selfLedgerUnavailable)
 }
 
 /** Read only the caller's submission eligibility; tools never query directly. */
-async function getSelfSubmissionContext({ workspaceId, containerId, callerId, userId, isAdmin }) {
-  if (!selfLedgerCallerSchema.safeParse({ workspaceId, containerId, callerId, userId, isAdmin }).success) {
+async function getSelfSubmissionContext({ workspaceId, containerId, callerId, userId, isAdmin, cycleId }) {
+  if (!selfLedgerCallerSchema.safeParse({ workspaceId, containerId, callerId, userId, isAdmin, cycleId }).success) {
     throw new ValidationError('Invalid self ledger context');
   }
   const workspaceRaw = await readSelfLedgerRow(() => supabaseAdmin.from('workspaces')
@@ -253,8 +259,15 @@ async function getSelfSubmissionContext({ workspaceId, containerId, callerId, us
   if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
     throw selfLedgerUnavailable();
   }
-  if (container.data.container_type !== 'event' || container.data.status !== 'active' || !container.data.enable_money) {
-    throw new BusinessRuleError('Self contributions require an active event container with money tracking enabled');
+  if (container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Self contributions require an active container with money tracking enabled');
+  }
+  const isRecurring = container.data.container_type === 'recurring';
+  if (!isRecurring && cycleId !== undefined) {
+    throw new BusinessRuleError('A cycle can only be selected for a recurring container');
+  }
+  if (isRecurring && cycleId === undefined) {
+    throw new BusinessRuleError('Select the open cycle you are contributing to');
   }
 
   const participantRaw = await readSelfLedgerRow(() => supabaseAdmin.from('container_participants')
@@ -267,27 +280,52 @@ async function getSelfSubmissionContext({ workspaceId, containerId, callerId, us
   }
   if (!participant.data.money_enabled) throw new BusinessRuleError('Money tracking must be enabled for your participation');
 
-  return selfLedgerContextSchema.parse({
+  let cycle = null;
+  if (isRecurring) {
+    // The cycle must belong to this exact container; its ID is never taken on trust.
+    const cycleRaw = await readSelfLedgerRow(() => supabaseAdmin.from('container_cycles')
+      .select('id, container_id, cycle_number, cycle_start, cycle_end, status')
+      .eq('id', cycleId).eq('container_id', containerId).maybeSingle());
+    if (!cycleRaw) throw new NotFoundError('Cycle not found in this container');
+    const parsedCycle = selfLedgerCycleRowSchema.safeParse(cycleRaw);
+    if (!parsedCycle.success || parsedCycle.data.id !== cycleId || parsedCycle.data.container_id !== containerId) {
+      throw selfLedgerUnavailable();
+    }
+    if (parsedCycle.data.status !== 'open') {
+      throw new BusinessRuleError('Contributions can only be submitted to an open cycle');
+    }
+    cycle = parsedCycle.data;
+  }
+
+  const base = {
     workspace_id: workspaceId, base_currency: workspace.data.base_currency,
     container_id: containerId, container_name: container.data.name,
     container_type: container.data.container_type, container_status: container.data.status,
     enable_money: container.data.enable_money, container_updated_at: container.data.updated_at,
     contributor_id: callerId, member_role: member.data.role,
     participant_id: participant.data.id, money_enabled: participant.data.money_enabled,
+  };
+  if (!isRecurring) return selfLedgerContextSchema.parse(base);
+  return selfLedgerRecurringContextSchema.parse({
+    ...base, cycle_id: cycle.id, cycle_number: cycle.cycle_number,
+    cycle_start: cycle.cycle_start, cycle_end: cycle.cycle_end, cycle_status: cycle.status,
   });
 }
 
 async function assertSelfSubmissionCurrent({ workspaceId, containerId, callerId, isAdmin, selfSubmission }) {
   let current;
   try {
-    current = await getSelfSubmissionContext({ workspaceId, containerId, callerId, isAdmin, userId: selfSubmission.userId });
+    current = await getSelfSubmissionContext({ workspaceId, containerId, callerId, isAdmin, userId: selfSubmission.userId,
+      cycleId: selfSubmission.expected.cycle_id });
   } catch (err) {
     if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
       throw new ConflictError('The reviewed ledger submission is no longer available');
     }
     throw err;
   }
-  if (Object.keys(selfLedgerContextSchema.shape).some((field) => !Object.is(current[field], selfSubmission.expected[field]))) {
+  const fields = Object.keys(selfSubmission.expected);
+  if (fields.length !== Object.keys(current).length
+      || fields.some((field) => !Object.is(current[field], selfSubmission.expected[field]))) {
     throw new ConflictError('The ledger submission context changed since it was reviewed');
   }
 }
@@ -300,7 +338,7 @@ function verifySelfLedgerEntry({ entry, workspaceId, containerId, callerId, data
     && normalizeSelfLedgerAmount(entry.original_amount) === data.original_amount
     && normalizeSelfLedgerAmount(entry.base_amount) === data.base_amount
     && entry.payment_method === data.payment_method && entry.note === data.note
-    && entry.cycle_id === null && entry.is_crypto === false && entry.status === 'pending'
+    && entry.cycle_id === (data.cycle_id ?? null) && entry.is_crypto === false && entry.status === 'pending'
     && entry.confirmed_at === null && entry.confirmed_by === null && entry.corrects_entry_id === null
     && entry.idempotency_key === idempotencyKey;
   if (!matches) {
@@ -314,7 +352,7 @@ function verifySelfLedgerEntry({ entry, workspaceId, containerId, callerId, data
 async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx, selfSubmission }) {
   if (selfSubmission !== undefined) {
     const options = selfSubmissionSchema.safeParse(selfSubmission);
-    const submission = selfLedgerSubmissionDataSchema.safeParse(data);
+    const submission = selfLedgerAnySubmissionDataSchema.safeParse(data);
     if (!options.success || !submission.success
         || !selfLedgerCallerSchema.safeParse({ workspaceId, containerId, callerId, isAdmin, userId: options.data?.userId }).success
         || (force !== undefined && force !== false) || !agentLedgerKeySchema.safeParse(idempotencyKey).success) {
@@ -326,6 +364,9 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
         || selfSubmission.expected.contributor_id !== callerId || data.contributor_id !== callerId
         || selfSubmission.expected.member_role !== (isAdmin ? 'admin' : 'member')) {
       throw new ForbiddenError('Only your own contribution can use self submission');
+    }
+    if ((data.cycle_id ?? null) !== (selfSubmission.expected.cycle_id ?? null)) {
+      throw new ValidationError('The contribution cycle must match the reviewed selection');
     }
     if (data.original_currency !== selfSubmission.expected.base_currency || data.original_amount !== data.base_amount) {
       throw new ValidationError('Self contributions must use the workspace base currency without conversion');
