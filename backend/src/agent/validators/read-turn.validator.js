@@ -30,6 +30,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_task_creation: taskCreationTargetSchema.optional(),
   selected_participant_addition: participantAdditionTargetSchema.optional(),
   selected_container_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
+  selected_cycle_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_ledger_entry: ledgerConfirmationTargetSchema.optional(),
   selected_dispute_entry: raiseDisputeTargetSchema.optional(),
   selected_dispute_resolution: resolveDisputeTargetSchema.optional(),

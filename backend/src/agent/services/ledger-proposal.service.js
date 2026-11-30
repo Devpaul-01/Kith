@@ -1,16 +1,16 @@
 const { z } = require('zod');
 const { AppError, BusinessRuleError, ForbiddenError, ValidationError } = require('../../utils/errors');
-const { normalizeSelfLedgerAmount, selfLedgerSubmissionDataSchema } = require('../../validators/ledger.validator');
+const { normalizeSelfLedgerAmount, selfLedgerAnySubmissionDataSchema, selfLedgerAnyContextSchema } = require('../../validators/ledger.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
-  selfLedgerContextSchema, selfLedgerArgumentsSchema, selfLedgerResultSchema,
-  selfLedgerParametersFromArgs, selfLedgerAfter, SELF_LEDGER_SUMMARY, proposalSchema,
+  selfLedgerArgumentsSchema, selfLedgerResultSchema,
+  selfLedgerParametersFromArgs, selfLedgerAfter, SELF_LEDGER_SUMMARY, SELF_LEDGER_RECURRING_SUMMARY, proposalSchema,
 } = require('../validators/proposal.validator');
 
 const createLedgerEntryDefinition = Object.freeze({
   name: 'create_ledger_entry', tier: 2, minRole: 'member',
-  description: 'Propose submitting your own contribution to the active event container explicitly selected for this message. Provide the requested amount as plain positive decimal text with at most two decimal places and the selected container\'s base currency. Optional payment_method is cash, bank_transfer, mobile_money or other; optional note contains only the user\'s requested note. Contributor, container, base amount, status and idempotency are server-controlled. Submissions stay pending for admin review, including for admins. Foreign currency, recurring cycles, expenses, crypto, proxies, force overrides and proof uploads are unavailable. This creates an approval card; only the separate approval endpoint submits the entry.',
+  description: 'Propose submitting your own contribution to the active event container, or to the open cycle of the active recurring container, explicitly selected for this message. Provide the requested amount as plain positive decimal text with at most two decimal places and the selected container\'s base currency. Optional payment_method is cash, bank_transfer, mobile_money or other; optional note contains only the user\'s requested note. Contributor, container, base amount, status and idempotency are server-controlled. Submissions stay pending for admin review, including for admins. For a recurring container the selected cycle comes only from the current selection; never supply or guess a cycle or dates. Foreign currency, expenses, crypto, proxies, force overrides and proof uploads are unavailable. This creates an approval card; only the separate approval endpoint submits the entry.',
   parameterSchema: selfLedgerArgumentsSchema,
 });
 const definitions = Object.freeze([createLedgerEntryDefinition]);
@@ -27,27 +27,32 @@ function assertSelfSelection(context, selection) {
   }
 }
 
-async function readSelection({ context, containerId }) {
+async function readSelection({ context, containerId, cycleId }) {
   assertAgentContext(context);
   const id = z.string().uuid().safeParse(containerId);
   if (!id.success) throw new ValidationError('Invalid ledger container selection');
+  const cycle = cycleId === undefined || cycleId === null ? undefined : z.string().uuid().safeParse(cycleId);
+  if (cycle && !cycle.success) throw new ValidationError('Invalid ledger cycle selection');
   const normalizedId = id.data.toLowerCase();
+  const normalizedCycleId = cycle ? cycle.data.toLowerCase() : undefined;
   const ledger = require('../../services/ledger.service');
   const raw = await ledger.getSelfSubmissionContext({
     workspaceId: context.workspace.id, containerId: normalizedId,
     callerId: context.member.id, userId: context.userId, isAdmin: context.member.role === 'admin',
+    cycleId: normalizedCycleId,
   });
-  const parsed = selfLedgerContextSchema.safeParse(raw);
-  if (!parsed.success || parsed.data.container_id !== normalizedId) {
+  const parsed = selfLedgerAnyContextSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.container_id !== normalizedId
+      || (parsed.data.cycle_id ?? undefined) !== normalizedCycleId) {
     throw new AppError('Contribution information is unavailable. Please try again.', 503, 'AGENT_SELECTION_UNAVAILABLE');
   }
   assertSelfSelection(context, parsed.data);
   return parsed.data;
 }
 
-async function selectLedgerContainer({ context, containerId }) {
+async function selectLedgerContainer({ context, containerId, cycleId }) {
   await assertCurrentActor(context);
-  return Object.freeze(await readSelection({ context, containerId }));
+  return Object.freeze(await readSelection({ context, containerId, cycleId }));
 }
 
 function parseLedgerProposal(proposal) {
@@ -57,22 +62,22 @@ function parseLedgerProposal(proposal) {
 }
 
 async function revalidateOne({ context, selection }) {
-  const expected = selfLedgerContextSchema.parse(selection);
+  const expected = selfLedgerAnyContextSchema.parse(selection);
   assertSelfSelection(context, expected);
   let current;
   try {
-    current = await readSelection({ context, containerId: expected.container_id });
+    current = await readSelection({ context, containerId: expected.container_id, cycleId: expected.cycle_id });
   } catch (err) {
     if (!['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION', 'CONFLICT'].includes(err.code)) throw err;
     throw new AppError('Contribution eligibility changed. Please request a new proposal.', 409, 'AGENT_PROPOSAL_STALE');
   }
   if (JSON.stringify(current) !== JSON.stringify(expected)) {
-    throw new AppError('The selected container or contribution currency changed. Please request a new proposal.', 409, 'AGENT_PROPOSAL_STALE');
+    throw new AppError('The selected container, cycle or contribution currency changed. Please request a new proposal.', 409, 'AGENT_PROPOSAL_STALE');
   }
 }
 
 async function createProposalDraft({ context, tool, selection, args, id, expiresAt }) {
-  const selected = selfLedgerContextSchema.safeParse(selection);
+  const selected = selfLedgerAnyContextSchema.safeParse(selection);
   const requested = selfLedgerArgumentsSchema.safeParse(args);
   if (!getDefinition(tool) || !selected.success || !requested.success) {
     throw new ValidationError('An explicitly selected container and valid contribution arguments are required');
@@ -85,7 +90,7 @@ async function createProposalDraft({ context, tool, selection, args, id, expires
   await revalidateOne({ context, selection: selected.data });
   const parameters = selfLedgerParametersFromArgs(selected.data, requested.data);
   return proposalSchema.parse({
-    id, tool, tier: 2, summary: SELF_LEDGER_SUMMARY, parameters,
+    id, tool, tier: 2, summary: selected.data.cycle_id ? SELF_LEDGER_RECURRING_SUMMARY : SELF_LEDGER_SUMMARY, parameters,
     before: selected.data, after: selfLedgerAfter(parameters), expires_at: expiresAt,
   });
 }
@@ -99,7 +104,7 @@ async function applyProposal({ context, proposal, actorCtx }) {
   const parsed = parseLedgerProposal(proposal);
   assertSelfSelection(context, parsed.before);
   const { container_id: containerId, ...parameters } = parsed.parameters;
-  const data = selfLedgerSubmissionDataSchema.parse(parameters);
+  const data = selfLedgerAnySubmissionDataSchema.parse(parameters);
   const idempotencyKey = `agent:${parsed.id}`;
   const ledger = require('../../services/ledger.service');
   const raw = await ledger.createEntry({
@@ -140,7 +145,10 @@ function getAuditTarget(proposal, context, result) {
 }
 
 function getStatusTarget(proposal) {
-  return { container_id: proposal.parameters.container_id, contributor_id: proposal.parameters.contributor_id };
+  return {
+    container_id: proposal.parameters.container_id, contributor_id: proposal.parameters.contributor_id,
+    ...(proposal.parameters.cycle_id ? { cycle_id: proposal.parameters.cycle_id } : {}),
+  };
 }
 
 module.exports = {

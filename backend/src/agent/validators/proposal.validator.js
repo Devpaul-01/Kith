@@ -41,6 +41,7 @@ const {
 const {
   createTaskSchema, updateTaskSchema, selfLedgerAmountSchema,
   selfLedgerContextSchema, selfLedgerSubmissionDataSchema,
+  selfLedgerRecurringContextSchema, selfLedgerRecurringSubmissionDataSchema, selfLedgerAnyContextSchema,
   entryConfirmationSnapshotSchema, entryConfirmationContextSchema,
 } = require('../../validators/ledger.validator');
 
@@ -239,12 +240,35 @@ const selfLedgerAfterSchema = selfLedgerParametersSchema.extend({
   cycle_id: z.null(), is_crypto: z.literal(false),
   status: z.literal('pending'), confirmed_at: z.null(), confirmed_by: z.null(),
 });
-const selfLedgerResultSchema = selfLedgerAfterSchema.extend({
+const selfLedgerEventResultSchema = selfLedgerAfterSchema.extend({
   entry_id: z.string().uuid(), recorded_at: z.string().datetime({ offset: true }),
 });
+// Recurring variant: the server-bound open cycle is part of every projection.
+const selfLedgerRecurringParametersSchema = selfLedgerRecurringSubmissionDataSchema.extend({ container_id: z.string().uuid() });
+const selfLedgerRecurringAfterSchema = selfLedgerRecurringParametersSchema.extend({
+  payment_method: selfLedgerSubmissionDataSchema.shape.payment_method.removeDefault(),
+  note: selfLedgerSubmissionDataSchema.shape.note.removeDefault(),
+  is_crypto: z.literal(false),
+  status: z.literal('pending'), confirmed_at: z.null(), confirmed_by: z.null(),
+});
+const selfLedgerRecurringResultSchema = selfLedgerRecurringAfterSchema.extend({
+  entry_id: z.string().uuid(), recorded_at: z.string().datetime({ offset: true }),
+});
+const selfLedgerResultSchema = z.union([selfLedgerEventResultSchema, selfLedgerRecurringResultSchema]);
 const SELF_LEDGER_SUMMARY = 'Submit your contribution to the selected container for admin review.';
+const SELF_LEDGER_RECURRING_SUMMARY = 'Submit your contribution to the selected cycle for admin review.';
 
 function selfLedgerParametersFromArgs(selection, args) {
+  if (selection?.container_type === 'recurring') {
+    const selected = selfLedgerRecurringContextSchema.parse(selection);
+    const requested = selfLedgerArgumentsSchema.parse(args);
+    return selfLedgerRecurringParametersSchema.parse({
+      container_id: selected.container_id, contributor_id: selected.contributor_id,
+      entry_type: 'contribution', original_amount: requested.amount, base_amount: requested.amount,
+      original_currency: requested.currency, payment_method: requested.payment_method ?? null,
+      note: requested.note ?? null, cycle_id: selected.cycle_id, is_crypto: false,
+    });
+  }
   const selected = selfLedgerContextSchema.parse(selection);
   const requested = selfLedgerArgumentsSchema.parse(args);
   return selfLedgerParametersSchema.parse({
@@ -256,6 +280,9 @@ function selfLedgerParametersFromArgs(selection, args) {
 }
 
 function selfLedgerAfter(parameters) {
+  if (parameters?.cycle_id) {
+    return selfLedgerRecurringAfterSchema.parse({ ...parameters, status: 'pending', confirmed_at: null, confirmed_by: null });
+  }
   return selfLedgerAfterSchema.parse({ ...parameters, status: 'pending', confirmed_at: null, confirmed_by: null });
 }
 
@@ -591,6 +618,12 @@ const createSelfLedgerProposalSchema = z.object({
   before: selfLedgerContextSchema, after: selfLedgerAfterSchema,
   expires_at: z.string().datetime(),
 }).strict();
+const createRecurringSelfLedgerProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('create_ledger_entry'), tier: z.literal(2),
+  summary: z.literal(SELF_LEDGER_RECURRING_SUMMARY), parameters: selfLedgerRecurringParametersSchema,
+  before: selfLedgerRecurringContextSchema, after: selfLedgerRecurringAfterSchema,
+  expires_at: z.string().datetime(),
+}).strict();
 const confirmLedgerEntryProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('confirm_ledger_entry'), tier: z.literal(3),
   summary: z.literal(LEDGER_CONFIRMATION_SUMMARY), parameters: ledgerConfirmationTargetSchema,
@@ -622,6 +655,7 @@ const proposalSchema = z.union([
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
+  createRecurringSelfLedgerProposalSchema,
   confirmLedgerEntryProposalSchema,
   createContainerProposalSchema,
   createMemberProposalSchema,
@@ -723,6 +757,7 @@ const proposalSchema = z.union([
         || value.parameters.contributor_id !== value.before.contributor_id
         || value.parameters.original_currency !== value.before.base_currency
         || value.parameters.original_amount !== value.parameters.base_amount
+        || (value.parameters.cycle_id ?? null) !== (value.before.cycle_id ?? null)
         || JSON.stringify(value.after) !== JSON.stringify(selfLedgerAfter(value.parameters))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Self contribution mismatch' });
     }
@@ -928,6 +963,7 @@ const participantAdditionStatusFields = z.object({
 const selfLedgerStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('create_ledger_entry'),
   container_id: z.string().uuid(), contributor_id: z.string().uuid(),
+  cycle_id: z.string().uuid().optional(),
 }).strict();
 const ledgerConfirmationStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('confirm_ledger_entry'),
@@ -1103,6 +1139,9 @@ module.exports = {
   selfLedgerParametersFromArgs,
   selfLedgerAfter,
   SELF_LEDGER_SUMMARY,
+  SELF_LEDGER_RECURRING_SUMMARY,
+  selfLedgerRecurringParametersSchema,
+  selfLedgerAnyContextSchema,
   entryConfirmationContextSchema,
   ledgerConfirmationTargetSchema,
   ledgerConfirmationArgumentsSchema,
