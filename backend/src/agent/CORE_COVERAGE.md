@@ -45,7 +45,7 @@ and `git diff --check`. These checks do not execute the integration cases.
 | --- | --- | --- | --- |
 | `update_my_profile` | 2 | Caller account profile | No auth expansion |
 | `update_task` | 2 | Own active unconfirmed task progress/completion note | Admin transitions stay separate |
-| `create_ledger_entry` | 2 | Own base-currency non-crypto event contribution, pending even for admin | Recurring self; separate Tier 4 on-behalf/proxy; expense permission/tier checkpoint |
+| `create_ledger_entry` | 2 | Own base-currency non-crypto contribution to an event, or to a selected open cycle of a recurring container; pending even for admin | Separate Tier 4 on-behalf/proxy; expense permission/tier checkpoint |
 | `confirm_ledger_entry` | 3 | Pending proof-free base-currency event contribution, active non-proxy participant | Existing attachments/statuses, recurring and approved entry forms |
 | `create_container` | 3 | Event metadata/date/tracking flags | Recurring schedule and permitted base-currency budget settings |
 | `create_member` | 3 | Unlinked ordinary member or proxy managed by requesting admin; fixed member role | Supported non-auth metadata only |
