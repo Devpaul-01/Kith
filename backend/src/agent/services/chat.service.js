@@ -68,8 +68,13 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const participantAdditionSelection = input.data.selected_participant_addition === undefined ? undefined
     : await selectParticipantAddition({ context: actorContext,
       containerId: input.data.selected_participant_addition.container_id, memberId: input.data.selected_participant_addition.member_id });
+  // A cycle is only meaningful together with its container selection.
+  if (input.data.selected_cycle_id !== undefined && input.data.selected_container_id === undefined) {
+    throw new ValidationError('A selected cycle requires a selected container');
+  }
   const ledgerSelection = input.data.selected_container_id === undefined ? undefined
-    : await selectLedgerContainer({ context: actorContext, containerId: input.data.selected_container_id });
+    : await selectLedgerContainer({ context: actorContext, containerId: input.data.selected_container_id,
+      cycleId: input.data.selected_cycle_id });
   const ledgerEntrySelection = input.data.selected_ledger_entry === undefined ? undefined
     : await selectLedgerEntry({ context: actorContext,
       containerId: input.data.selected_ledger_entry.container_id, entryId: input.data.selected_ledger_entry.entry_id });
