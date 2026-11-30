@@ -38,7 +38,23 @@ const submittedEntry = (overrides = {}) => ({
   proofs: [{ storage_path: 'PRIVATE_LEDGER_PROOF' }], ...overrides,
 });
 
+const CYCLE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const recurringLedgerContext = (overrides = {}) => ledgerContext({
+  container_name: 'Monthly dues', container_type: 'recurring',
+  cycle_id: CYCLE_ID, cycle_number: 3, cycle_start: '2026-11-01', cycle_end: '2026-11-30', cycle_status: 'open',
+  ...overrides,
+});
+const recurringContainerRow = (overrides = {}) => containerRow({
+  name: 'Monthly dues', container_type: 'recurring', ...overrides,
+});
+const cycleRow = (overrides = {}) => ({
+  id: CYCLE_ID, container_id: CONTAINER_ID, cycle_number: 3,
+  cycle_start: '2026-11-01', cycle_end: '2026-11-30', status: 'open', ...overrides,
+});
+const recurringSubmittedEntry = (overrides = {}) => submittedEntry({ cycle_id: CYCLE_ID, ...overrides });
+
 module.exports = {
   CONTAINER_ID, PARTICIPANT_ID, ENTRY_ID, ledgerContext, workspaceRow, ledgerMember,
   containerRow, participantRow, ledgerArguments, submittedEntry,
+  CYCLE_ID, recurringLedgerContext, recurringContainerRow, cycleRow, recurringSubmittedEntry,
 };
