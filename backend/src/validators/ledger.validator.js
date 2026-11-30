@@ -93,6 +93,26 @@ const selfLedgerSubmissionDataSchema = z.object({
   is_crypto: z.literal(false).default(false),
 }).strict();
 
+// Recurring base-currency self contributions: the server binds one open cycle
+// of the selected container. The model never supplies the cycle ID or dates.
+const selfLedgerRecurringContextSchema = z.object({
+  ...selfLedgerContextSchema.shape,
+  container_type: z.literal('recurring'),
+  cycle_id: z.string().uuid(),
+  cycle_number: z.number().int().positive(),
+  cycle_start: z.string().date(),
+  cycle_end: z.string().date(),
+  cycle_status: z.literal('open'),
+}).strict();
+
+const selfLedgerRecurringSubmissionDataSchema = z.object({
+  ...selfLedgerSubmissionDataSchema.shape,
+  cycle_id: z.string().uuid(),
+}).strict();
+
+const selfLedgerAnyContextSchema = z.union([selfLedgerContextSchema, selfLedgerRecurringContextSchema]);
+const selfLedgerAnySubmissionDataSchema = z.union([selfLedgerSubmissionDataSchema, selfLedgerRecurringSubmissionDataSchema]);
+
 // A confirmation approves one complete pending entry, not just its ID. Keep
 // these as strict ZodObjects so cards can project/extend the reviewed fields.
 const entryConfirmationSnapshotSchema = z.object({
@@ -282,6 +302,10 @@ module.exports = {
   normalizeSelfLedgerAmount,
   selfLedgerContextSchema,
   selfLedgerSubmissionDataSchema,
+  selfLedgerRecurringContextSchema,
+  selfLedgerRecurringSubmissionDataSchema,
+  selfLedgerAnyContextSchema,
+  selfLedgerAnySubmissionDataSchema,
   entryConfirmationSnapshotSchema,
   entryConfirmationContextSchema,
   createLedgerEntrySchema,
