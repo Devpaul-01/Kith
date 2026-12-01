@@ -1491,6 +1491,49 @@ arguments; the target is never a model argument.
 - **Not included:** rename, complete, delete, settings changes, un-archiving and
   archiving cancelled or already archived containers.
 
+## Container updates
+
+`update_container` is a Tier 3 admin proposal that changes settings on one
+active container chosen by `selected_container_update: { container_id }`, or
+resolved by `select_target` (automatically only on an exact name). The model
+supplies only the fields the admin asked to change; the target is never a model
+argument.
+
+- **Allowlist:** `name` (2–100), `subtitle`, `description` (clearable),
+  `public_show_names`, and `enable_money` / `enable_tasks` set to `true`. Events
+  only: `event_date`, `event_type`, `event_type_category`. Recurring pools only:
+  `recurrence_end`, `carry_forward_unpaid`. `budget_target` is base-currency only
+  (`null` clears it; money tracking must be on). The server sets
+  `budget_currency` to the workspace base currency and shows it on the card; a
+  budget already held in another currency cannot be changed here.
+- **Never editable by the agent:** cover photos (uploads), the public link or
+  token, `budget_currency` as a model field, status changes, and turning
+  `enable_money` or `enable_tasks` off. Disabling tracking is excluded because
+  the ledger insert path does not lock the container row, so a race-free
+  ledger-entry guard is not possible from the agent's files.
+- **Selection and card:** a fresh read requires an active non-proxy admin and an
+  `active`, non-deleted container; the snapshot holds the editable fields, the
+  workspace base currency and `updated_at`. `before` is that snapshot and
+  `after` is `{ container_id, changes, updated_at: "on_approval" }`. Fields
+  that already hold the requested value are rejected, and at least one change is
+  required.
+- **Clock-dependent rule:** `recurrence_end` must not precede the pool start
+  (pure schema rule) and must not be in the past (checked at draft, at approval
+  and in the service only, so stored cards still re-parse after the date passes;
+  at approval it is `AGENT_PROPOSAL_STALE`).
+- **Revalidation:** the whole snapshot, including the base currency, is compared
+  again at approval; any difference is `AGENT_PROPOSAL_STALE`.
+- **Execution:** `updateReviewedContainer` is one conditional update that also
+  matches `status = active`, `updated_at` and `deleted_at IS NULL`; it needs no
+  schema change (`containers_updated_at` bumps the version on every update). Zero
+  matched rows prove nothing was written (stale 409). The changed columns are read
+  back and compared; any error or mismatch is indeterminate and is not retried. A
+  required `container.settings_changed` audit (`fields`, `agent_initiated`,
+  `proposal_id`) follows the write; its failure is also indeterminate.
+- **Result:** the container ID, the applied `changes` and the new `updated_at`.
+- **Note:** turning on `enable_money` or `enable_tasks` only flips the flag, as
+  the HTTP route does; participants keep their own per-person flags.
+
 ## Task reassignment
 
 `reassign_task` is a Tier 3 admin proposal that moves one task to one member.

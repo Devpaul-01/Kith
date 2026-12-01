@@ -91,6 +91,13 @@ is one conditional update that matches that version, so a container changed
 after review is stale instead of silently archived. See
 [container archiving](PROPOSALS.md#container-archiving).
 
+An admin's current `selected_container_update` (`{ container_id }`) for an
+active container enables Tier 3 `update_container`, which takes only the fields to
+change from a narrow allowlist (no cover photos, public links, currency or
+turning tracking off). The card shows the current snapshot and the exact new
+values, and execution is one conditional update on the reviewed `updated_at`
+version. See [container updates](PROPOSALS.md#container-updates).
+
 An admin's current `selected_task_reassignment` (`{ container_id, task_id,
 assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
