@@ -8,6 +8,7 @@ const { getQueue }      = require('../queues');
 const notification      = require('./notification.service');
 const logger             = require('../utils/logger');
 const { PAID_STATUSES }  = require('../constants/ledger-status');
+const { sumMoney, subtractMoney } = require('../utils/money');
 
 async function openDueCycles(today) {
   const { data: toOpen } = await supabaseAdmin
@@ -113,8 +114,10 @@ async function carryForwardUnpaid(cycle) {
     const cycleTarget = (p.contributor_targets || []).find((t) => t.cycle_id === cycle.id && t.is_current);
     if (!cycleTarget) continue;
 
-    const paid        = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
-    const outstanding = parseFloat(cycleTarget.target_amount) - paid;
+    // Exact (integer-cent) arithmetic: 0.70 + 0.10 as doubles is
+    // 0.7999999999999999, which made a fully-paid member look underpaid.
+    const paid        = sumMoney((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id).map((le) => le.base_amount));
+    const outstanding = subtractMoney(cycleTarget.target_amount, paid);
     if (outstanding <= 0) continue;
 
     try {

@@ -227,6 +227,69 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
       expect(mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_carry_forward_atomic')).toBeUndefined();
     });
 
+    // Seeds the standard "one participant, one cycle with a next cycle" sequence.
+    function seedCarryForward({ target, entries }) {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // openDueCycles: toOpen
+      mockSupabaseInstance.mockNextResponse({
+        data: [{ id: 'cycle-1', container_id: 'c1', cycle_end: '2026-07-01', containers: { workspace_id: 'ws-1', carry_forward_unpaid: true, created_by: 'admin-1' } }],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'cycle-1' }, error: null }); // claim
+      mockSupabaseInstance.mockNextResponse({
+        data: [{ id: 'p1', workspace_member_id: 'm1', contributor_targets: [{ target_amount: target, target_currency: 'USD', cycle_id: 'cycle-1', is_current: true }] }],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({
+        data: entries.map((base_amount) => ({ contributor_id: 'm1', base_amount, status: 'confirmed', cycle_id: 'cycle-1' })),
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'next-cycle-1', cycle_end: '2026-08-31' }, error: null });
+    }
+
+    it('REGRESSION (float drift): installments that sum exactly to the target are NOT carried forward', async () => {
+      // 0.70 + 0.10 === 0.7999999999999999 in doubles, so 0.80 - paid was
+      // +1.1e-16 > 0 and a phantom "unpaid balance" was sent to the RPC
+      // (which the DB then rejects via CHECK (amount > 0)).
+      seedCarryForward({ target: 0.8, entries: [0.7, 0.1] });
+
+      await runCycleLifecycle();
+
+      expect(mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_carry_forward_atomic')).toBeUndefined();
+      expect(notification.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'carry_forward_applied' }));
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('REGRESSION (float drift): larger multi-installment amounts that meet the target are not carried forward', async () => {
+      seedCarryForward({ target: 4500.6, entries: [1500.1, 2300.2, 700.3] }); // sums to 4500.599999999999 as doubles
+
+      await runCycleLifecycle();
+
+      expect(mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_carry_forward_atomic')).toBeUndefined();
+    });
+
+    it('a genuine one-cent shortfall IS carried forward as exactly 0.01', async () => {
+      seedCarryForward({ target: 100, entries: [99.99] });
+      mockSupabaseInstance.mockNextRpcResponse({ data: { applied: true }, error: null });
+
+      await runCycleLifecycle();
+
+      const rpcCall = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_carry_forward_atomic');
+      expect(rpcCall.params.p_amount).toBe(0.01);
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'carry_forward_applied', variables: expect.objectContaining({ amount: '0.01 USD' }),
+      }));
+    });
+
+    it('carried amount is an exact 2dp value, not a drifted float', async () => {
+      seedCarryForward({ target: 1000, entries: [0.1, 0.2, 300.3] }); // 300.6 paid -> 699.4 outstanding
+      mockSupabaseInstance.mockNextRpcResponse({ data: { applied: true }, error: null });
+
+      await runCycleLifecycle();
+
+      const rpcCall = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_carry_forward_atomic');
+      expect(rpcCall.params.p_amount).toBe(699.4);
+    });
+
     it('fully-paid participant -> RPC never called', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({
