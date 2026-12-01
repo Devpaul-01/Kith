@@ -11,6 +11,8 @@ const { SUPPORTED_CURRENCIES } = require('../validators/auth.validator');
 const {
   selfLedgerContextSchema, selfLedgerSubmissionDataSchema, normalizeSelfLedgerAmount,
   entryConfirmationSnapshotSchema, entryConfirmationContextSchema, selfLedgerRecurringContextSchema, selfLedgerAnyContextSchema, selfLedgerAnySubmissionDataSchema,
+  entryConfirmationExtendedSnapshotSchema, entryConfirmationExtendedContextSchema,
+  entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent, projectEntryProofs,
 } = require('../validators/ledger.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
@@ -741,7 +743,7 @@ async function confirmProof({ workspaceId, containerId, entryId, isAdmin, caller
 
 const entryConfirmationCallerSchema = selfLedgerCallerSchema.extend({ entryId: z.string().uuid() });
 const reviewedEntryConfirmationSchema = z.object({
-  userId: z.string().uuid(), isAdmin: z.boolean(), expected: entryConfirmationContextSchema,
+  userId: z.string().uuid(), isAdmin: z.boolean(), expected: entryConfirmationAnyContextSchema,
 }).strict();
 const entryConfirmationRowSchema = entryConfirmationSnapshotSchema.omit({ entry_id: true }).extend({
   id: z.string().uuid(), contributor_id: z.string().uuid().nullable(),
@@ -771,7 +773,13 @@ function confirmationEntryFields(entry) {
 }
 
 /** Fresh, scoped eligibility for one admin-reviewed contribution. */
-async function getEntryConfirmationContext({ workspaceId, containerId, entryId, callerId, userId, isAdmin }) {
+async function getEntryConfirmationContext(args) {
+  return (await readEntryConfirmation(args)).context;
+}
+
+// Internal read that also returns the raw stored proofs (storage paths) so the
+// guarded UPDATE can condition on them. Raw proofs never leave the service.
+async function readEntryConfirmation({ workspaceId, containerId, entryId, callerId, userId, isAdmin }) {
   if (!entryConfirmationCallerSchema.safeParse({ workspaceId, containerId, entryId, callerId, userId, isAdmin }).success) {
     throw new ValidationError('Invalid ledger confirmation context');
   }
@@ -803,9 +811,10 @@ async function getEntryConfirmationContext({ workspaceId, containerId, entryId, 
   if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
     throw entryConfirmationUnavailable();
   }
-  if (container.data.container_type !== 'event' || container.data.status !== 'active' || !container.data.enable_money) {
-    throw new BusinessRuleError('Ledger confirmation requires an active event container with money tracking enabled');
+  if (container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Ledger confirmation requires an active container with money tracking enabled');
   }
+  const isRecurring = container.data.container_type === 'recurring';
 
   const entryRaw = await readConfirmationRow(() => supabaseAdmin.from('ledger_entries')
     .select(entryConfirmationFields.map((field) => field === 'entry_id' ? 'id' : field).join(', '))
@@ -814,10 +823,26 @@ async function getEntryConfirmationContext({ workspaceId, containerId, entryId, 
   const entry = entryConfirmationRowSchema.safeParse(entryRaw);
   if (!entry.success || entry.data.id !== entryId || entry.data.workspace_id !== workspaceId
       || entry.data.container_id !== containerId) throw entryConfirmationUnavailable();
-  const snapshot = entryConfirmationSnapshotSchema.safeParse(confirmationEntryFields(entry.data));
+  // Proof-free pending event contributions keep the original reviewed shape.
+  const baseFields = confirmationEntryFields(entry.data);
+  const legacy = isRecurring ? null : entryConfirmationSnapshotSchema.safeParse(baseFields);
+  let snapshot = legacy;
+  let extended = false;
+  if (!legacy?.success) {
+    const projected = projectEntryProofs(entry.data.proofs);
+    if (!projected) throw new BusinessRuleError('This entry has proof records that cannot be reviewed by this tool');
+    snapshot = entryConfirmationExtendedSnapshotSchema.safeParse({ ...baseFields, ...projected });
+    extended = true;
+  }
   if (!snapshot.success || snapshot.data.original_currency !== workspace.data.base_currency
       || snapshot.data.original_amount !== snapshot.data.base_amount) {
-    throw new BusinessRuleError('Only pending, proof-free base-currency contributions can be confirmed by this tool');
+    throw new BusinessRuleError('Only pending or proof-uploaded base-currency contributions can be confirmed by this tool');
+  }
+  if (!isRecurring && extended && snapshot.data.cycle_id !== null) {
+    throw new BusinessRuleError('Event contributions cannot belong to a cycle');
+  }
+  if (extended && (snapshot.data.status === 'proof_uploaded') !== (snapshot.data.proofs.length > 0)) {
+    throw new BusinessRuleError('This entry has inconsistent proof state and cannot be confirmed by this tool');
   }
 
   const contributorRaw = await readConfirmationRow(() => supabaseAdmin.from('workspace_members')
@@ -841,14 +866,39 @@ async function getEntryConfirmationContext({ workspaceId, containerId, entryId, 
       || participant.data.workspace_member_id !== snapshot.data.contributor_id) throw entryConfirmationUnavailable();
   if (!participant.data.money_enabled) throw new BusinessRuleError('Money tracking must be enabled for the contributor');
 
-  return entryConfirmationContextSchema.parse({
+  let cycle = null;
+  if (isRecurring) {
+    if (snapshot.data.cycle_id === null) throw new BusinessRuleError('Recurring contributions must belong to a cycle');
+    const cycleRaw = await readConfirmationRow(() => supabaseAdmin.from('container_cycles')
+      .select('id, container_id, cycle_number, cycle_start, cycle_end, status')
+      .eq('id', snapshot.data.cycle_id).eq('container_id', containerId).maybeSingle());
+    if (!cycleRaw) throw new NotFoundError('Cycle not found in this container');
+    const parsedCycle = selfLedgerCycleRowSchema.safeParse(cycleRaw);
+    if (!parsedCycle.success || parsedCycle.data.id !== snapshot.data.cycle_id
+        || parsedCycle.data.container_id !== containerId) throw entryConfirmationUnavailable();
+    if (parsedCycle.data.status !== 'open') {
+      throw new BusinessRuleError('Only contributions in an open cycle can be confirmed by this tool');
+    }
+    cycle = parsedCycle.data;
+  }
+
+  const common = {
     ...snapshot.data, base_currency: workspace.data.base_currency,
     container_name: container.data.name, container_type: container.data.container_type,
     container_status: container.data.status, enable_money: container.data.enable_money,
     container_updated_at: container.data.updated_at, actor_member_id: callerId, member_role: actor.data.role,
     contributor_display_name: contributor.data.display_name, contributor_role: contributor.data.role,
     participant_id: participant.data.id, money_enabled: participant.data.money_enabled,
+  };
+  if (!extended) return { context: entryConfirmationContextSchema.parse(common), rawProofs: entry.data.proofs };
+  const context = entryConfirmationExtendedContextSchema.parse({
+    ...common, cycle_number: cycle?.cycle_number ?? null, cycle_start: cycle?.cycle_start ?? null,
+    cycle_end: cycle?.cycle_end ?? null, cycle_status: cycle?.status ?? null,
   });
+  if (!entryConfirmationExtendedConsistent(context)) {
+    throw new BusinessRuleError('This entry is in a state that this tool cannot confirm');
+  }
+  return { context, rawProofs: entry.data.proofs };
 }
 
 async function confirmReviewedEntry({ workspaceId, containerId, entryId, actorMemberId, actorCtx, reviewedConfirmation }) {
@@ -868,9 +918,10 @@ async function confirmReviewedEntry({ workspaceId, containerId, entryId, actorMe
   }
 
   let current;
+  let rawProofs;
   try {
-    current = await getEntryConfirmationContext({ workspaceId, containerId, entryId,
-      callerId: actorMemberId, userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin });
+    ({ context: current, rawProofs } = await readEntryConfirmation({ workspaceId, containerId, entryId,
+      callerId: actorMemberId, userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin }));
   } catch (err) {
     if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
       throw new ConflictError('The reviewed ledger confirmation is no longer available');
@@ -881,9 +932,11 @@ async function confirmReviewedEntry({ workspaceId, containerId, entryId, actorMe
     throw new ConflictError('The ledger entry or confirmation eligibility changed since review');
   }
 
-  const snapshot = entryConfirmationSnapshotSchema.parse(Object.fromEntries(
-    entryConfirmationFields.map((field) => [field, expected[field]]),
-  ));
+  // The guarded UPDATE conditions on the exact stored proofs just verified
+  // against the reviewed digest, never on the path-free projection.
+  const snapshot = Object.fromEntries(entryConfirmationFields.map((field) => [
+    field, field === 'proofs' ? rawProofs : expected[field],
+  ]));
   const confirmedAt = new Date().toISOString();
   let updateQuery = supabaseAdmin.from('ledger_entries')
     .update({ status: 'confirmed', confirmed_at: confirmedAt, confirmed_by: actorMemberId });
