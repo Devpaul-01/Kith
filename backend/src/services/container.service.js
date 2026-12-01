@@ -16,6 +16,11 @@ const {
   containerArchiveCallerSchema, containerArchiveContextSchema, containerArchiveReadRowSchema,
   containerArchiveResultSchema, containerArchiveRowSchema,
 } = require('../validators/container-archive.validator');
+const {
+  CONTAINER_UPDATE_CHANGE_FIELDS, containerUpdateCallerSchema, containerUpdateContextSchema,
+  containerUpdateReadRowSchema, containerUpdateWorkspaceRowSchema, containerUpdateChangesSchema,
+  containerUpdateResultSchema, containerUpdateRowSchema, containerUpdateChanges, recurrenceEndIsInPast,
+} = require('../validators/container-update.validator');
 const { disputeRaiseMemberRowSchema } = require('../validators/dispute-raise.validator');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl }   = require('./storage.service');
@@ -575,6 +580,102 @@ async function archiveReviewedContainer({ workspaceId, containerId, expected, ac
   return result.data;
 }
 
+const containerUpdateUnavailable = () => new AppError('Container update information is unavailable. Please try again.', 503, 'CONTAINER_UPDATE_UNAVAILABLE');
+const CONTAINER_UPDATE_READ_COLUMNS = 'id, workspace_id, name, subtitle, description, container_type, status, event_date, event_type, event_type_category, recurrence_start, recurrence_end, carry_forward_unpaid, budget_target, budget_currency, public_show_names, enable_money, enable_tasks, updated_at, deleted_at';
+
+/** Fresh admin authority, base currency and editable snapshot for one explicitly selected container. */
+async function getContainerUpdateContext({ workspaceId, containerId, callerId, userId }) {
+  if (!containerUpdateCallerSchema.safeParse({ workspaceId, containerId, callerId, userId }).success) {
+    throw new ValidationError('Invalid container update context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerUpdateUnavailable(); }
+    if (!response || response.error || !Object.prototype.hasOwnProperty.call(response, 'data')) throw containerUpdateUnavailable();
+    return response.data ?? null;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name, updated_at, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (actor && !disputeRaiseMemberRowSchema.safeParse(actor).success) throw containerUpdateUnavailable();
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Only an active workspace admin can update containers');
+  }
+  const row = await read(() => supabaseAdmin.from('containers').select(CONTAINER_UPDATE_READ_COLUMNS)
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!row) throw new NotFoundError('Container not found');
+  const workspaceRow = await read(() => supabaseAdmin.from('workspaces').select('id, base_currency, deleted_at')
+    .eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  const workspace = containerUpdateWorkspaceRowSchema.safeParse(workspaceRow);
+  const parsed = containerUpdateReadRowSchema.safeParse(row);
+  if (!workspace.success || workspace.data.id !== workspaceId
+      || !parsed.success || parsed.data.id !== containerId || parsed.data.workspace_id !== workspaceId) {
+    throw containerUpdateUnavailable();
+  }
+  if (parsed.data.status !== 'active') throw new BusinessRuleError('Only active containers can be updated');
+  const { id, workspace_id: _workspaceId, deleted_at: _deletedAt, ...fields } = parsed.data;
+  const selected = containerUpdateContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    workspace_base_currency: workspace.data.base_currency,
+    container: { container_id: id, ...fields, event_type_category: fields.event_type_category ?? 'other' },
+  });
+  if (!selected.success) throw containerUpdateUnavailable();
+  return selected.data;
+}
+
+/**
+ * Applies exactly the reviewed change set to exactly the reviewed container version
+ * with one conditional update on status and updated_at. Zero matched rows prove
+ * nothing was written (stale); any error or unverifiable result is uncertain and
+ * is never retried.
+ */
+async function updateReviewedContainer({ workspaceId, containerId, expected, changes, actorCtx, proposalId, now = new Date() }) {
+  const reviewed = containerUpdateContextSchema.safeParse(expected);
+  const requested = containerUpdateChangesSchema.safeParse(changes);
+  if (!reviewed.success || !requested.success || reviewed.data.workspace_id !== workspaceId
+      || reviewed.data.container.container_id !== containerId) {
+    throw new ValidationError('Valid reviewed container update details are required');
+  }
+  const { container_id: _id, ...currentFields } = reviewed.data.container;
+  let expectedChanges;
+  try {
+    const { budget_currency: _derived, ...fields } = requested.data;
+    expectedChanges = containerUpdateChanges(reviewed.data, fields);
+  } catch { throw new ValidationError('Valid reviewed container update details are required'); }
+  if (JSON.stringify(expectedChanges) !== JSON.stringify(requested.data)) {
+    throw new ValidationError('Valid reviewed container update details are required');
+  }
+  if (recurrenceEndIsInPast(expectedChanges.recurrence_end ?? null, now)) {
+    throw new ConflictError('The pool end date is now in the past');
+  }
+  const changedFields = CONTAINER_UPDATE_CHANGE_FIELDS.filter((field) => expectedChanges[field] !== undefined);
+  let response;
+  try {
+    response = await supabaseAdmin.from('containers')
+      .update({ ...expectedChanges, updated_at: now.toISOString() })
+      .eq('id', containerId).eq('workspace_id', workspaceId)
+      .eq('status', 'active').eq('updated_at', currentFields.updated_at)
+      .is('deleted_at', null).select(['id', 'status', 'updated_at', ...changedFields].join(', ')).maybeSingle();
+  } catch { throw containerUpdateUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The container changed and can no longer be updated');
+  }
+  const row = containerUpdateRowSchema.safeParse(response?.error === null ? response.data : undefined);
+  if (!row.success || row.data.id !== containerId
+      || !changedFields.every((field) => JSON.stringify(row.data[field] ?? null) === JSON.stringify(expectedChanges[field]))) {
+    throw containerUpdateUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED, targetType: 'container',
+      targetId: containerId, required: true, metadata: { fields: changedFields, agent_initiated: true, proposal_id: proposalId } });
+  } catch { throw containerUpdateUnavailable(); }
+  const result = containerUpdateResultSchema.safeParse({ container_id: row.data.id, changes: expectedChanges, updated_at: row.data.updated_at });
+  if (!result.success) throw containerUpdateUnavailable();
+  return result.data;
+}
+
 async function generatePublicLink({ workspaceId, containerId }) {
   const token = generatePublicToken();
 
@@ -801,6 +902,8 @@ module.exports = {
   archiveContainer,
   getContainerArchiveContext,
   archiveReviewedContainer,
+  getContainerUpdateContext,
+  updateReviewedContainer,
   generatePublicLink,
   deleteContainer,
   restoreContainer,
