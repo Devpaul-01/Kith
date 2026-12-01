@@ -15,6 +15,7 @@ const logger       = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { sumMoney, toMoney, subtractMoney, compareMoney } = require('../utils/money');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
@@ -39,9 +40,9 @@ async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery
   const containers = (data || []).map((c) => {
     const participants       = c.container_participants || [];
     const ledger             = c.ledger_entries        || [];
-    const totalConfirmedBase = ledger
-      .filter((le) => PAID_STATUSES.includes(le.status))
-      .reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
+    const totalConfirmedBase = sumMoney(
+      ledger.filter((le) => PAID_STATUSES.includes(le.status)).map((le) => le.base_amount),
+    );
     return {
       ...c,
       container_participants: undefined,
@@ -402,10 +403,12 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     const member        = p.workspace_members;
     const currentTarget = (p.contributor_targets || []).find((t) => t.is_current && t.cycle_id === null);
     const entries       = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id);
-    const confirmed     = entries.filter((le) => PAID_STATUSES.includes(le.status)).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
-    const pending       = entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
-    const target        = parseFloat(currentTarget?.target_amount || 0);
-    const outstanding   = Math.max(0, target - confirmed);
+    // Exact cents (see utils/money.js): summing as doubles made a member who
+    // paid 0.70 + 0.10 against a 0.80 target read as 'partial' instead of 'paid'.
+    const confirmed     = sumMoney(entries.filter((le) => PAID_STATUSES.includes(le.status)).map((le) => le.base_amount));
+    const pending       = sumMoney(entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)).map((le) => le.base_amount));
+    const target        = toMoney(currentTarget?.target_amount);
+    const outstanding   = Math.max(0, subtractMoney(target, confirmed));
 
     let status = 'no_target';
     if (target > 0) {
@@ -433,9 +436,9 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     return full;
   });
 
-  const totalExpected  = shapedParticipants.reduce((s, p) => s + parseFloat(p.current_target?.amount || 0), 0);
-  const totalConfirmed = shapedParticipants.reduce((s, p) => s + (p.confirmed_paid_base || 0), 0);
-  const totalPending   = shapedParticipants.reduce((s, p) => s + (p.pending_paid_base   || 0), 0);
+  const totalExpected  = sumMoney(shapedParticipants.map((p) => p.current_target?.amount));
+  const totalConfirmed = sumMoney(shapedParticipants.map((p) => p.confirmed_paid_base));
+  const totalPending   = sumMoney(shapedParticipants.map((p) => p.pending_paid_base));
   const progressPct    = totalExpected > 0 ? Math.round((totalConfirmed / totalExpected) * 100) : null;
 
   return {
@@ -480,7 +483,7 @@ async function getPublicContainer({ publicToken }) {
   const { data: ledger } = await supabaseAdmin
     .from('ledger_entries').select('base_amount').eq('container_id', container.id).in('status', PAID_STATUSES);
 
-  const total       = (ledger || []).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
+  const total       = sumMoney((ledger || []).map((le) => le.base_amount));
   const progressPct = container.budget_target ? Math.round((total / container.budget_target) * 100) : null;
 
   const response = {
@@ -503,9 +506,9 @@ async function getPublicContainer({ publicToken }) {
       .eq('money_enabled', true);
 
     response.contributors = (participants || []).map((p) => {
-      const paidAmount = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
-      const target     = parseFloat((p.contributor_targets || []).find((t) => t.is_current)?.target_amount || 0);
-      return { display_name: p.workspace_members?.display_name, status: paidAmount >= target ? 'paid' : 'pending' };
+      const paidAmount = sumMoney((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id).map((le) => le.base_amount));
+      const target     = toMoney((p.contributor_targets || []).find((t) => t.is_current)?.target_amount);
+      return { display_name: p.workspace_members?.display_name, status: compareMoney(paidAmount, target) >= 0 ? 'paid' : 'pending' };
     });
   }
 

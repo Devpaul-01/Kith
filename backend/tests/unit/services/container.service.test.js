@@ -328,6 +328,21 @@ describe('services/container.service', () => {
     });
   });
 
+  describe('getPublicContainer — exact totals', () => {
+    it('REGRESSION (float drift): total_confirmed_base sums in cents', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: { id: CONTAINER_ID, name: 'Party', budget_target: 4500.6, budget_currency: 'USD', public_show_names: false, workspaces: { name: 'Smiths' } },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: [{ base_amount: 1500.1 }, { base_amount: 2300.2 }, { base_amount: 700.3 }], error: null });
+
+      const result = await containerService.getPublicContainer({ publicToken: 'tok' });
+
+      expect(result.total_confirmed_base).toBe(4500.6);
+      expect(result.progress_pct).toBe(100);
+    });
+  });
+
   describe('getSummary — participant status derivation (all 5 states)', () => {
     const containerRow = { id: CONTAINER_ID, name: 'Party', status: 'active', budget_target: 1000, budget_currency: 'USD', enable_money: true };
 
@@ -376,6 +391,33 @@ describe('services/container.service', () => {
       mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: '2099-01-01' }, []);
       const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });
       expect(result.participants[0].status).toBe('pending');
+    });
+
+    it('REGRESSION (float drift): paid in installments (0.70 + 0.10 vs 0.80) is \'paid\', not \'partial\'', async () => {
+      mockParticipantScenario({ target_amount: 0.8, target_currency: 'USD', due_date: null }, [
+        { contributor_id: 'member-1', base_amount: 0.7, status: 'confirmed' },
+        { contributor_id: 'member-1', base_amount: 0.1, status: 'confirmed' },
+      ]);
+      const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });
+      expect(result.participants[0].status).toBe('paid');
+      expect(result.participants[0].confirmed_paid_base).toBe(0.8);
+      expect(result.participants[0].outstanding_base).toBe(0);
+    });
+
+    it('amounts are exact 2dp values (no 0.30000000000000004 / 4500.599999999999 in responses)', async () => {
+      mockParticipantScenario({ target_amount: 4500.6, target_currency: 'USD', due_date: null }, [
+        { contributor_id: 'member-1', base_amount: 1500.1, status: 'confirmed' },
+        { contributor_id: 'member-1', base_amount: 2300.2, status: 'confirmed' },
+        { contributor_id: 'member-1', base_amount: 0.1, status: 'pending' },
+        { contributor_id: 'member-1', base_amount: 0.2, status: 'proof_uploaded' },
+      ]);
+      const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });
+      expect(result.participants[0].confirmed_paid_base).toBe(3800.3);
+      expect(result.participants[0].pending_paid_base).toBe(0.3);
+      expect(result.participants[0].outstanding_base).toBe(700.3);
+      expect(result.total_confirmed_base).toBe(3800.3);
+      expect(result.total_pending_base).toBe(0.3);
+      expect(result.total_expected_base).toBe(4500.6);
     });
 
     it('progress_pct is null (not NaN) when totalExpected is 0', async () => {
