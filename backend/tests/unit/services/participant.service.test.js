@@ -204,6 +204,18 @@ describe('services/participant.service', () => {
       expect(result.cycle_targets[0].status).toBe('skipped');
     });
 
+    it('REGRESSION (float drift): cycle paid in installments (0.70 + 0.10 vs 0.80) is \'paid\', not \'partial\'', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: participantRow, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1', cycle_number: 1, status: 'open' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', cycle_id: 'c1', target_amount: 0.8 }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ cycle_id: 'c1', base_amount: 0.7 }, { cycle_id: 'c1', base_amount: 0.1 }], error: null });
+
+      const result = await participantService.getCycleTargets({ containerId: CONTAINER_ID, participantId: 'p1' });
+
+      expect(result.cycle_targets[0].status).toBe('paid');
+      expect(result.cycle_targets[0].confirmed_paid_base).toBe(0.8);
+    });
+
     it('paid: confirmed >= target', async () => {
       mockSupabaseInstance.mockNextResponse({ data: participantRow, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1', cycle_number: 1, status: 'open' }], error: null });

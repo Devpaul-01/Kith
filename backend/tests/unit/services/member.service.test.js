@@ -367,6 +367,33 @@ describe('services/member.service', () => {
     });
   });
 
+  describe('getContributionSummary — exact cents', () => {
+    it('REGRESSION (float drift): totals and per-container status use exact cents', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { container_id: 'c1', base_amount: 0.7, status: 'confirmed', confirmed_at: '2026-07-01T00:00:00Z' },
+          { container_id: 'c1', base_amount: 0.1, status: 'confirmed', confirmed_at: '2026-07-02T00:00:00Z' },
+          { container_id: 'c2', base_amount: 0.1, status: 'resolved', confirmed_at: '2026-07-03T00:00:00Z' },
+          { container_id: 'c2', base_amount: 0.2, status: 'confirmed', confirmed_at: '2026-07-04T00:00:00Z' },
+        ],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { id: 'p1', container_id: 'c1', containers: { name: 'Rent' }, contributor_targets: [{ target_amount: 0.8, target_currency: 'USD', is_current: true, cycle_id: null }] },
+          { id: 'p2', container_id: 'c2', containers: { name: 'Gift' }, contributor_targets: [{ target_amount: 0.3, target_currency: 'USD', is_current: true, cycle_id: null }] },
+        ],
+        error: null,
+      });
+
+      const result = await memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID });
+
+      expect(result.total_paid_base_currency).toBe(1.1);
+      expect(result.containers.find((c) => c.container_name === 'Rent')).toEqual(expect.objectContaining({ paid_base_amount: 0.8, status: 'paid' }));
+      expect(result.containers.find((c) => c.container_name === 'Gift')).toEqual(expect.objectContaining({ paid_base_amount: 0.3, status: 'paid' }));
+    });
+  });
+
   describe('getMemberEngagement — delegates to shared engagement.service (Issue M1 de-duplication)', () => {
     it('excludes proxy members from the query and delegates to computeEngagement', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1', display_name: 'Bob', last_active_at: null }], error: null });

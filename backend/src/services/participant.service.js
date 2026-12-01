@@ -9,6 +9,7 @@ const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { sumMoney, toMoney } = require('../utils/money');
 
 async function listParticipants({ containerId }) {
   const { data, error } = await supabaseAdmin
@@ -297,8 +298,8 @@ async function getCycleTargets({ containerId, participantId }) {
 
   const result = (cycles || []).map((c) => {
     const target    = (cycleTargets || []).find((ct) => ct.cycle_id === c.id);
-    const confirmed = (ledger || []).filter((le) => le.cycle_id === c.id).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
-    const tAmount   = parseFloat(target?.target_amount || 0);
+    const confirmed = sumMoney((ledger || []).filter((le) => le.cycle_id === c.id).map((le) => le.base_amount));
+    const tAmount   = toMoney(target?.target_amount);
     let status = 'pending';
     if (!target) status = 'skipped';
     else if (confirmed >= tAmount) status = 'paid';

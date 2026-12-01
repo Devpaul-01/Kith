@@ -15,6 +15,7 @@ const { containsPattern } = require('../utils/ilike');
 const { invalidateMembership } = require('./membership-cache.service');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { sumMoney, toMoney, compareMoney } = require('../utils/money');
 
 // Single source of truth for "would this change leave the workspace with
 // zero active admins?" — used by every path that can remove an admin's
@@ -310,16 +311,16 @@ async function getContributionSummary({ workspaceId, memberId }) {
     .eq('containers.workspace_id', workspaceId);
 
   const containers = (participations || []).map((p) => {
-    const paidBase = (ledger || []).filter((le) => le.container_id === p.container_id && PAID_STATUSES.includes(le.status)).reduce((s, le) => s + parseFloat(le.base_amount || 0), 0);
+    const paidBase = sumMoney((ledger || []).filter((le) => le.container_id === p.container_id && PAID_STATUSES.includes(le.status)).map((le) => le.base_amount));
     const t        = (p.contributor_targets || []).find((ct) => ct.is_current && ct.cycle_id === null);
-    const target   = parseFloat(t?.target_amount || 0);
-    return { container_name: p.containers?.name, paid_base_amount: paidBase, target_amount: t?.target_amount, target_currency: t?.target_currency, status: paidBase >= target ? 'paid' : 'pending' };
+    const target   = toMoney(t?.target_amount);
+    return { container_name: p.containers?.name, paid_base_amount: paidBase, target_amount: t?.target_amount, target_currency: t?.target_currency, status: compareMoney(paidBase, target) >= 0 ? 'paid' : 'pending' };
   });
 
   return {
     total_containers:          containerIds.length,
     total_confirmed_count:     confirmed.length,
-    total_paid_base_currency:  confirmed.reduce((s, le) => s + parseFloat(le.base_amount || 0), 0),
+    total_paid_base_currency:  sumMoney(confirmed.map((le) => le.base_amount)),
     last_contribution_date:    lastContribDate,
     containers,
   };
