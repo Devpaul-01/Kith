@@ -140,6 +140,40 @@ describe('services/reminder.service — runReminderScan', () => {
       }));
     });
 
+    function seedClosingSoon({ target, entries }) {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({
+        data: [{ id: 'cy1', cycle_end: '2026-07-24', container_id: 'c1', containers: { id: 'c1', name: 'Pool', workspace_id: 'ws-1', status: 'active' } }],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({
+        data: [{ workspace_member_id: 'm1', contributor_targets: [{ target_amount: target, target_currency: 'USD', cycle_id: 'cy1', is_current: true }] }],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: entries.map((base_amount) => ({ contributor_id: 'm1', base_amount })), error: null });
+    }
+
+    it('REGRESSION (float drift): a member who paid the target in installments is NOT told they have an amount remaining', async () => {
+      // 0.70 + 0.10 === 0.7999999999999999 as doubles -> 0.80 - paid = 1.1e-16 > 0
+      // used to send "cycle ending soon, 0.00 USD remaining" to a fully-paid member.
+      seedClosingSoon({ target: 0.8, entries: [0.7, 0.1] });
+
+      await runReminderScan();
+
+      expect(notification.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'cycle_closing_soon' }));
+    });
+
+    it('a real one-cent shortfall is reported as exactly 0.01', async () => {
+      seedClosingSoon({ target: 100, entries: [99.99] });
+
+      await runReminderScan();
+
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'cycle_closing_soon', variables: expect.objectContaining({ outstanding: '0.01 USD' }),
+      }));
+    });
+
     it('participant with outstanding <= 0 is not notified', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
