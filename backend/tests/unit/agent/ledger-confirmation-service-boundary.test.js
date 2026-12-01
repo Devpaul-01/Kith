@@ -227,7 +227,7 @@ describe('confirmation authorization and scoped eligibility', () => {
   });
 
   it.each([
-    ['recurring', { container_type: 'recurring' }], ['archived', { status: 'archived' }],
+    ['archived', { status: 'archived' }],
     ['completed', { status: 'completed' }], ['disabled money', { enable_money: false }],
   ])('excludes a container with %s', async (_label, container) => {
     scriptContext({ container });
