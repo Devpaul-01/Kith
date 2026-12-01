@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { sumMoney } from '@/utils/money';
 
 // Type for the API response from getSummary
 interface SummaryParticipant {
@@ -99,20 +100,11 @@ export default function ContainerSummaryPage() {
   const participantCount = participants.length;
 
   // Calculate totals from participants (more accurate than raw totals for display)
-  const totalExpectedFromParticipants = participants.reduce(
-    (sum, p) => sum + (p.current_target?.amount || 0), 
-    0
-  );
-  
-  const totalConfirmedFromParticipants = participants.reduce(
-    (sum, p) => sum + (p.confirmed_paid_base || 0), 
-    0
-  );
-  
-  const totalPendingFromParticipants = participants.reduce(
-    (sum, p) => sum + (p.pending_paid_base || 0), 
-    0
-  );
+  // sumMoney adds in integer cents: plain `+` over decimal amounts drifts
+  // (0.7 + 0.1 === 0.7999999999999999).
+  const totalExpectedFromParticipants = sumMoney(participants.map((p) => p.current_target?.amount));
+  const totalConfirmedFromParticipants = sumMoney(participants.map((p) => p.confirmed_paid_base));
+  const totalPendingFromParticipants = sumMoney(participants.map((p) => p.pending_paid_base));
 
   // Use participant-calculated values if available, otherwise use raw totals
   const totalExpected = totalExpectedFromParticipants > 0 
