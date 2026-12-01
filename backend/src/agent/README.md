@@ -93,6 +93,11 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+An admin's current `selected_ledger_correction` enables Tier 4 `add_correction`: a
+new positive, confirmed correction entry linked to one confirmed base-currency
+event contribution. The original is unchanged; amount and note are the only model
+inputs; separate typed confirmation executes it with a stable idempotency key.
+
 An admin's current `selected_dispute_resolution` enables Tier 4
 `resolve_dispute` for one eligible owner-raised dispute on a base-currency
 contribution with recorded confirmation metadata. The full card marks both

@@ -1009,6 +1009,41 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Ledger corrections
+
+An admin's current `selected_ledger_correction` (`{ container_id, entry_id }`)
+enables Tier 4 `add_correction`. A correction is a NEW, additional record: a
+positive, confirmed entry linked to the selected confirmed contribution. It does
+not replace or edit the original (the database freezes confirmed rows), is not a
+negative adjustment and is not a reversal. The card summary, the Tier 4 tool
+description and the system prompt all say so.
+
+The model supplies only `amount` (a plain positive decimal, at most two decimal
+places, in the workspace base currency) and `note` (10–500 trimmed characters).
+It never supplies a currency, exchange rate, source, link, status or cycle.
+
+Eligible source: confirmed, `contribution`, non-crypto, base currency with equal
+original/base amounts, no cycle and no correction link, in an active
+money-enabled **event** container, from an active non-proxy contributor whose
+participation has money enabled. Pending, proof-uploaded, disputed, resolved,
+expense, reversal and correction sources, recurring containers and cycle entries
+are refused. (The ordinary HTTP correction does not link a cycle, so recurring
+sources are excluded rather than recorded with a lossy link.)
+
+The card binds the reviewed source (including confirmer and times) and the
+exact new record. Approval creates a private token; a separate authenticated
+typed `confirm` request executes. The ledger service first returns the stored
+correction for a repeated key, then requires the fresh context to equal the
+reviewed one, then inserts with the stable key `agent:<proposalId>`. A lost
+unique-key race is verified and returned, not duplicated. An uncertain insert is
+indeterminate and never replayed. The stored row is verified against the card
+before anything is returned or audited (`ledger.corrected`). The result projects
+only the correction; resulting totals are never computed or shown.
+
+Residual: eligibility is read just before the INSERT without locking the source,
+so a dispute raised in that window can still receive the correction. Closing it
+atomically needs an RPC that locks and rechecks the source.
+
 ## Admin task confirmation
 
 After an admin explicitly selects a completed task, send its task/container
