@@ -32,5 +32,8 @@
     {
       "path": "./tsconfig.node.json"
     }
+  ],
+  "exclude": [
+    "src/sw"
   ]
 }
