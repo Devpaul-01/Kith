@@ -14,6 +14,7 @@ const {
   entryConfirmationExtendedSnapshotSchema, entryConfirmationExtendedContextSchema,
   entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent, projectEntryProofs,
 } = require('../validators/ledger.validator');
+const { correctionSourceSchema, correctionContextSchema, correctionDataSchema } = require('../validators/ledger-correction.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
@@ -1039,6 +1040,218 @@ async function addCorrection({ workspaceId, containerId, entryId, data, actorMem
   return correction;
 }
 
+// ── Agent add_correction (reviewed, additive, positive, confirmed) ────────
+// The ordinary HTTP addCorrection above is unchanged. These functions serve the
+// agent's reviewed path: an additional positive CONFIRMED correction linked to
+// one eligible confirmed base-currency contribution. The source is never edited,
+// replaced or reversed, and no totals are computed here.
+const CORRECTION_COLUMNS = 'id, workspace_id, container_id, contributor_id, entry_type, original_amount, original_currency, base_amount, payment_method, note, cycle_id, is_crypto, status, corrects_entry_id, recorded_by, recorded_at, confirmed_at, confirmed_by, idempotency_key';
+const correctionUnavailable = () => new AppError(
+  'Ledger corrections are unavailable. Please try again.', 503, 'LEDGER_CORRECTION_UNAVAILABLE',
+);
+const correctionIndeterminate = () => new AppError(
+  'The ledger correction result could not be verified.', 503, 'LEDGER_CORRECTION_INDETERMINATE',
+);
+const readCorrectionRow = (operation) => readSelfLedgerRow(operation, correctionUnavailable);
+const correctionEntryRowSchema = z.object({
+  id: z.string().uuid(), workspace_id: z.string().uuid(), container_id: z.string().uuid(),
+  contributor_id: z.string().uuid().nullable(), entry_type: z.string(),
+  original_amount: z.union([z.string(), z.number()]), original_currency: z.string().min(1),
+  base_amount: z.union([z.string(), z.number()]), payment_method: z.string().nullable(), note: z.string().nullable(),
+  cycle_id: z.string().uuid().nullable(), is_crypto: z.boolean(), status: z.string(),
+  corrects_entry_id: z.string().uuid().nullable(), recorded_by: z.string().uuid().nullable(),
+  recorded_at: z.string().datetime({ offset: true }), confirmed_at: z.string().datetime({ offset: true }).nullable(),
+  confirmed_by: z.string().uuid().nullable(), idempotency_key: z.string().nullable().optional(),
+}).strip();
+const correctionCallerSchema = selfLedgerCallerSchema.extend({ entryId: z.string().uuid() });
+const reviewedCorrectionSchema = z.object({
+  userId: z.string().uuid(), isAdmin: z.boolean(), expected: correctionContextSchema,
+}).strict();
+const correctionKeySchema = z.string().regex(/^agent:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+/** Fresh, scoped eligibility of one confirmed contribution for an admin's correction. */
+async function getCorrectionContext({ workspaceId, containerId, entryId, callerId, userId, isAdmin }) {
+  if (!correctionCallerSchema.safeParse({ workspaceId, containerId, entryId, callerId, userId, isAdmin }).success) {
+    throw new ValidationError('Invalid ledger correction context');
+  }
+  if (!isAdmin) throw new ForbiddenError('Only workspace admins can add ledger corrections');
+
+  const workspaceRaw = await readCorrectionRow(() => supabaseAdmin.from('workspaces')
+    .select('id, base_currency').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!workspaceRaw) throw new NotFoundError('Workspace not found');
+  const workspace = selfLedgerWorkspaceRowSchema.safeParse(workspaceRaw);
+  if (!workspace.success || workspace.data.id !== workspaceId) throw correctionUnavailable();
+
+  const actorRaw = await readCorrectionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active admin membership required');
+  const actor = selfLedgerMemberRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw correctionUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || actor.data.role !== 'admin' || !actor.data.is_active || actor.data.is_proxy) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+
+  const containerRaw = await readCorrectionRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, updated_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!containerRaw) throw new NotFoundError('Container not found');
+  const container = selfLedgerContainerRowSchema.safeParse(containerRaw);
+  if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
+    throw correctionUnavailable();
+  }
+  if (container.data.container_type !== 'event' || container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Corrections require an active event container with money tracking enabled');
+  }
+
+  const entryRaw = await readCorrectionRow(() => supabaseAdmin.from('ledger_entries')
+    .select(CORRECTION_COLUMNS)
+    .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId).maybeSingle());
+  if (!entryRaw) throw new NotFoundError('Ledger entry not found');
+  const entry = correctionEntryRowSchema.safeParse(entryRaw);
+  if (!entry.success || entry.data.id !== entryId || entry.data.workspace_id !== workspaceId
+      || entry.data.container_id !== containerId) throw correctionUnavailable();
+  const source = correctionSourceSchema.safeParse({
+    entry_id: entry.data.id, workspace_id: entry.data.workspace_id, container_id: entry.data.container_id,
+    contributor_id: entry.data.contributor_id, entry_type: entry.data.entry_type,
+    original_amount: normalizeSelfLedgerAmount(entry.data.original_amount),
+    original_currency: entry.data.original_currency, base_amount: normalizeSelfLedgerAmount(entry.data.base_amount),
+    payment_method: entry.data.payment_method, note: entry.data.note, cycle_id: entry.data.cycle_id,
+    is_crypto: entry.data.is_crypto, status: entry.data.status, corrects_entry_id: entry.data.corrects_entry_id,
+    recorded_by: entry.data.recorded_by, recorded_at: entry.data.recorded_at,
+    confirmed_at: entry.data.confirmed_at, confirmed_by: entry.data.confirmed_by,
+  });
+  if (!source.success || source.data.original_currency !== workspace.data.base_currency
+      || source.data.original_amount !== source.data.base_amount) {
+    throw new BusinessRuleError('Only confirmed, non-crypto base-currency contributions in event containers can be corrected by this tool');
+  }
+
+  const contributorRaw = await readCorrectionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name')
+    .eq('id', source.data.contributor_id).eq('workspace_id', workspaceId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!contributorRaw) throw new BusinessRuleError('The contributor must have active non-proxy membership');
+  const contributor = entryConfirmationContributorSchema.safeParse(contributorRaw);
+  if (!contributor.success || contributor.data.id !== source.data.contributor_id
+      || contributor.data.workspace_id !== workspaceId) throw correctionUnavailable();
+  if (!contributor.data.is_active || contributor.data.is_proxy) {
+    throw new BusinessRuleError('The contributor must have active non-proxy membership');
+  }
+
+  const participantRaw = await readCorrectionRow(() => supabaseAdmin.from('container_participants')
+    .select('id, container_id, workspace_member_id, money_enabled')
+    .eq('container_id', containerId).eq('workspace_member_id', source.data.contributor_id).maybeSingle());
+  if (!participantRaw) throw new BusinessRuleError('The contributor must participate in this container');
+  const participant = selfLedgerParticipantRowSchema.safeParse(participantRaw);
+  if (!participant.success || participant.data.container_id !== containerId
+      || participant.data.workspace_member_id !== source.data.contributor_id) throw correctionUnavailable();
+  if (!participant.data.money_enabled) throw new BusinessRuleError('Money tracking must be enabled for the contributor');
+
+  return correctionContextSchema.parse({
+    ...source.data, base_currency: workspace.data.base_currency,
+    container_name: container.data.name, container_type: container.data.container_type,
+    container_status: container.data.status, enable_money: container.data.enable_money,
+    container_updated_at: container.data.updated_at, actor_member_id: callerId, member_role: actor.data.role,
+    contributor_display_name: contributor.data.display_name, contributor_role: contributor.data.role,
+    participant_id: participant.data.id, money_enabled: participant.data.money_enabled,
+  });
+}
+
+function verifyCorrectionRow({ entry, expected, amount, note, actorMemberId, idempotencyKey, inserted }) {
+  const parsed = correctionEntryRowSchema.safeParse(entry);
+  const matches = parsed.success
+    && entry.workspace_id === expected.workspace_id && entry.container_id === expected.container_id
+    && entry.entry_type === 'correction' && entry.corrects_entry_id === expected.entry_id
+    && entry.contributor_id === expected.contributor_id
+    && entry.original_currency === expected.base_currency
+    && normalizeSelfLedgerAmount(entry.original_amount) === amount
+    && normalizeSelfLedgerAmount(entry.base_amount) === amount
+    && entry.note === note && entry.payment_method === null && entry.cycle_id === null && entry.is_crypto === false
+    && entry.status === 'confirmed' && entry.recorded_by === actorMemberId && entry.confirmed_by === actorMemberId
+    && entry.confirmed_at !== null && entry.idempotency_key === idempotencyKey;
+  if (!matches) {
+    if (inserted) throw correctionIndeterminate();
+    throw new ConflictError('The correction key belongs to a different or changed entry');
+  }
+}
+
+/**
+ * Records one additional, positive, confirmed correction for an admin-reviewed
+ * source contribution. Replays of the same key return the stored correction
+ * without a second write; an uncertain insert is indeterminate, never replayed.
+ */
+async function addReviewedCorrection({
+  workspaceId, containerId, entryId, data, actorMemberId, actorCtx, idempotencyKey, reviewedCorrection,
+}) {
+  const reviewed = reviewedCorrectionSchema.safeParse(reviewedCorrection);
+  const request = correctionDataSchema.safeParse(data);
+  if (!reviewed.success || !request.success || !correctionKeySchema.safeParse(idempotencyKey).success
+      || !correctionCallerSchema.safeParse({ workspaceId, containerId, entryId, callerId: actorMemberId,
+        userId: reviewed.data?.userId, isAdmin: reviewed.data?.isAdmin }).success) {
+    throw new ValidationError('Invalid reviewed ledger correction');
+  }
+  if (!reviewed.data.isAdmin) throw new ForbiddenError('Only workspace admins can add ledger corrections');
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId
+      || expected.entry_id !== entryId || expected.actor_member_id !== actorMemberId) {
+    throw new ForbiddenError('Ledger correction must use the reviewed workspace, entry and admin');
+  }
+  if (expected.original_currency !== expected.base_currency || expected.original_amount !== expected.base_amount) {
+    throw new ValidationError('Ledger correction must use base currency without conversion');
+  }
+  const { amount, note } = request.data;
+  const verify = { expected, amount, note, actorMemberId, idempotencyKey };
+
+  // A replay returns the real stored correction even if the source later changed.
+  const existing = await readCorrectionRow(() => supabaseAdmin.from('ledger_entries')
+    .select(CORRECTION_COLUMNS).eq('idempotency_key', idempotencyKey).maybeSingle());
+  if (existing) {
+    verifyCorrectionRow({ entry: existing, ...verify, inserted: false });
+    return { entry: existing, idempotent: true };
+  }
+
+  let current;
+  try {
+    current = await getCorrectionContext({ workspaceId, containerId, entryId, callerId: actorMemberId,
+      userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed ledger correction is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ConflictError('The ledger entry or correction eligibility changed since review');
+  }
+
+  const now = new Date().toISOString();
+  // A transport failure here may have committed: it surfaces as indeterminate and is never replayed.
+  const response = await selfLedgerOperation(() => supabaseAdmin.from('ledger_entries').insert({
+    workspace_id: workspaceId, container_id: containerId, entry_type: 'correction',
+    contributor_id: expected.contributor_id, original_amount: amount, original_currency: expected.base_currency,
+    base_amount: amount, note, status: 'confirmed', recorded_by: actorMemberId, corrects_entry_id: entryId,
+    confirmed_at: now, confirmed_by: actorMemberId, idempotency_key: idempotencyKey,
+  }).select(CORRECTION_COLUMNS).single(), correctionIndeterminate);
+  if (response.error !== null) {
+    if (response.error?.code === '23505') {
+      // A concurrent identical request won the unique key; verify and return it.
+      const winner = await readCorrectionRow(() => supabaseAdmin.from('ledger_entries')
+        .select(CORRECTION_COLUMNS).eq('idempotency_key', idempotencyKey).maybeSingle());
+      if (!winner) throw correctionIndeterminate();
+      verifyCorrectionRow({ entry: winner, ...verify, inserted: false });
+      return { entry: winner, idempotent: true };
+    }
+    throw correctionUnavailable();
+  }
+  verifyCorrectionRow({ entry: response.data, ...verify, inserted: true });
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CORRECTED, targetType: 'ledger_entry',
+    targetId: entryId, metadata: { correction_entry_id: response.data.id } });
+  return { entry: response.data, idempotent: false };
+}
+
 async function getProofUrl({ containerId, entryId, fileIndex, isAdmin, callerId }) {
   const { data: entry } = await supabaseAdmin.from('ledger_entries').select('contributor_id, proofs').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Entry not found');
@@ -1110,6 +1323,8 @@ module.exports = {
   confirmProof,
   confirmEntry,
   addCorrection,
+  getCorrectionContext,
+  addReviewedCorrection,
   getProofUrl,
   deleteProof,
   exportLedger,
