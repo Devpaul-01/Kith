@@ -1,11 +1,16 @@
 import{api}from'@/lib/axios';import type{FileInfo,User,UserContact}from'@/types/models';
+// Loaded lazily: pushDevice imports this module, and most sign-outs have no push to release.
+const releasePushToken = () => import('@/services/pushDevice').then(m => m.releaseForLogout()).catch(() => undefined);
 export const authService={
   signup:(p:{email:string;password:string;full_name:string;country_of_residence:string})=>api.post('/v1/auth/signup',p).then(r=>r.data),
   login:(p:{email:string;password:string})=>api.post('/v1/auth/login',p).then(r=>r.data),
   refreshToken:(t:string)=>api.post('/v1/auth/refresh',{refresh_token:t}).then(r=>r.data),
   
-logout: () => api.post('/v1/auth/logout').then(r => r.data),
-  logoutAllDevices: () => api.post('/v1/auth/logout-all-devices').then(r => r.data),
+// Detach this device's push token first, while the session is still valid, so
+  // the next person to sign in on a shared browser can't receive this account's
+  // notifications. Best effort and time-bounded: it must never block sign-out.
+  logout: async () => { await releasePushToken(); return api.post('/v1/auth/logout').then(r => r.data); },
+  logoutAllDevices: async () => { await releasePushToken(); return api.post('/v1/auth/logout-all-devices').then(r => r.data); },
   forgotPassword:(email:string)=>api.post('/v1/auth/forgot-password',{email}).then(r=>r.data),
   resetPassword:(password:string)=>api.post('/v1/auth/reset-password',{password}).then(r=>r.data),
   changePassword:(p:{current_password:string;new_password:string})=>api.post('/v1/auth/change-password',p).then(r=>r.data),
