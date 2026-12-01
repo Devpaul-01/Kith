@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
-const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema } = require('./proposal.validator');
+const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema, correctionTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
   modelCalls: 6,
@@ -34,6 +34,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_ledger_entry: ledgerConfirmationTargetSchema.optional(),
   selected_dispute_entry: raiseDisputeTargetSchema.optional(),
   selected_dispute_resolution: resolveDisputeTargetSchema.optional(),
+  selected_ledger_correction: correctionTargetSchema.optional(),
   selected_dispute_note: disputeNoteTargetSchema.optional(),
   selected_container_archive: containerArchiveTargetSchema.optional(),
   selected_task_reassignment: taskReassignTargetSchema.optional(),

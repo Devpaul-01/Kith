@@ -45,6 +45,11 @@ const {
   entryConfirmationSnapshotSchema, entryConfirmationContextSchema, entryConfirmationExtendedContextSchema,
   entryConfirmationExtendedSnapshotSchema, entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent,
 } = require('../../validators/ledger.validator');
+const {
+  correctionTargetSchema, correctionDataSchema, correctionContextSchema, correctionPlanSchema,
+  correctionStateSchema, correctionParametersSchema, correctionContextMatches,
+  correctionParametersFromArgs, correctionPlan, correctionResultMatches,
+} = require('../../validators/ledger-correction.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
@@ -614,6 +619,13 @@ const resolveDisputeProposalSchema = z.object({
   before: resolveDisputeContextSchema, after: resolveDisputeAfterSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const CORRECTION_SUMMARY = 'Add a new positive, confirmed correction linked to the selected confirmed contribution. The original contribution is not changed.';
+const addCorrectionProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('add_correction'), tier: z.literal(4),
+  summary: z.literal(CORRECTION_SUMMARY), parameters: correctionParametersSchema,
+  before: correctionContextSchema, after: correctionPlanSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addDisputeNoteProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_dispute_note'), tier: z.literal(2),
   summary: z.literal(DISPUTE_NOTE_SUMMARY), parameters: disputeNoteParametersSchema,
@@ -679,6 +691,7 @@ const proposalSchema = z.union([
   createTaskProposalSchema,
   raiseDisputeProposalSchema,
   resolveDisputeProposalSchema,
+  addCorrectionProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   reassignTaskProposalSchema,
@@ -758,6 +771,13 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(resolveDisputeAfter(value.before, value.parameters)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute resolution mismatch' });
   }
+  if (value.tool === 'add_correction'
+      && (value.parameters.container_id !== value.before.container_id
+        || value.parameters.source_entry_id !== value.before.entry_id
+        || !correctionContextMatches(value.before)
+        || JSON.stringify(value.after) !== JSON.stringify(correctionPlan(value.before, value.parameters)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger correction mismatch' });
+  }
   if (value.tool === 'add_dispute_note'
       && (value.parameters.dispute_id !== value.before.dispute.dispute_id
         || (value.before.member_role !== 'admin' && value.before.dispute.raised_by !== value.before.actor_member_id)
@@ -825,6 +845,7 @@ const proposalResultSchema = z.union([
   taskCreationResultSchema,
   raiseDisputeResultSchema,
   resolveDisputeResultSchema,
+  correctionStateSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   taskReassignResultSchema,
@@ -912,6 +933,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'resolve_dispute'
       && !resolveDisputeResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute resolution result mismatch' });
+  } else if (record.proposal.tool === 'add_correction'
+      && !correctionResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger correction result mismatch' });
   } else if (record.proposal.tool === 'add_dispute_note'
       && !disputeNoteResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute note result mismatch' });
@@ -977,6 +1001,10 @@ const raiseDisputeStatusFields = z.object({
 const resolveDisputeStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('resolve_dispute'), dispute_id: z.string().uuid(),
   container_id: z.string().uuid(), entry_id: z.string().uuid(),
+}).strict();
+const correctionStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('add_correction'),
+  container_id: z.string().uuid(), source_entry_id: z.string().uuid(),
 }).strict();
 const disputeNoteStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_dispute_note'), dispute_id: z.string().uuid(),
@@ -1075,6 +1103,13 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: ledgerConfirmationResultSchema,
   }).refine((value) => value.entry_id === value.result.entry_id && value.container_id === value.result.container_id,
     'Ledger confirmation receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => correctionStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => correctionStatusFields.extend({
+    status: z.literal(status), result: correctionStateSchema,
+  }).refine((value) => value.source_entry_id === value.result.corrects_entry_id
+      && value.container_id === value.result.container_id,
+  'Ledger correction receipt target mismatch')),
   ...incompleteStatuses.map((status) => containerCreationStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => containerCreationStatusFields.extend({
     status: z.literal(status), result: containerCreationResultSchema,
@@ -1110,6 +1145,9 @@ module.exports = {
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
+  correctionTargetSchema, correctionDataSchema, correctionContextSchema, correctionPlanSchema,
+  correctionStateSchema, correctionParametersSchema, correctionContextMatches,
+  correctionParametersFromArgs, correctionPlan, correctionResultMatches, CORRECTION_SUMMARY,
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
   resolveDisputeArgumentsSchema, resolveDisputeParametersSchema, resolveDisputeAfterSchema, resolveDisputeResultSchema,
   resolveDisputeParametersFromArgs, resolveDisputeAfter, resolveDisputeResultMatches, DISPUTE_RESOLVE_SUMMARY,
