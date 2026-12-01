@@ -754,17 +754,41 @@ contributor/confirmer, timestamps and force cannot come from model arguments.
 Names, search candidates, IDs in prose, previous cards and receipts do not
 select an entry. Ambiguous results require the user to choose a target.
 
-This milestone supports pending, proof-free, non-crypto contributions in the
-workspace's freshly read base currency, with identical original/base amounts,
-in active event containers. The contributor must have active, non-deleted,
-non-proxy membership and money-enabled participation. Recurring cycles,
-expenses, corrections, disputes, proof-uploaded entries, foreign currency,
-proxies and force overrides remain outside this tool.
+This tool supports `pending` or `proof_uploaded`, non-crypto contributions in
+the workspace's freshly read base currency, with identical original/base
+amounts, in active event containers or in an open cycle of an active recurring
+container. The contributor must have active, non-deleted, non-proxy membership
+and money-enabled participation. Expenses, corrections, disputes, foreign
+currency, crypto, proxies and force overrides remain outside this tool.
+
+### Attached proofs and recurring cycles
+
+A proof-free pending event contribution keeps the original card shape exactly.
+Any other eligible entry uses an extended card:
+
+- **Proofs.** `status: proof_uploaded` requires at least one attached proof and
+  `pending` requires none; any other combination is refused. Up to 10 proofs
+  are shown as `{ name, size, mime_type, uploaded_by, uploaded_at }`. Storage
+  paths never appear in a card, model context, receipt or history. Instead the
+  card carries `proofs_digest`, the SHA-256 of the exact stored proofs array, so
+  an added, removed or replaced file makes the card stale. Direct file viewing
+  stays in the existing UI.
+- **Cycles.** A recurring container's entry must belong to a cycle of that
+  container whose status is `open`; the card shows cycle ID, number, dates and
+  status. `upcoming`, `closed` and `skipped` cycles are refused (a conservative
+  choice: the ordinary HTTP confirmation does not check cycle state). An event
+  contribution that names a cycle is refused.
+- **Execution.** The guarded UPDATE conditions on the reviewed status, cycle and
+  the freshly read raw proofs, which were first verified against the reviewed
+  digest. As elsewhere, related reads are not atomic with the UPDATE: a proof
+  upload or cycle close landing in that window needs a database/RPC decision.
+  The result is verified against the card, with proofs re-projected and
+  re-digested before anything is returned.
 
 The Tier 3 `before` card includes the complete pending entry business snapshot,
 contributor label, container/version, currency and reviewed eligibility. The
 `after` snapshot fixes the same IDs, recorded identity/time, exact decimal
-amounts, currency, note, payment method and empty proofs, changing only
+amounts, currency, note, payment method and the reviewed proofs, changing only
 `status: confirmed`, `confirmed_by` to the authenticated admin and
 `confirmed_at: on_approval`. That timestamp is a plan: the service generates
 the actual confirmation time during execution and returns the stored ISO value

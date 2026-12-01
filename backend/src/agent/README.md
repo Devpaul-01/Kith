@@ -25,8 +25,9 @@ that remains pending for admin review, including for admin callers. For a recurr
 container the request also carries `selected_cycle_id`, which must be an open cycle of
 that container; the model never supplies a cycle or dates. An admin's
 explicit current-request ledger-entry selection enables Tier 3
-`confirm_ledger_entry` for one pending, proof-free base-currency contribution
-in an active event container. Its full card binds the reviewed financial values
+`confirm_ledger_entry` for one pending or proof-uploaded base-currency contribution
+in an active event container or an open cycle of a recurring container (proofs are
+shown without storage paths and bound by digest). Its full card binds the reviewed financial values
 to the confirmed state and authenticated admin; confirmation time is generated
 on approval. Admins can also request Tier 3 `create_container` for a new event
 with basic metadata/date and money/task tracking flags. Creation needs no
