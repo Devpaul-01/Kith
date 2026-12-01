@@ -312,6 +312,50 @@ describe('services/dashboard.service', () => {
       expect(result.overdue[0].containers).toHaveLength(2);
     });
 
+    it('REGRESSION (float drift): a target paid in installments is not counted as overdue', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [{ workspace_member_id: 'm1', container_id: 'c1', containers: { name: 'Rent' }, contributor_targets: [{ target_amount: 0.8, due_date: '2020-01-01', is_current: true, cycle_id: null }] }],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { contributor_id: 'm1', container_id: 'c1', base_amount: 0.7 },
+          { contributor_id: 'm1', container_id: 'c1', base_amount: 0.1 },
+        ],
+        error: null,
+      });
+
+      const result = await dashboardService.getOverdueSummaryData({ workspaceId: WORKSPACE_ID });
+
+      expect(result.overdue_count).toBe(0);
+    });
+
+    it('outstanding and total_outstanding are exact 2dp values', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { workspace_member_id: 'm1', container_id: 'c1', containers: { name: 'Rent' }, contributor_targets: [{ target_amount: 100, due_date: '2020-01-01', is_current: true, cycle_id: null }] },
+          { workspace_member_id: 'm1', container_id: 'c2', containers: { name: 'Utilities' }, contributor_targets: [{ target_amount: 50, due_date: '2020-01-01', is_current: true, cycle_id: null }] },
+        ],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { contributor_id: 'm1', container_id: 'c1', base_amount: 0.1 },
+          { contributor_id: 'm1', container_id: 'c1', base_amount: 0.2 },
+          { contributor_id: 'm1', container_id: 'c2', base_amount: 0.7 },
+        ],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1', display_name: 'Bob' }], error: null });
+
+      const result = await dashboardService.getOverdueSummaryData({ workspaceId: WORKSPACE_ID });
+
+      const containers = result.overdue[0].containers;
+      expect(containers.find((c) => c.container_id === 'c1').outstanding).toBe(99.7);
+      expect(containers.find((c) => c.container_id === 'c2').outstanding).toBe(49.3);
+      expect(result.overdue[0].total_outstanding).toBe(149);
+    });
+
     it('a fully-paid target is not counted as overdue even if due_date has passed', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: [{ workspace_member_id: 'm1', container_id: 'c1', containers: { name: 'Rent' }, contributor_targets: [{ target_amount: 100, due_date: '2020-01-01', is_current: true, cycle_id: null }] }],

@@ -15,6 +15,7 @@ const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
 const { describeAuditAction } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { sumMoney, addMoney, subtractMoney } = require('../utils/money');
 const { computeEngagement } = require('./engagement.service');
 const {
   getCachedDashboard, setCachedDashboard,
@@ -182,7 +183,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin }) {
 
   const activeEvents = (rawContainers || []).map((c) => {
     const confirmedEntries   = (c.ledger_entries || []).filter((le) => PAID_STATUSES.includes(le.status));
-    const totalConfirmedBase = confirmedEntries.reduce((sum, le) => sum + parseFloat(le.base_amount || 0), 0);
+    const totalConfirmedBase = sumMoney(confirmedEntries.map((le) => le.base_amount));
     const participantCount   = (c.container_participants || []).length;
     const daysUntil          = c.event_date ? Math.ceil((new Date(c.event_date) - new Date()) / 86400000) : null;
     const progressPct        = c.budget_target && totalConfirmedBase ? Math.round((totalConfirmedBase / c.budget_target) * 100) : null;
@@ -421,7 +422,7 @@ async function getOverdueSummaryData({ workspaceId }) {
   const paidMap = new Map();
   for (const le of (ledger || [])) {
     const key = `${le.contributor_id}:${le.container_id}`;
-    paidMap.set(key, (paidMap.get(key) || 0) + parseFloat(le.base_amount || 0));
+    paidMap.set(key, addMoney(paidMap.get(key) || 0, le.base_amount));
   }
 
   const overdueByMember = new Map();
@@ -432,7 +433,7 @@ async function getOverdueSummaryData({ workspaceId }) {
     if (currentTarget.due_date >= today) continue;
 
     const paid        = paidMap.get(`${p.workspace_member_id}:${p.container_id}`) || 0;
-    const outstanding = parseFloat(currentTarget.target_amount) - paid;
+    const outstanding = subtractMoney(currentTarget.target_amount, paid);
     if (outstanding <= 0) continue;
 
     if (!overdueByMember.has(p.workspace_member_id)) {
@@ -440,7 +441,7 @@ async function getOverdueSummaryData({ workspaceId }) {
     }
 
     const entry = overdueByMember.get(p.workspace_member_id);
-    entry.total_outstanding += outstanding;
+    entry.total_outstanding = addMoney(entry.total_outstanding, outstanding);
     entry.containers.push({ container_id: p.container_id, container_name: p.containers?.name, outstanding, currency: currentTarget.target_currency, due_date: currentTarget.due_date });
   }
 
