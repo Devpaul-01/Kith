@@ -1,17 +1,18 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
-const { normalizeSelfLedgerAmount } = require('../../validators/ledger.validator');
+const { normalizeSelfLedgerAmount, projectEntryProofs } = require('../../validators/ledger.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
-  entryConfirmationContextSchema, ledgerConfirmationTargetSchema,
+  entryConfirmationAnyContextSchema, ledgerConfirmationTargetSchema,
   ledgerConfirmationArgumentsSchema, ledgerConfirmationResultSchema,
+  ledgerConfirmationLegacyResultSchema, ledgerConfirmationExtendedResultSchema,
   ledgerConfirmationAfter, ledgerConfirmationResultMatches,
-  LEDGER_CONFIRMATION_SUMMARY, proposalSchema,
+  LEDGER_CONFIRMATION_SUMMARY, LEDGER_CONFIRMATION_EXTENDED_SUMMARY, proposalSchema,
 } = require('../validators/proposal.validator');
 
 const confirmLedgerEntryDefinition = Object.freeze({
   name: 'confirm_ledger_entry', tier: 3, minRole: 'admin',
-  description: 'Propose admin confirmation of the exact ledger entry explicitly selected for this message. Call with no arguments only when the user requests confirmation of that selection. The full approval card shows the reviewed contributor, amount, currency, note, payment method and pending state, then the confirmed state and authenticated admin. Confirmation time is set on approval. Only pending, proof-free, non-crypto base-currency contributions in active event containers from active non-proxy money-enabled participants are supported. Other entries, corrections, disputes, force overrides and uploads are unavailable. This requests a card; only the separate approval endpoint confirms and locks the financial details.',
+  description: 'Propose admin confirmation of the exact ledger entry explicitly selected for this message. Call with no arguments only when the user requests confirmation of that selection. The full approval card shows the reviewed contributor, amount, currency, note, payment method, pending or proof-uploaded state, any attached proof records (file name, size, type, uploader and time; never storage paths) and any cycle, then the confirmed state and authenticated admin. Confirmation time is set on approval. Only pending or proof-uploaded, non-crypto base-currency contributions from active non-proxy money-enabled participants are supported, in active event containers or in an open cycle of an active recurring container. Other entries, corrections, disputes, force overrides and uploads are unavailable. This requests a card; only the separate approval endpoint confirms and locks the financial details.',
   parameterSchema: ledgerConfirmationArgumentsSchema,
 });
 const definitions = Object.freeze([confirmLedgerEntryDefinition]);
@@ -42,7 +43,7 @@ async function readSelection({ context, containerId, entryId }) {
     workspaceId: context.workspace.id, containerId: target.data.container_id, entryId: target.data.entry_id,
     callerId: context.member.id, userId: context.userId, isAdmin: context.member.role === 'admin',
   });
-  const parsed = entryConfirmationContextSchema.safeParse(raw);
+  const parsed = entryConfirmationAnyContextSchema.safeParse(raw);
   if (!parsed.success || parsed.data.container_id !== target.data.container_id
       || parsed.data.entry_id !== target.data.entry_id) throw unavailableSelection();
   assertSelection(context, parsed.data);
@@ -63,7 +64,7 @@ function parseConfirmation(proposal) {
 
 async function revalidateSelection({ context, selection }) {
   assertAgentContext(context, 'admin');
-  const expected = entryConfirmationContextSchema.parse(selection);
+  const expected = entryConfirmationAnyContextSchema.parse(selection);
   assertSelection(context, expected);
   let current;
   try {
@@ -79,7 +80,7 @@ async function revalidateSelection({ context, selection }) {
 
 async function createProposalDraft({ context, tool, selection, args, id, expiresAt }) {
   assertAgentContext(context, 'admin');
-  const selected = entryConfirmationContextSchema.safeParse(selection);
+  const selected = entryConfirmationAnyContextSchema.safeParse(selection);
   if (!getDefinition(tool) || !selected.success || !ledgerConfirmationArgumentsSchema.safeParse(args).success) {
     throw new ValidationError('An explicitly selected contribution and empty confirmation arguments are required');
   }
@@ -87,7 +88,8 @@ async function createProposalDraft({ context, tool, selection, args, id, expires
   await assertCurrentActor(context);
   await revalidateSelection({ context, selection: selected.data });
   return proposalSchema.parse({
-    id, tool, tier: 3, summary: LEDGER_CONFIRMATION_SUMMARY,
+    id, tool, tier: 3,
+    summary: selected.data.proofs_digest === undefined ? LEDGER_CONFIRMATION_SUMMARY : LEDGER_CONFIRMATION_EXTENDED_SUMMARY,
     parameters: { container_id: selected.data.container_id, entry_id: selected.data.entry_id },
     before: selected.data, after: ledgerConfirmationAfter(selected.data), expires_at: expiresAt,
   });
@@ -113,11 +115,21 @@ async function applyProposal({ context, proposal, actorCtx }) {
     },
     reviewedConfirmation: { userId: context.userId, isAdmin: context.member.role === 'admin', expected: parsed.before },
   });
-  const snapshot = Object.fromEntries(Object.keys(ledgerConfirmationResultSchema.shape)
+  const extended = parsed.before.proofs_digest !== undefined;
+  const resultSchema = extended ? ledgerConfirmationExtendedResultSchema : ledgerConfirmationLegacyResultSchema;
+  const snapshot = Object.fromEntries(Object.keys(resultSchema.shape)
     .map((field) => [field, field === 'entry_id' ? entry?.id : entry?.[field]]));
   snapshot.original_amount = normalizeSelfLedgerAmount(snapshot.original_amount);
   snapshot.base_amount = normalizeSelfLedgerAmount(snapshot.base_amount);
-  const result = ledgerConfirmationResultSchema.safeParse(snapshot);
+  if (extended) {
+    // Stored proof paths are projected away before anything leaves this function.
+    const projected = projectEntryProofs(entry?.proofs);
+    if (!projected) {
+      throw new AppError('The contribution confirmation result could not be verified.', 503, 'AGENT_PROPOSAL_INDETERMINATE');
+    }
+    Object.assign(snapshot, projected);
+  }
+  const result = resultSchema.safeParse(snapshot);
   if (!result.success || !ledgerConfirmationResultMatches(parsed, result.data)) {
     throw new AppError('The contribution confirmation result could not be verified.', 503, 'AGENT_PROPOSAL_INDETERMINATE');
   }

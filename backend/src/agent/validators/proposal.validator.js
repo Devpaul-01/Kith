@@ -42,7 +42,8 @@ const {
   createTaskSchema, updateTaskSchema, selfLedgerAmountSchema,
   selfLedgerContextSchema, selfLedgerSubmissionDataSchema,
   selfLedgerRecurringContextSchema, selfLedgerRecurringSubmissionDataSchema, selfLedgerAnyContextSchema,
-  entryConfirmationSnapshotSchema, entryConfirmationContextSchema,
+  entryConfirmationSnapshotSchema, entryConfirmationContextSchema, entryConfirmationExtendedContextSchema,
+  entryConfirmationExtendedSnapshotSchema, entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent,
 } = require('../../validators/ledger.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
@@ -295,12 +296,33 @@ const ledgerConfirmationAfterSchema = entryConfirmationSnapshotSchema.extend({
   status: z.literal('confirmed'), confirmed_by: z.string().uuid(),
   confirmed_at: z.literal('on_approval'),
 });
-const ledgerConfirmationResultSchema = ledgerConfirmationAfterSchema.extend({
+const ledgerConfirmationLegacyResultSchema = ledgerConfirmationAfterSchema.extend({
   confirmed_at: z.string().datetime({ offset: true }),
 });
+// Extended: attached proof records (path-free) and/or a recurring cycle.
+const ledgerConfirmationExtendedAfterSchema = entryConfirmationExtendedSnapshotSchema.extend({
+  status: z.literal('confirmed'), confirmed_by: z.string().uuid(),
+  confirmed_at: z.literal('on_approval'),
+});
+const ledgerConfirmationExtendedResultSchema = ledgerConfirmationExtendedAfterSchema.extend({
+  confirmed_at: z.string().datetime({ offset: true }),
+});
+const ledgerConfirmationResultSchema = z.union([ledgerConfirmationLegacyResultSchema, ledgerConfirmationExtendedResultSchema]);
 const LEDGER_CONFIRMATION_SUMMARY = 'Confirm the selected contribution and lock its financial details.';
+const LEDGER_CONFIRMATION_EXTENDED_SUMMARY = 'Confirm the selected contribution as shown, including any attached proof records and cycle, and lock its financial details.';
+
+const isExtendedConfirmation = (value) => value?.proofs_digest !== undefined;
 
 function ledgerConfirmationAfter(selection) {
+  if (isExtendedConfirmation(selection)) {
+    const selected = entryConfirmationAnyContextSchema.parse(selection);
+    const snapshot = Object.fromEntries(Object.keys(entryConfirmationExtendedSnapshotSchema.shape)
+      .map((field) => [field, selected[field]]));
+    return ledgerConfirmationExtendedAfterSchema.parse({
+      ...snapshot, status: 'confirmed', confirmed_by: selected.actor_member_id,
+      confirmed_at: 'on_approval',
+    });
+  }
   const selected = entryConfirmationContextSchema.parse(selection);
   const snapshot = Object.fromEntries(Object.keys(entryConfirmationSnapshotSchema.shape)
     .map((field) => [field, selected[field]]));
@@ -312,9 +334,10 @@ function ledgerConfirmationAfter(selection) {
 
 function ledgerConfirmationResultMatches(proposal, result) {
   const parsed = ledgerConfirmationResultSchema.safeParse(result);
-  return parsed.success && JSON.stringify(ledgerConfirmationAfterSchema.parse({
-    ...parsed.data, confirmed_at: 'on_approval',
-  })) === JSON.stringify(proposal.after);
+  if (!parsed.success) return false;
+  const afterSchema = isExtendedConfirmation(proposal.after) ? ledgerConfirmationExtendedAfterSchema : ledgerConfirmationAfterSchema;
+  const projected = afterSchema.safeParse({ ...parsed.data, confirmed_at: 'on_approval' });
+  return projected.success && JSON.stringify(projected.data) === JSON.stringify(proposal.after);
 }
 
 const raiseDisputeArgumentsSchema = raiseDisputeDataSchema;
@@ -630,6 +653,12 @@ const confirmLedgerEntryProposalSchema = z.object({
   before: entryConfirmationContextSchema, after: ledgerConfirmationAfterSchema,
   expires_at: z.string().datetime(),
 }).strict();
+const confirmLedgerEntryExtendedProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('confirm_ledger_entry'), tier: z.literal(3),
+  summary: z.literal(LEDGER_CONFIRMATION_EXTENDED_SUMMARY), parameters: ledgerConfirmationTargetSchema,
+  before: entryConfirmationExtendedContextSchema, after: ledgerConfirmationExtendedAfterSchema,
+  expires_at: z.string().datetime(),
+}).strict();
 const createContainerProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('create_container'), tier: z.literal(3),
   summary: z.literal(CONTAINER_CREATION_SUMMARY), parameters: eventContainerCreationDataSchema,
@@ -657,6 +686,7 @@ const proposalSchema = z.union([
   createSelfLedgerProposalSchema,
   createRecurringSelfLedgerProposalSchema,
   confirmLedgerEntryProposalSchema,
+  confirmLedgerEntryExtendedProposalSchema,
   createContainerProposalSchema,
   createMemberProposalSchema,
 ]).superRefine((value, ctx) => {
@@ -767,6 +797,7 @@ const proposalSchema = z.union([
         || value.parameters.container_id !== value.before.container_id
         || value.before.original_currency !== value.before.base_currency
         || value.before.original_amount !== value.before.base_amount
+        || (isExtendedConfirmation(value.before) && !entryConfirmationExtendedConsistent(value.before))
         || JSON.stringify(value.after) !== JSON.stringify(ledgerConfirmationAfter(value.before))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger confirmation mismatch' });
     }
@@ -1147,6 +1178,10 @@ module.exports = {
   ledgerConfirmationArgumentsSchema,
   ledgerConfirmationAfterSchema,
   ledgerConfirmationResultSchema,
+  ledgerConfirmationLegacyResultSchema,
+  ledgerConfirmationExtendedResultSchema,
+  entryConfirmationAnyContextSchema,
+  LEDGER_CONFIRMATION_EXTENDED_SUMMARY,
   ledgerConfirmationAfter,
   ledgerConfirmationResultMatches,
   LEDGER_CONFIRMATION_SUMMARY,
