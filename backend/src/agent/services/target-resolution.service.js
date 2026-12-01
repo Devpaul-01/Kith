@@ -69,6 +69,7 @@ function table() {
   const { selectDisputeResolution } = require('./dispute-resolve-proposal.service');
   const { selectDisputeNote } = require('./dispute-note-proposal.service');
   const { selectContainerArchive } = require('./container-archive-proposal.service');
+  const { selectContainerUpdate } = require('./container-update-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -130,6 +131,10 @@ function table() {
     // Archiving is hard to undo, so only an exact name binds automatically.
     archive_container: { tool: tool('archive_container'), field: 'selected_container_archive', key: 'containerArchiveSelection', autoBind: true,
       strong: ['exact'], search: containerSearch, select: (context, c) => selectContainerArchive({ context, containerId: c.id }),
+      payload: (c) => ({ container_id: c.id }), describe: describeContainer },
+    // Settings edits are reviewed on a card before approval, so a strong name match binds like other edit tools.
+    update_container: { tool: tool('update_container'), field: 'selected_container_update', key: 'containerUpdateSelection', autoBind: true,
+      strong: ['exact'], search: containerSearch, select: (context, c) => selectContainerUpdate({ context, containerId: c.id }),
       payload: (c) => ({ container_id: c.id }), describe: describeContainer },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),

@@ -15,6 +15,7 @@ const creationProposal = require('../../../src/agent/services/task-creation-prop
 const participantProposal = require('../../../src/agent/services/participant-addition-proposal.service');
 const ledgerProposal = require('../../../src/agent/services/ledger-proposal.service');
 const archiveProposal = require('../../../src/agent/services/container-archive-proposal.service');
+const updateProposal = require('../../../src/agent/services/container-update-proposal.service');
 const reassignProposal = require('../../../src/agent/services/task-reassign-proposal.service');
 const ledgerConfirmProposal = require('../../../src/agent/services/ledger-confirmation-proposal.service');
 const { resolveTarget } = require('../../../src/agent/services/target-resolution.service');
@@ -393,5 +394,27 @@ describe('compound targets (container and member)', () => {
 
   it('rejects a member description on a single-target purpose', async () => {
     await expect(resolveTarget({ context: actor, purpose: 'update_task', query: 'tent', memberQuery: 'ada' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('update_container', () => {
+  const container = (n, name, match_type) => ({ id: id(n), name, container_type: 'event', status: 'active', match_type });
+  beforeEach(() => { jest.spyOn(updateProposal, 'selectContainerUpdate').mockImplementation(async ({ containerId }) => ({ container: { container_id: containerId } })); });
+
+  it('binds on an exact name and offers a picker for weaker matches', async () => {
+    search.findContainers.mockResolvedValue(found([container(40, 'Wedding', 'exact')]));
+    await expect(resolveTarget({ context: admin, purpose: 'update_container', query: 'Wedding' })).resolves.toMatchObject({
+      kind: 'bound', tool: 'update_container', selectionKey: 'containerUpdateSelection' });
+    expect(updateProposal.selectContainerUpdate).toHaveBeenCalledWith({ context: admin, containerId: id(40) });
+    search.findContainers.mockResolvedValue(found([container(40, 'Wedding', 'substring')]));
+    const { kind, request } = await resolveTarget({ context: admin, purpose: 'update_container', query: 'Wed' });
+    expect(kind).toBe('choose');
+    expect(request).toMatchObject({ selected_field: 'selected_container_update', status: 'single_match',
+      candidates: [{ selection: { container_id: id(40) }, title: 'Wedding', subtitle: 'event · active' }] });
+  });
+
+  it('is unavailable to members and asks for details when none were given', async () => {
+    await expect(resolveTarget({ context: actor, purpose: 'update_container', query: 'Wedding' })).resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
+    await expect(resolveTarget({ context: admin, purpose: 'update_container' })).resolves.toEqual({ kind: 'needs_details' });
   });
 });

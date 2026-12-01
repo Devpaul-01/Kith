@@ -5,11 +5,12 @@ const { randomUUID } = require('crypto');
 const { runReadTurnWithHistory } = require('../../../src/agent/services/read-loop.service');
 const { markAllNotificationsReadDefinition } = require('../../../src/agent/services/notification-proposal.service');
 const { archiveContainerDefinition } = require('../../../src/agent/services/container-archive-proposal.service');
+const { updateContainerDefinition } = require('../../../src/agent/services/container-update-proposal.service');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
-  containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
+  containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
 } = require('../../../src/agent/validators/proposal.validator');
 const { context, member } = require('../../helpers/agent-proposal');
 
@@ -109,5 +110,44 @@ describe('reassign_task', () => {
   ])('rejects a card for %s', async (_label, other) => {
     const before = selection();
     await expect(run(card(other()), reassignTaskDefinition, {}, { taskReassignmentSelection: before })).rejects.toBeDefined();
+  });
+});
+
+describe('update_container', () => {
+  const updateSelection = (changes = {}) => ({ workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin',
+    workspace_base_currency: 'GBP',
+    container: { container_id: CONTAINER_ID, name: 'Wedding', subtitle: null, description: null, container_type: 'event',
+      status: 'active', event_date: null, event_type: null, event_type_category: 'other', recurrence_start: null,
+      recurrence_end: null, carry_forward_unpaid: false, budget_target: null, budget_currency: null, public_show_names: true,
+      enable_money: false, enable_tasks: false, updated_at: '2026-11-26T10:00:00.123456+00:00', ...changes } });
+  const updateCard = (before, args = { name: 'Big wedding' }, containerId = CONTAINER_ID) => {
+    const parameters = { ...containerUpdateParametersFromArgs(before, args), container_id: containerId };
+    return { id: randomUUID(), tool: 'update_container', tier: 3, summary: CONTAINER_UPDATE_SUMMARY, parameters, before,
+      after: containerUpdateAfter(before, containerUpdateParametersFromArgs(before, args)), expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the request selection', async () => {
+    const before = updateSelection();
+    const card = updateCard(before);
+    const { reply } = await run(card, updateContainerDefinition, { name: 'Big wedding' }, { containerUpdateSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another container', () => updateCard(updateSelection({ container_id: OTHER_ID }), { name: 'Big wedding' }, OTHER_ID)],
+    ['a different version', () => updateCard(updateSelection({ updated_at: '2026-11-26T10:30:00.000000+00:00' }))],
+    ['a mismatched parameter', (before) => updateCard(before, { name: 'Big wedding' }, OTHER_ID)],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = updateSelection();
+    await expect(run(build(before), updateContainerDefinition, { name: 'Big wedding' }, { containerUpdateSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = updateSelection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Rename it' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateContainerDefinition], create: jest.fn(), containerUpdateSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_container_update).toEqual(before);
   });
 });
