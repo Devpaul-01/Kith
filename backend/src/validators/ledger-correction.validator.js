@@ -8,9 +8,11 @@ const { selfLedgerAmountSchema } = require('./ledger.validator');
 // totals. The model supplies only the positive amount and a note.
 const uuid = z.string().uuid();
 
+// Client-selected IDs are normalized so they compare equal to the stored context.
+const normalizedUuid = z.string().uuid().transform((id) => id.toLowerCase());
 const correctionTargetSchema = z.object({
-  container_id: uuid,
-  entry_id: uuid,
+  container_id: normalizedUuid,
+  entry_id: normalizedUuid,
 }).strict();
 
 const CORRECTION_NOTE_MIN = 10;
