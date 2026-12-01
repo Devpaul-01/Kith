@@ -94,6 +94,10 @@ const pushTokenSchema = z.object({
   platform: z.enum(['web', 'ios', 'android']),
 });
 
+const unregisterPushTokenSchema = z.object({
+  token: z.string().min(10),
+});
+
 // ── Notification preferences ──────────────────────────────────────
 const notificationPrefsSchema = z.object({
   push_enabled: z.boolean().optional(),
@@ -115,6 +119,7 @@ module.exports = {
   updateProfileSchema,
   contactSchema,
   pushTokenSchema,
+  unregisterPushTokenSchema,
   notificationPrefsSchema,
   refreshTokenSchema,
   SUPPORTED_CURRENCIES,

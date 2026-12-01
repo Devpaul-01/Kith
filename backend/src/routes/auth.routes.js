@@ -29,6 +29,7 @@ router.get('/contacts',                  requireAuth, loadDbUser, ctrl.getUserCo
 router.post('/contacts',                 requireAuth, loadDbUser, ctrl.upsertContact);
 router.delete('/contacts/:contactId',    requireAuth, loadDbUser, ctrl.deleteContact);
 router.post('/push-token', requireAuth, loadDbUser, ctrl.registerPushToken);
+router.delete('/push-token', requireAuth, loadDbUser, ctrl.unregisterPushToken);
 router.patch('/notification-preferences', requireAuth, loadDbUser, ctrl.updateNotificationPrefs);
 router.post('/data-export', requireAuth, loadDbUser, ctrl.requestDataExport);
 

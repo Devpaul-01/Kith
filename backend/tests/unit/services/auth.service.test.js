@@ -490,6 +490,63 @@ describe('services/auth.service', () => {
     });
   });
 
+  describe('registerPushToken — a token belongs to exactly one account', () => {
+    const TOKEN = 'fcm-token-abcdefghij';
+
+    it('releases the token from any OTHER user before assigning it (shared-device privacy)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // release from others
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // assign to caller
+
+      await authService.registerPushToken({ userId: 'user-b', token: TOKEN, platform: 'web' });
+
+      const updates = mockSupabaseInstance.getCalls().filter((c) => c.method === 'update');
+      expect(updates).toHaveLength(2);
+      // 1st: null out the token wherever else it is, never touching the caller
+      expect(updates[0].args[0]).toEqual(expect.objectContaining({ push_token: null, push_token_platform: null }));
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.find((c) => c.method === 'eq' && c.args[0] === 'push_token' && c.args[1] === TOKEN)).toBeDefined();
+      expect(calls.find((c) => c.method === 'neq' && c.args[0] === 'id' && c.args[1] === 'user-b')).toBeDefined();
+      // 2nd: assign to the caller and enable
+      expect(updates[1].args[0]).toEqual(expect.objectContaining({ push_token: TOKEN, push_token_platform: 'web', push_enabled: true }));
+    });
+
+    it('a failure releasing the token from others aborts before assigning', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'db down' } });
+
+      await expect(authService.registerPushToken({ userId: 'user-b', token: TOKEN, platform: 'web' })).rejects.toThrow('db down');
+      expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'update')).toHaveLength(1);
+    });
+  });
+
+  describe('unregisterPushToken', () => {
+    const TOKEN = 'fcm-token-abcdefghij';
+
+    it('clears the token only when it still matches (user AND token), leaving push_enabled alone', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'user-1' }], error: null });
+
+      const removed = await authService.unregisterPushToken({ userId: 'user-1', token: TOKEN });
+
+      expect(removed).toBe(true);
+      const update = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
+      expect(update.args[0]).toEqual(expect.objectContaining({ push_token: null, push_token_platform: null }));
+      expect(update.args[0]).not.toHaveProperty('push_enabled');
+      const eqs = mockSupabaseInstance.getCalls().filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]]);
+      expect(eqs).toEqual(expect.arrayContaining([['id', 'user-1'], ['push_token', TOKEN]]));
+    });
+
+    it('returns false (no-op) when another device has since replaced the token', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await expect(authService.unregisterPushToken({ userId: 'user-1', token: TOKEN })).resolves.toBe(false);
+    });
+
+    it('surfaces database errors', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'boom' } });
+
+      await expect(authService.unregisterPushToken({ userId: 'user-1', token: TOKEN })).rejects.toThrow('boom');
+    });
+  });
+
   describe('deleteContact', () => {
     it('non-existent contactId -> NotFoundError (via .maybeSingle() no-op detection)', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });

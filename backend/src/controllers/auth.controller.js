@@ -9,7 +9,7 @@
 const { success } = require('../utils/response');
 const {
   signupSchema, loginSchema, registerSchema, forgotPasswordSchema,
-  resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema,
+  resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
   notificationPrefsSchema, refreshTokenSchema,
 } = require('../validators/auth.validator');
 const { uploadFileSchema } = require('../validators/ledger.validator');
@@ -262,6 +262,14 @@ async function registerPushToken(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function unregisterPushToken(req, res, next) {
+  try {
+    const data = unregisterPushTokenSchema.parse(req.body);
+    const removed = await authService.unregisterPushToken({ userId: req.user.id, token: data.token });
+    success(res, { removed });
+  } catch (err) { next(err); }
+}
+
 async function updateNotificationPrefs(req, res, next) {
   try {
     const data = notificationPrefsSchema.parse(req.body);
@@ -301,6 +309,7 @@ module.exports = {
   getAvatarUploadUrl,
   updateContacts,
   registerPushToken,
+  unregisterPushToken,
   updateNotificationPrefs,
   requestDataExport,
   getUserContacts,

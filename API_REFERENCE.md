@@ -231,7 +231,8 @@ account.
 | GET/POST | `/auth/contacts` | Auth | List / add a contact method |
 | PATCH | `/auth/contacts` | Auth | Bulk-replace contacts |
 | DELETE | `/auth/contacts/{contactId}` | Auth | Delete a contact method |
-| POST | `/auth/push-token` | Auth | Register FCM push token |
+| POST | `/auth/push-token` | Auth | Register FCM push token (also releases it from any other account holding it) |
+| DELETE | `/auth/push-token` | Auth | Detach this device's token (`{ token }`); no-op unless it still matches. Leaves `push_enabled` unchanged |
 | PATCH | `/auth/notification-preferences` | Auth | Toggle push/email digest |
 | POST | `/auth/data-export` | Auth | Request a GDPR data export (async, emailed) |
 

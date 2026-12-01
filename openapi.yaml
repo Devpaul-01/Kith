@@ -511,6 +511,37 @@ paths:
                       platform: { type: string }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Auth]
+      summary: Detach this device's push token (logout / turn push off on this device)
+      description: >
+        Clears the stored token only if it still matches the supplied one, so a
+        device that has since been replaced cannot detach the newer device. Does
+        not change the `push_enabled` preference (use `PATCH
+        /auth/notification-preferences`). Registering a token also releases it
+        from any other account that still holds it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 10 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      removed: { type: boolean, description: False if the token no longer matched (no-op) }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /auth/notification-preferences:
     patch:

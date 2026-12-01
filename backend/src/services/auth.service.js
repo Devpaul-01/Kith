@@ -589,17 +589,51 @@ async function updateContacts({ userId, contacts }) {
 // ── Push token / notification prefs ───────────────────────────────
 
 async function registerPushToken({ userId, token, platform }) {
+  const now = new Date().toISOString();
+
+  // A push token identifies one browser/app install, not a person. If a
+  // different account registered this same token earlier on a shared
+  // device (and never unregistered), release it first, otherwise that
+  // account's notifications would keep arriving on this user's screen.
+  const { error: releaseError } = await supabaseAdmin
+    .from('users')
+    .update({ push_token: null, push_token_platform: null, updated_at: now })
+    .eq('push_token', token)
+    .neq('id', userId);
+
+  if (releaseError) throw new Error(releaseError.message);
+
   const { error } = await supabaseAdmin
     .from('users')
     .update({
       push_token:          token,
       push_token_platform: platform,
       push_enabled:        true,
-      updated_at:          new Date().toISOString(),
+      updated_at:          now,
     })
     .eq('id', userId);
 
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Detach a device's push token (logout, or turning push off on this
+ * device). Matches on BOTH user and token, so a device that was already
+ * superseded by another one cannot unregister the newer device's token.
+ * push_enabled (the preference) is deliberately left alone; use
+ * updateNotificationPrefs for that.
+ * @returns {Promise<boolean>} whether a token was actually removed
+ */
+async function unregisterPushToken({ userId, token }) {
+  const { data, error } = await supabaseAdmin
+    .from('users')
+    .update({ push_token: null, push_token_platform: null, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .eq('push_token', token)
+    .select('id');
+
+  if (error) throw new Error(error.message);
+  return (data || []).length > 0;
 }
 
 async function updateNotificationPrefs({ userId, push_enabled, email_digest_enabled }) {
@@ -667,6 +701,7 @@ module.exports = {
   deleteContact,
   updateContacts,
   registerPushToken,
+  unregisterPushToken,
   updateNotificationPrefs,
   requestDataExport,
 };
