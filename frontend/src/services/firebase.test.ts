@@ -59,9 +59,9 @@ function fakeRegistration(state: 'active' | 'installing' = 'active') {
   return { reg, activate: () => { incoming.state = 'activated'; listeners.forEach((l) => l()); } };
 }
 
-let register: ReturnType<typeof vi.fn>;
+let register: ReturnType<typeof vi.fn> & ((...a: any[]) => any);
 function setServiceWorker(reg: unknown, fail = false) {
-  register = vi.fn(async () => { if (fail) throw new Error('blocked'); return reg; });
+  register = vi.fn(async () => { if (fail) throw new Error('blocked'); return reg; }) as typeof register;
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
 }
 
