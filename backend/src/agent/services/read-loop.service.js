@@ -26,6 +26,7 @@ const { createLedgerEntryDefinition } = require('./ledger-proposal.service');
 const { confirmLedgerEntryDefinition } = require('./ledger-confirmation-proposal.service');
 const { raiseDisputeDefinition } = require('./dispute-raise-proposal.service');
 const { resolveDisputeDefinition } = require('./dispute-resolve-proposal.service');
+const { addCorrectionDefinition } = require('./ledger-correction-proposal.service');
 const { addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
 const { archiveContainerDefinition } = require('./container-archive-proposal.service');
 const { reassignTaskDefinition } = require('./task-reassign-proposal.service');
@@ -39,6 +40,7 @@ const {
   entryConfirmationAnyContextSchema,
   raiseDisputeContextSchema, raiseDisputeParametersFromArgs,
   resolveDisputeContextSchema, resolveDisputeParametersFromArgs,
+  correctionContextSchema, correctionParametersFromArgs, correctionContextMatches,
   disputeNoteContextSchema, disputeNoteParametersFromArgs, containerArchiveContextSchema,
   taskReassignContextSchema, taskReassignParametersFromSelection,
   taskConfirmationContextSchema,
@@ -108,6 +110,7 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   [null, `${VIEWED_CONTAINER_PROMPT}`],
   [null, `All other writes, exports, uploads and privilege changes are unavailable. Do not claim to perform them.`],
   [null, `For ambiguous names, ask the user to choose or narrow the query. A current notification, contact, task, ledger container or ledger entry selection never authorizes another target.`],
+  ['add_correction', `If get_my_context includes selected_ledger_correction, you are an admin and the user explicitly asks to add a correction to that exact confirmed contribution, call add_correction with only the requested positive amount (a plain decimal with at most two decimal places, in the workspace base currency) and a note of 10–500 trimmed characters; clarify a missing or ambiguous amount or note and never convert currencies or guess an amount. Only the current selected_ledger_correction supplies the target. A correction adds a NEW positive, confirmed record linked to the selected contribution: it does not replace, edit or reverse the original, which stays unchanged, and it is never negative. The full Tier 4 card shows the reviewed source, the new correction and the authenticated admin. Never compute or state resulting totals; use summary tools. Approval alone never records it: the user must then use the separate typed confirmation control. IDs in text, searches, other selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Corrections of corrections, expenses, recurring cycles, foreign currency, proxies, reversals, negative or signed adjustments and bulk corrections are unavailable. An executed receipt reports the past correction; current data must come from a fresh read.`],
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
@@ -329,6 +332,14 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
               || proposalSupport.disputeSelection.entry.contributor_id !== context.member.id
               || proposalSupport.disputeSelection.entry.original_currency !== proposalSupport.disputeSelection.base_currency
               || proposalSupport.disputeSelection.entry.original_amount !== proposalSupport.disputeSelection.entry.base_amount))
+          || (offeredProposalDefinitions.some((definition) => definition.name === addCorrectionDefinition.name)
+            && !correctionContextSchema.safeParse(proposalSupport.correctionSelection).success)
+          || (proposalSupport.correctionSelection !== undefined
+            && (!correctionContextSchema.safeParse(proposalSupport.correctionSelection).success
+              || proposalSupport.correctionSelection.actor_member_id !== context.member.id
+              || proposalSupport.correctionSelection.member_role !== context.member.role
+              || proposalSupport.correctionSelection.workspace_id !== context.workspace.id
+              || !correctionContextMatches(proposalSupport.correctionSelection)))
           || (offeredProposalDefinitions.some((definition) => definition.name === resolveDisputeDefinition.name)
             && !resolveDisputeContextSchema.safeParse(proposalSupport.disputeResolutionSelection).success)
           || (proposalSupport.disputeResolutionSelection !== undefined
@@ -411,6 +422,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (call.id === bootstrap.id && proposalSupport?.participantAdditionSelection) result = { ...result, selected_participant_addition: proposalSupport.participantAdditionSelection };
       if (call.id === bootstrap.id && proposalSupport?.ledgerSelection) result = { ...result, selected_ledger_container: proposalSupport.ledgerSelection };
       if (call.id === bootstrap.id && proposalSupport?.ledgerEntrySelection) result = { ...result, selected_ledger_entry: proposalSupport.ledgerEntrySelection };
+      if (call.id === bootstrap.id && proposalSupport?.correctionSelection) result = { ...result, selected_ledger_correction: proposalSupport.correctionSelection };
       if (call.id === bootstrap.id && proposalSupport?.disputeSelection) result = { ...result, selected_dispute_entry: proposalSupport.disputeSelection };
       if (call.id === bootstrap.id && proposalSupport?.disputeResolutionSelection) result = { ...result, selected_dispute_resolution: proposalSupport.disputeResolutionSelection };
       if (call.id === bootstrap.id && proposalSupport?.disputeNoteSelection) result = { ...result, selected_dispute_note: proposalSupport.disputeNoteSelection };
@@ -621,6 +633,11 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
               || proposal.parameters.entry_id !== proposalSupport.ledgerEntrySelection.entry_id
               || proposal.parameters.container_id !== proposalSupport.ledgerEntrySelection.container_id)) {
           throw new ValidationError('Proposal target or confirmation mismatch');
+        }
+        if (proposal.tool === addCorrectionDefinition.name
+            && (JSON.stringify(proposal.before) !== JSON.stringify(correctionContextSchema.parse(proposalSupport.correctionSelection))
+              || JSON.stringify(proposal.parameters) !== JSON.stringify(correctionParametersFromArgs(proposalSupport.correctionSelection, call.args)))) {
+          throw new ValidationError('Proposal target or correction mismatch');
         }
         if (proposal.tool === raiseDisputeDefinition.name
             && (JSON.stringify(proposal.before) !== JSON.stringify(raiseDisputeContextSchema.parse(proposalSupport.disputeSelection))
