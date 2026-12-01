@@ -932,7 +932,7 @@ Stateful turns send `done` only after history is committed. A failed partial
 reply does not replace the previous transcript. Disconnecting cancels the
 upstream request, prevents subsequent model/tool calls, and releases the
 conversation lease. Reads already in flight may finish; a completed-history
-commit already submitted to Redis may also finish after disconnect. As with
+commit already submitted to Postgres may also finish after disconnect. As with
 JSON calls, unreported provider usage retains the conservative reservation.
 
 Responses disable compression/transformation and request proxy buffering be

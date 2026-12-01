@@ -416,7 +416,7 @@ before execution. Verified results carry the full creation state. Receipts
 describe the past creation; later overdue processing or edits can change the
 task's current state. They never restore selection or authorize another write.
 
-The five-minute card uses the existing separate approval endpoint with strict
+The fifteen-minute card uses the existing separate approval endpoint with strict
 empty `{}` input. Handlers explicitly check admin access. Approval revalidates
 the full reviewed context; the opt-in `task.service.js#createTask` branch
 rereads the active non-proxy admin and exact user link, workspace, container,
@@ -557,11 +557,11 @@ Its strict body is:
 The literal is case-sensitive. The token is scoped through the saved
 user/member/workspace/role record and must match that exact proposal.
 Approval retries return the same token without extending the original
-five-minute deadline. A known token cannot replace approval; confirming a
+fifteen-minute deadline. A known token cannot replace approval; confirming a
 pending/approving card returns `AGENT_PROPOSAL_CONFIRMATION_REQUIRED` (409).
 A wrong valid token returns `FORBIDDEN` (403); invalid bodies return 400.
 The confirm endpoint rejects Tier 2/3 cards and never calls the model.
-Both decision endpoints share the existing agent request limiter and return
+Both decision endpoints use the per-user `agentActionLimiter` and return
 `Cache-Control: no-store` on success.
 
 The confirmation token is server-record bookkeeping. It is returned only
@@ -1166,7 +1166,7 @@ POST /v1/workspaces/:workspaceId/agent/proposals/:proposalId/approve
 POST /v1/workspaces/:workspaceId/agent/proposals/:proposalId/reject
 ```
 
-Both routes share the agent's per-user request limiter and never call the
+Both routes use the per-user `agentActionLimiter` and never call the
 model. They reject parameter, identity, tier and tool overrides. Tier 2/3
 approval uses the saved parameters, rereads membership, audits the approval,
 verifies the bound state and calls the matching existing domain service.
@@ -1276,8 +1276,8 @@ turn's initial `get_my_context` result, inside the untrusted-data envelope.
 This does not offer another model-callable tool or restore notification or
 contact selection.
 
-Refresh is bounded to eight unique cards; normal follow-ups start with at most
-seven previous turns. Whole-turn eviction also bounds how long a proposal can
+Refresh is bounded to twelve unique cards; follow-ups start with at most
+twelve previous turns. Whole-turn eviction also bounds how long a proposal can
 be refreshed. Receipts alone never carry a reference forward after its original
 proposal exchange leaves history. A stateless request or new conversation has
 an empty receipt array and does not discover proposals from other conversations.
