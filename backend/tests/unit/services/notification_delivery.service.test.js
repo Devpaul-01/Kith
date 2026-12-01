@@ -191,6 +191,74 @@ describe('services/notification_delivery.service — deliverNotification', () =>
     });
   });
 
+  describe('dead FCM tokens — clear them instead of retrying forever', () => {
+    function seedPushPath() {
+      mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { push_token: 'tok-1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    }
+    const fcmError = (code) => Object.assign(new Error('Requested entity was not found.'), { code });
+
+    it.each(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'])(
+      '%s -> clears the stored token, marks the delivery failed, and does NOT re-throw (no pointless retries)',
+      async (code) => {
+        seedPushPath();
+        __mockMessagingSend.mockRejectedValueOnce(fcmError(code));
+
+        await expect(deliverNotification(baseJob)).resolves.toBeUndefined();
+
+        const calls = mockSupabaseInstance.getCalls();
+        const clear = calls.find((c) => c.method === 'update' && c.args[0]?.push_token === null);
+        expect(clear.args[0]).toEqual(expect.objectContaining({ push_token: null, push_token_platform: null }));
+        // never touches the push_enabled preference
+        expect(clear.args[0]).not.toHaveProperty('push_enabled');
+        // scoped to this user AND this exact token, so a newly registered token is never wiped
+        expect(calls.find((c) => c.method === 'eq' && c.args[0] === 'push_token' && c.args[1] === 'tok-1')).toBeDefined();
+        expect(calls.find((c) => c.method === 'eq' && c.args[0] === 'id' && c.args[1] === 'user-1')).toBeDefined();
+        const failed = calls.find((c) => c.method === 'update' && c.args[0]?.status === 'failed');
+        expect(failed.args[0].error_message).toMatch(/not found/);
+      },
+    );
+
+    it('also recognises the code on err.errorInfo (firebase-admin error shape)', async () => {
+      seedPushPath();
+      const err = Object.assign(new Error('gone'), { errorInfo: { code: 'messaging/registration-token-not-registered' } });
+      __mockMessagingSend.mockRejectedValueOnce(err);
+
+      await expect(deliverNotification(baseJob)).resolves.toBeUndefined();
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.push_token === null)).toBeDefined();
+    });
+
+    it('a transient FCM error (quota/unavailable) still re-throws for BullMQ retry and keeps the token', async () => {
+      seedPushPath();
+      __mockMessagingSend.mockRejectedValueOnce(fcmError('messaging/server-unavailable'));
+
+      await expect(deliverNotification(baseJob)).rejects.toThrow();
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.push_token === null)).toBeUndefined();
+    });
+
+    it('an unrelated invalid-argument error does not clear the token', async () => {
+      seedPushPath();
+      __mockMessagingSend.mockRejectedValueOnce(fcmError('messaging/invalid-argument'));
+
+      await expect(deliverNotification(baseJob)).rejects.toThrow();
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.push_token === null)).toBeUndefined();
+    });
+
+    it('email failures never touch push tokens', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      __mockEmailsSend.mockRejectedValueOnce(fcmError('messaging/registration-token-not-registered'));
+
+      await expect(deliverNotification({ ...baseJob, channel: 'email' })).rejects.toThrow();
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.push_token === null)).toBeUndefined();
+    });
+  });
+
   describe('retry bookkeeping', () => {
     it('increments retry_count and sets last_attempt_at on every attempt', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });

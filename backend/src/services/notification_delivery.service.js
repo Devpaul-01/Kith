@@ -25,6 +25,20 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
+// FCM says the registration token itself is dead (app uninstalled, site data
+// cleared, permission revoked, token expired after long inactivity). Retrying
+// can never succeed, so these are handled by dropping the token rather than
+// re-throwing. Deliberately narrow: 'messaging/invalid-argument' also covers
+// payload problems and must keep retrying/alerting.
+const DEAD_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+function isDeadTokenError(err) {
+  return DEAD_TOKEN_CODES.has(err?.code) || DEAD_TOKEN_CODES.has(err?.errorInfo?.code);
+}
+
 async function deliverNotification(jobData) {
   const {
     notification_id, delivery_id, channel,
@@ -124,6 +138,23 @@ async function deliverNotification(jobData) {
       .from('notification_deliveries')
       .update({ status: 'failed', error_message: err.message?.slice(0, 500) })
       .eq('id', delivery_id);
+
+    if (channel === 'push' && isDeadTokenError(err)) {
+      // Scoped to this user AND this exact token: if the client has already
+      // registered a fresh token, that one must not be wiped. push_enabled
+      // (the user's preference) is left alone so the client can silently
+      // re-register on its next visit.
+      let query = supabaseAdmin
+        .from('users')
+        .update({ push_token: null, push_token_platform: null, updated_at: new Date().toISOString() })
+        .eq('push_token', push_token);
+      if (recipient_user_id) query = query.eq('id', recipient_user_id);
+      const { error: clearError } = await query;
+      if (clearError) logger.warn('Failed to clear dead push token', { delivery_id, error: clearError.message });
+
+      logger.warn('Dropped dead FCM push token', { delivery_id, code: err.code || err.errorInfo?.code });
+      return; // not retryable
+    }
 
     throw err; // Re-throw so BullMQ retries
   }
