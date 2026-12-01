@@ -746,7 +746,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
 
   it('limits a user across workspaces and IPs before Groq while allowing another user on the same IP', async () => {
     process.env.NODE_ENV = 'production'; // Exercise real middleware; storage is the memory fallback.
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 20; index += 1) {
       const res = await postChat(undefined, { workspaceId: index % 2 ? WORKSPACE_ID : OTHER_WORKSPACE_ID })
         .set('X-Forwarded-For', `203.0.113.${index + 1}`);
       expect(res.status).toBe(200);
@@ -755,13 +755,13 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
-    expect(fetchSpy).toHaveBeenCalledTimes(10);
+    expect(fetchSpy).toHaveBeenCalledTimes(20);
     const other = await postChat(undefined, { userId: OTHER_USER_ID }).set('X-Forwarded-For', '203.0.113.20');
     expect(other.status).toBe(200);
-    expect(fetchSpy).toHaveBeenCalledTimes(11);
+    expect(fetchSpy).toHaveBeenCalledTimes(21);
     const unauthenticated = await request(app).post(CHAT_PATH).send({ message: 'Hello' });
     expect(unauthenticated.status).toBe(401);
-    expect(fetchSpy).toHaveBeenCalledTimes(11);
+    expect(fetchSpy).toHaveBeenCalledTimes(21);
   });
 
   it('reserves the default shared daily allowance before every model call and settles actual usage', async () => {
@@ -777,8 +777,9 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(evalCommand).toHaveBeenCalledTimes(4);
     const first = evalCommand.mock.calls[0];
     expect(first[2]).toMatch(new RegExp(`^kith:agent-budget:v1:${WORKSPACE_ID}:day:`));
-    expect(first[5]).toBe(100000);
-    expect(first[6]).toBe(Buffer.byteLength(fetchSpy.mock.calls[0][1].body, 'utf8') + 512);
+    expect(first[5]).toBe(2000000);
+    // About three bytes per token, plus the configured completion cap.
+    expect(first[6]).toBe(Math.ceil(Buffer.byteLength(fetchSpy.mock.calls[0][1].body, 'utf8') / 3) + 512);
     expect(evalCommand.mock.calls[1].slice(3)).toEqual([first[7], '58']);
     expect(evalCommand.mock.calls[2][7]).not.toBe(first[7]);
     expect(evalCommand.mock.invocationCallOrder[0]).toBeLessThan(fetchSpy.mock.invocationCallOrder[0]);

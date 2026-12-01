@@ -6,6 +6,12 @@ const { writeEvent } = require('../utils/event-stream');
 const logger = require('../../utils/logger');
 const audit = require('../../services/audit.service');
 
+const DEFAULT_HEARTBEAT_MS = 15000;
+function heartbeatInterval() {
+  const value = Number(process.env.AGENT_STREAM_HEARTBEAT_MS);
+  return Number.isInteger(value) && value >= 10 && value <= 60000 ? value : DEFAULT_HEARTBEAT_MS;
+}
+
 function retryAfter(err) {
   return err.code === 'AGENT_BUDGET_EXHAUSTED' && Number.isSafeInteger(err.resetAtMs)
     ? Math.max(1, Math.ceil((err.resetAtMs - Date.now()) / 1000)) : undefined;
@@ -18,7 +24,12 @@ async function chat(req, res, next) {
   const controller = new AbortController();
   const closed = () => { if (!res.writableEnded) controller.abort(); };
   if (streaming) res.on('close', closed);
-  async function emit(event) {
+  // Frames are written strictly in order: the heartbeat shares this queue,
+  // so it can never interleave with a frame waiting on backpressure.
+  let queue = Promise.resolve();
+  let heartbeat = null;
+  const stopHeartbeat = () => { if (heartbeat) clearInterval(heartbeat); heartbeat = null; };
+  async function writeFrame(event) {
     if (!res.headersSent) {
       res.status(200).set({
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -26,8 +37,17 @@ async function chat(req, res, next) {
         'X-Accel-Buffering': 'no',
       });
       res.flushHeaders();
+      // Keeps proxies and mobile networks from closing a quiet stream while
+      // a slow tool or model call runs. Clients ignore ping frames.
+      heartbeat = setInterval(() => { emit({ type: 'ping', data: {} }).catch(() => {}); }, heartbeatInterval());
+      heartbeat.unref?.();
     }
     await writeEvent(res, event, controller.signal);
+  }
+  function emit(event) {
+    const written = queue.then(() => writeFrame(event));
+    queue = written.catch(() => {});
+    return written;
   }
   try {
     res.vary('Accept');
@@ -39,6 +59,7 @@ async function chat(req, res, next) {
       ...(streaming ? { onEvent: emit, signal: controller.signal } : {}),
     });
     if (streaming) {
+      stopHeartbeat();
       await emit({ type: 'done', data: { data: result } });
       res.end();
       return;
@@ -46,6 +67,7 @@ async function chat(req, res, next) {
     res.set('Cache-Control', 'no-store');
     success(res, result);
   } catch (err) {
+    stopHeartbeat();
     if (streaming && (controller.signal.aborted || res.destroyed || err.code === 'AGENT_REQUEST_CANCELLED')) {
       res.destroy();
       return;
@@ -67,6 +89,7 @@ async function chat(req, res, next) {
     if (retry) res.set('Retry-After', String(retry));
     next(err);
   } finally {
+    stopHeartbeat();
     res.removeListener('close', closed);
   }
 }

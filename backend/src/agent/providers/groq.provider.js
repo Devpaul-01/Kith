@@ -60,8 +60,8 @@ function normalizeReply(payload, allowedNames, usage) {
 function createGroqProvider({
   apiKey = process.env.GROQ_API_KEY,
   model = process.env.GROQ_MODEL,
-  timeoutMs = process.env.GROQ_TIMEOUT_MS ?? 20000,
-  maxCompletionTokens = process.env.GROQ_MAX_COMPLETION_TOKENS ?? 1024,
+  timeoutMs = process.env.GROQ_TIMEOUT_MS ?? 30000,
+  maxCompletionTokens = process.env.GROQ_MAX_COMPLETION_TOKENS ?? 2048,
   fetchImpl = globalThis.fetch,
   budget,
 } = {}) {
@@ -95,9 +95,10 @@ function createGroqProvider({
       const startedAt = Date.now();
       const controller = new AbortController();
       const trace = { ...input.data.trace, provider: 'groq', model: config.model };
-      // A byte-based allowance is conservative, not a model-specific tokenizer.
-      // Include all serialized messages/tool definitions and the output cap.
-      const reservation = budget ? await budget.reserve({ tokens: Buffer.byteLength(body, 'utf8') + config.maxCompletionTokens }) : null;
+      // A byte-based estimate, not a model-specific tokenizer. JSON and English
+      // text average about four bytes per token; three keeps a safety margin.
+      // Settlement replaces the hold with the provider's reported usage.
+      const reservation = budget ? await budget.reserve({ tokens: estimateReservedTokens(body, config.maxCompletionTokens) }) : null;
       if (budget) logger.info('Agent budget reservation checked', { ...trace, reservationId: reservation?.id, accountingAvailable: reservation !== null });
       let response;
       let usage = null;
@@ -175,4 +176,10 @@ function createGroqProvider({
   });
 }
 
-module.exports = { createGroqProvider };
+const RESERVATION_BYTES_PER_TOKEN = 3;
+/** Conservative pre-call hold: serialized request estimate plus the output cap. */
+function estimateReservedTokens(body, maxCompletionTokens) {
+  return Math.ceil(Buffer.byteLength(body, 'utf8') / RESERVATION_BYTES_PER_TOKEN) + maxCompletionTokens;
+}
+
+module.exports = { createGroqProvider, estimateReservedTokens };

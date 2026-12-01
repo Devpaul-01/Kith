@@ -3,11 +3,11 @@ const { READ_TURN_LIMITS, providerToolCallSchema } = require('./read-turn.valida
 const { tokenCount, tokenUsageSchema, providerTraceSchema } = require('./provider-metadata.validator');
 
 const GROQ_LIMITS = Object.freeze({
-  requestBytes: 256 * 1024,
+  requestBytes: 384 * 1024, // Conversation bytes plus tool definitions and framing.
   responseBytes: 256 * 1024,
   streamBytes: 2 * 1024 * 1024, // Includes SSE framing, not only the completion.
   tools: 128,
-  messages: 64,
+  messages: READ_TURN_LIMITS.providerMessages,
 });
 
 const groqConfigSchema = z.object({
@@ -16,7 +16,7 @@ const groqConfigSchema = z.object({
     // Compound systems can execute provider-hosted tools outside Kith.
     .refine((model) => !model.toLowerCase().split('/').some((part) => part.startsWith('compound'))),
   timeoutMs: z.coerce.number().int().min(1).max(60000),
-  maxCompletionTokens: z.coerce.number().int().min(1).max(4096),
+  maxCompletionTokens: z.coerce.number().int().min(1).max(8192),
 }).strict();
 
 const toolDefinitionsSchema = z.array(z.object({

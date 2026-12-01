@@ -16,6 +16,8 @@ const {
 } = require('../validators/proposal.validator');
 const logger = require('../../utils/logger');
 
+const HISTORY_STATUS_BATCH = 100;
+
 // No claim can be reclaimed after entering executing. Redis uncertainty must
 // never make a second process repeat a domain mutation.
 const CAS_PROPOSAL_SCRIPT = `
@@ -184,6 +186,34 @@ async function getProposalStatus({ context, proposalId, redisFactory = getRedis 
   const stored = await storage(actor, redisFactory).read(id.data);
   assertProposalRole(actor, stored.record.proposal.tool);
   return statusReply(stored.record);
+}
+
+/**
+ * Current status for cards shown in saved conversation history. Read-only,
+ * scoped to this actor's proposal namespace; anything unreadable (expired
+ * retention, another role's card, corrupt record) is reported as unavailable.
+ */
+async function getProposalStatuses({ context, proposalIds, redisFactory = getRedis }) {
+  const actor = freezeContext(context);
+  const ids = [...new Set(proposalIds)];
+  if (ids.length > HISTORY_STATUS_BATCH || !ids.every((id) => proposalIdSchema.safeParse(id).success)) {
+    throw new ValidationError('Invalid proposal references');
+  }
+  if (ids.length === 0) return new Map();
+  await assertCurrentActor(actor);
+  const unknown = (id) => ({ proposal_id: id, status: 'unavailable', checked_at: new Date().toISOString() });
+  let store;
+  try { store = storage(actor, redisFactory); } catch { return new Map(ids.map((id) => [id, unknown(id)])); }
+  const entries = await Promise.all(ids.map(async (id) => {
+    try {
+      const stored = await store.read(id);
+      assertProposalRole(actor, stored.record.proposal.tool);
+      return [id, statusReply(stored.record)];
+    } catch {
+      return [id, unknown(id)];
+    }
+  }));
+  return new Map(entries);
 }
 
 /** Refresh a bounded set of server-owned proposal cards from recent history. */
@@ -367,5 +397,6 @@ module.exports = {
   confirmProposal,
   getProposalStatus,
   getProposalReceipts,
+  getProposalStatuses,
   CAS_PROPOSAL_SCRIPT,
 };

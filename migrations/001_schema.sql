@@ -1917,3 +1917,396 @@ EXCEPTION
 END;
 $$;
 
+
+
+-- =====================================================================
+-- AGENT CONVERSATIONS
+-- Durable Kith Assistant history. The server is the only writer: every
+-- function is SECURITY DEFINER and executable by service_role only.
+-- model_history holds the bounded provider transcript (tool calls and
+-- results) and never leaves the API. agent_messages holds what the user
+-- saw: their text, a chosen candidate's label, and the assistant reply
+-- with its approval card or candidate list.
+-- This section is idempotent, so an existing database can run it alone.
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS public.agent_conversations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    member_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    title text NOT NULL,
+    model_history jsonb DEFAULT '[]'::jsonb NOT NULL,
+    model_role text NOT NULL,
+    turn_count integer DEFAULT 0 NOT NULL,
+    version integer DEFAULT 0 NOT NULL,
+    lease_token uuid,
+    lease_mode text,
+    lease_expires_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_message_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_conversations_pkey PRIMARY KEY (id),
+    CONSTRAINT agent_conversations_title_check CHECK ((char_length(title) >= 1) AND (char_length(title) <= 80)),
+    CONSTRAINT agent_conversations_history_check CHECK (jsonb_typeof(model_history) = 'array'::text),
+    CONSTRAINT agent_conversations_role_check CHECK ((model_role = ANY (ARRAY['admin'::text, 'member'::text]))),
+    CONSTRAINT agent_conversations_turn_count_check CHECK ((turn_count >= 0)),
+    CONSTRAINT agent_conversations_lease_mode_check CHECK ((lease_mode = ANY (ARRAY['create'::text, 'resume'::text]))),
+    CONSTRAINT agent_conversations_lease_check CHECK ((((lease_token IS NULL) AND (lease_mode IS NULL) AND (lease_expires_at IS NULL))
+        OR ((lease_token IS NOT NULL) AND (lease_mode IS NOT NULL) AND (lease_expires_at IS NOT NULL)))),
+    CONSTRAINT agent_conversations_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE,
+    CONSTRAINT agent_conversations_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.workspace_members(id) ON DELETE CASCADE,
+    CONSTRAINT agent_conversations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_conversations_owner_recent
+    ON public.agent_conversations USING btree (workspace_id, member_id, last_message_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS public.agent_messages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    conversation_id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    member_id uuid NOT NULL,
+    turn_id uuid NOT NULL,
+    client_turn_id uuid,
+    role text NOT NULL,
+    text text NOT NULL,
+    selection jsonb,
+    proposal jsonb,
+    selection_request jsonb,
+    model_calls integer,
+    tool_calls integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_messages_pkey PRIMARY KEY (id),
+    CONSTRAINT agent_messages_turn_role_key UNIQUE (conversation_id, turn_id, role),
+    CONSTRAINT agent_messages_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text]))),
+    CONSTRAINT agent_messages_text_check CHECK ((char_length(text) >= 1) AND (char_length(text) <= 16000)),
+    CONSTRAINT agent_messages_user_shape_check CHECK (((role = 'assistant'::text) OR ((proposal IS NULL)
+        AND (selection_request IS NULL) AND (model_calls IS NULL) AND (tool_calls IS NULL)))),
+    CONSTRAINT agent_messages_assistant_shape_check CHECK (((role = 'user'::text) OR ((selection IS NULL)
+        AND (client_turn_id IS NULL) AND (model_calls IS NOT NULL) AND (tool_calls IS NOT NULL)))),
+    CONSTRAINT agent_messages_one_card_check CHECK (((proposal IS NULL) OR (selection_request IS NULL))),
+    CONSTRAINT agent_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_messages_conversation_seq ON public.agent_messages USING btree (conversation_id, seq);
+-- A send retry carries the same client_turn_id; it replays, never re-runs.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_messages_client_turn
+    ON public.agent_messages USING btree (workspace_id, member_id, client_turn_id)
+    WHERE ((role = 'user'::text) AND (client_turn_id IS NOT NULL));
+
+-- Leases one turn. Create mode inserts the row (hidden from lists until its
+-- first turn commits); resume mode locks an owned row. A known client_turn_id
+-- returns the saved reply instead of a lease.
+CREATE OR REPLACE FUNCTION public.agent_conversation_acquire(
+    p_workspace_id uuid, p_member_id uuid, p_user_id uuid, p_conversation_id uuid,
+    p_token uuid, p_lease_seconds integer, p_title text, p_role text,
+    p_client_turn_id uuid, p_message text, p_max_turns integer
+) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+DECLARE
+    v_conv public.agent_conversations;
+    v_user public.agent_messages;
+    v_reply public.agent_messages;
+    v_last_request jsonb;
+BEGIN
+    IF p_lease_seconds IS NULL OR p_lease_seconds < 1 OR p_lease_seconds > 3600 THEN
+        RAISE EXCEPTION 'invalid lease' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_client_turn_id IS NOT NULL THEN
+        SELECT * INTO v_user FROM public.agent_messages m
+         WHERE m.workspace_id = p_workspace_id AND m.member_id = p_member_id
+           AND m.client_turn_id = p_client_turn_id AND m.role = 'user';
+        IF FOUND THEN
+            SELECT * INTO v_conv FROM public.agent_conversations c
+             WHERE c.id = v_user.conversation_id AND c.user_id = p_user_id;
+            IF NOT FOUND
+               OR (p_conversation_id IS NOT NULL AND v_user.conversation_id <> p_conversation_id)
+               OR v_user.text <> p_message THEN
+                RETURN jsonb_build_object('state', 'turn_conflict');
+            END IF;
+            SELECT * INTO v_reply FROM public.agent_messages m
+             WHERE m.conversation_id = v_user.conversation_id AND m.turn_id = v_user.turn_id AND m.role = 'assistant';
+            IF NOT FOUND THEN
+                RETURN jsonb_build_object('state', 'turn_conflict');
+            END IF;
+            RETURN jsonb_build_object(
+                'state', 'replay', 'conversation_id', v_conv.id, 'turn_id', v_user.turn_id,
+                -- Absent cards are omitted at the top level only; null values
+                -- inside a stored card (jsonb_strip_nulls is recursive) are kept.
+                'reply', jsonb_build_object(
+                    'text', v_reply.text, 'modelCalls', v_reply.model_calls, 'toolCalls', v_reply.tool_calls)
+                    || CASE WHEN v_reply.proposal IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('proposal', v_reply.proposal) END
+                    || CASE WHEN v_reply.selection_request IS NULL THEN '{}'::jsonb
+                            ELSE jsonb_build_object('selection_request', v_reply.selection_request) END);
+        END IF;
+    END IF;
+
+    IF p_conversation_id IS NULL THEN
+        -- Rows left by a crashed first turn are invisible; reclaim old ones.
+        DELETE FROM public.agent_conversations c
+         WHERE c.workspace_id = p_workspace_id AND c.member_id = p_member_id AND c.turn_count = 0
+           AND (c.lease_expires_at IS NULL OR c.lease_expires_at < now() - interval '1 hour');
+        INSERT INTO public.agent_conversations (
+            workspace_id, member_id, user_id, title, model_role, lease_token, lease_mode, lease_expires_at
+        ) VALUES (
+            p_workspace_id, p_member_id, p_user_id, p_title, p_role, p_token, 'create',
+            now() + make_interval(secs => p_lease_seconds)
+        ) RETURNING * INTO v_conv;
+        RETURN jsonb_build_object(
+            'state', 'ready', 'mode', 'create', 'conversation_id', v_conv.id,
+            'model_history', v_conv.model_history, 'model_role', v_conv.model_role,
+            'turn_count', 0, 'last_selection_request', NULL);
+    END IF;
+
+    SELECT * INTO v_conv FROM public.agent_conversations c
+     WHERE c.id = p_conversation_id AND c.workspace_id = p_workspace_id
+       AND c.member_id = p_member_id AND c.user_id = p_user_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('state', 'missing');
+    END IF;
+    IF v_conv.lease_token IS NOT NULL AND v_conv.lease_expires_at > now() THEN
+        RETURN jsonb_build_object('state', 'busy');
+    END IF;
+    IF v_conv.turn_count >= p_max_turns THEN
+        RETURN jsonb_build_object('state', 'full');
+    END IF;
+
+    UPDATE public.agent_conversations
+       SET lease_token = p_token, lease_mode = 'resume',
+           lease_expires_at = now() + make_interval(secs => p_lease_seconds)
+     WHERE id = v_conv.id;
+
+    SELECT m.selection_request INTO v_last_request FROM public.agent_messages m
+     WHERE m.conversation_id = v_conv.id AND m.role = 'assistant'
+     ORDER BY m.seq DESC LIMIT 1;
+
+    RETURN jsonb_build_object(
+        'state', 'ready', 'mode', 'resume', 'conversation_id', v_conv.id,
+        'model_history', v_conv.model_history, 'model_role', v_conv.model_role,
+        'turn_count', v_conv.turn_count, 'last_selection_request', v_last_request);
+END;
+$$;
+
+-- Saves both display rows and the next model history, only while this
+-- request still holds the lease.
+CREATE OR REPLACE FUNCTION public.agent_conversation_commit(
+    p_conversation_id uuid, p_token uuid, p_workspace_id uuid, p_member_id uuid,
+    p_model_history jsonb, p_role text, p_turn_id uuid, p_client_turn_id uuid,
+    p_user_text text, p_selection jsonb, p_reply_text text, p_model_calls integer,
+    p_tool_calls integer, p_proposal jsonb, p_selection_request jsonb
+) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+DECLARE
+    v_conv public.agent_conversations;
+    v_user_id uuid;
+    v_reply_id uuid;
+    v_now timestamp with time zone := clock_timestamp();
+BEGIN
+    SELECT * INTO v_conv FROM public.agent_conversations c
+     WHERE c.id = p_conversation_id AND c.workspace_id = p_workspace_id AND c.member_id = p_member_id
+     FOR UPDATE;
+    IF NOT FOUND OR v_conv.lease_token IS DISTINCT FROM p_token THEN
+        RETURN jsonb_build_object('state', 'lost');
+    END IF;
+
+    BEGIN
+        INSERT INTO public.agent_messages (
+            conversation_id, workspace_id, member_id, turn_id, client_turn_id, role, text, selection, created_at
+        ) VALUES (
+            v_conv.id, p_workspace_id, p_member_id, p_turn_id, p_client_turn_id, 'user', p_user_text, p_selection, v_now
+        ) RETURNING id INTO v_user_id;
+        INSERT INTO public.agent_messages (
+            conversation_id, workspace_id, member_id, turn_id, role, text, proposal, selection_request,
+            model_calls, tool_calls, created_at
+        ) VALUES (
+            v_conv.id, p_workspace_id, p_member_id, p_turn_id, 'assistant', p_reply_text, p_proposal, p_selection_request,
+            p_model_calls, p_tool_calls, v_now
+        ) RETURNING id INTO v_reply_id;
+    EXCEPTION WHEN unique_violation THEN
+        RETURN jsonb_build_object('state', 'duplicate');
+    END;
+
+    UPDATE public.agent_conversations
+       SET model_history = p_model_history, model_role = p_role,
+           turn_count = turn_count + 1, version = version + 1,
+           lease_token = NULL, lease_mode = NULL, lease_expires_at = NULL,
+           updated_at = v_now, last_message_at = v_now
+     WHERE id = v_conv.id;
+
+    RETURN jsonb_build_object(
+        'state', 'saved', 'user_message_id', v_user_id, 'assistant_message_id', v_reply_id,
+        'created_at', v_now, 'turn_count', v_conv.turn_count + 1);
+END;
+$$;
+
+-- Ends an unsaved turn. A conversation whose first turn failed is removed.
+CREATE OR REPLACE FUNCTION public.agent_conversation_release(p_conversation_id uuid, p_token uuid)
+RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+BEGIN
+    DELETE FROM public.agent_conversations
+     WHERE id = p_conversation_id AND lease_token = p_token AND lease_mode = 'create' AND turn_count = 0;
+    UPDATE public.agent_conversations
+       SET lease_token = NULL, lease_mode = NULL, lease_expires_at = NULL
+     WHERE id = p_conversation_id AND lease_token = p_token;
+END;
+$$;
+
+-- Newest first, keyset paginated on (last_message_at, id). Returns up to
+-- p_limit + 1 rows so the caller can tell whether another page exists.
+CREATE OR REPLACE FUNCTION public.agent_conversation_list(
+    p_workspace_id uuid, p_member_id uuid, p_user_id uuid, p_limit integer,
+    p_before_at timestamp with time zone, p_before_id uuid
+) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+BEGIN
+    IF p_limit IS NULL OR p_limit < 1 OR p_limit > 100 THEN
+        RAISE EXCEPTION 'invalid limit' USING ERRCODE = '22023';
+    END IF;
+    RETURN COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+                   'id', c.id, 'title', c.title, 'turn_count', c.turn_count,
+                   'created_at', c.created_at, 'updated_at', c.updated_at, 'last_message_at', c.last_message_at)
+               ORDER BY c.last_message_at DESC, c.id DESC)
+          FROM (
+            SELECT * FROM public.agent_conversations c
+             WHERE c.workspace_id = p_workspace_id AND c.member_id = p_member_id AND c.user_id = p_user_id
+               AND c.turn_count > 0
+               AND (p_before_at IS NULL OR (c.last_message_at, c.id) < (p_before_at, p_before_id))
+             ORDER BY c.last_message_at DESC, c.id DESC
+             LIMIT p_limit + 1
+          ) c
+    ), '[]'::jsonb);
+END;
+$$;
+
+-- One owned conversation and a page of its display messages, newest page
+-- first (returned oldest to newest). Up to p_limit + 1 messages are read.
+CREATE OR REPLACE FUNCTION public.agent_conversation_get(
+    p_workspace_id uuid, p_member_id uuid, p_user_id uuid, p_conversation_id uuid,
+    p_limit integer, p_before_seq bigint
+) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+DECLARE
+    v_conv public.agent_conversations;
+BEGIN
+    IF p_limit IS NULL OR p_limit < 1 OR p_limit > 100 THEN
+        RAISE EXCEPTION 'invalid limit' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_conv FROM public.agent_conversations c
+     WHERE c.id = p_conversation_id AND c.workspace_id = p_workspace_id
+       AND c.member_id = p_member_id AND c.user_id = p_user_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    RETURN jsonb_build_object(
+        'conversation', jsonb_build_object(
+            'id', v_conv.id, 'title', v_conv.title, 'turn_count', v_conv.turn_count,
+            'created_at', v_conv.created_at, 'updated_at', v_conv.updated_at,
+            'last_message_at', v_conv.last_message_at,
+            'busy', (v_conv.lease_token IS NOT NULL AND v_conv.lease_expires_at > now())),
+        'messages', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                       'id', m.id, 'seq', m.seq, 'turn_id', m.turn_id, 'role', m.role, 'text', m.text,
+                       'created_at', m.created_at)
+                       || CASE WHEN m.selection IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('selection', m.selection) END
+                       || CASE WHEN m.proposal IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('proposal', m.proposal) END
+                       || CASE WHEN m.selection_request IS NULL THEN '{}'::jsonb
+                               ELSE jsonb_build_object('selection_request', m.selection_request) END
+                   ORDER BY m.seq DESC)
+              FROM (
+                SELECT * FROM public.agent_messages m
+                 WHERE m.conversation_id = v_conv.id AND (p_before_seq IS NULL OR m.seq < p_before_seq)
+                 ORDER BY m.seq DESC
+                 LIMIT p_limit + 1
+              ) m
+        ), '[]'::jsonb));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.agent_conversation_rename(
+    p_workspace_id uuid, p_member_id uuid, p_user_id uuid, p_conversation_id uuid, p_title text
+) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+DECLARE
+    v_conv public.agent_conversations;
+BEGIN
+    UPDATE public.agent_conversations c
+       SET title = p_title, updated_at = now()
+     WHERE c.id = p_conversation_id AND c.workspace_id = p_workspace_id
+       AND c.member_id = p_member_id AND c.user_id = p_user_id AND c.turn_count > 0
+    RETURNING * INTO v_conv;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    RETURN jsonb_build_object(
+        'id', v_conv.id, 'title', v_conv.title, 'turn_count', v_conv.turn_count,
+        'created_at', v_conv.created_at, 'updated_at', v_conv.updated_at, 'last_message_at', v_conv.last_message_at);
+END;
+$$;
+
+-- Deleting during a running turn is allowed; that turn's commit then fails.
+CREATE OR REPLACE FUNCTION public.agent_conversation_delete(
+    p_workspace_id uuid, p_member_id uuid, p_user_id uuid, p_conversation_id uuid
+) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+BEGIN
+    DELETE FROM public.agent_conversations c
+     WHERE c.id = p_conversation_id AND c.workspace_id = p_workspace_id
+       AND c.member_id = p_member_id AND c.user_id = p_user_id;
+    RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON TABLE public.agent_conversations FROM PUBLIC;
+REVOKE ALL ON TABLE public.agent_messages FROM PUBLIC;
+DO $$
+DECLARE
+    v_role text;
+    v_fn text;
+BEGIN
+    FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_role) THEN
+            EXECUTE format('REVOKE ALL ON TABLE public.agent_conversations FROM %I', v_role);
+            EXECUTE format('REVOKE ALL ON TABLE public.agent_messages FROM %I', v_role);
+        END IF;
+    END LOOP;
+    FOREACH v_fn IN ARRAY ARRAY[
+        'public.agent_conversation_acquire(uuid, uuid, uuid, uuid, uuid, integer, text, text, uuid, text, integer)',
+        'public.agent_conversation_commit(uuid, uuid, uuid, uuid, jsonb, text, uuid, uuid, text, jsonb, text, integer, integer, jsonb, jsonb)',
+        'public.agent_conversation_release(uuid, uuid)',
+        'public.agent_conversation_list(uuid, uuid, uuid, integer, timestamp with time zone, uuid)',
+        'public.agent_conversation_get(uuid, uuid, uuid, uuid, integer, bigint)',
+        'public.agent_conversation_rename(uuid, uuid, uuid, uuid, text)',
+        'public.agent_conversation_delete(uuid, uuid, uuid, uuid)'
+    ] LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', v_fn);
+        FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_role) THEN
+                EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', v_fn, v_role);
+            END IF;
+        END LOOP;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+            EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', v_fn);
+        END IF;
+    END LOOP;
+END;
+$$;

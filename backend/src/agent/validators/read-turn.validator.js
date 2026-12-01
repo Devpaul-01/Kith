@@ -3,13 +3,15 @@ const { tokenUsageSchema } = require('./provider-metadata.validator');
 const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
-  modelCalls: 6,
-  toolCalls: 12, // Includes the initial get_my_context read.
+  modelCalls: 8,
+  toolCalls: 16, // Includes the initial get_my_context read.
   messageChars: 8000,
   replyChars: 16000,
   argumentChars: 8000,
   toolResultBytes: 64 * 1024,
-  conversationBytes: 128 * 1024,
+  conversationBytes: 192 * 1024,
+  // Provider message cap. Older whole turns are evicted before it is reached.
+  providerMessages: 160,
 });
 
 // Client text and structured IDs are untrusted. Auth identity and provider
@@ -21,7 +23,10 @@ const readTurnInputSchema = z.object({
 // Omit for a stateless turn; null starts a conversation; a UUID resumes it.
 // The client never supplies the stored messages or the conversation's owner.
 const chatInputSchema = readTurnInputSchema.extend({
-  conversation_id: z.string().uuid().nullable().optional(),
+  conversation_id: z.string().uuid().transform((id) => id.toLowerCase()).nullable().optional(),
+  // Client-generated per send attempt. A retry with the same value replays the
+  // saved reply instead of running (and charging) the turn twice.
+  client_turn_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   viewed_container_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_notification_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_contact_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
@@ -36,6 +41,8 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_dispute_note: disputeNoteTargetSchema.optional(),
   selected_container_archive: containerArchiveTargetSchema.optional(),
   selected_task_reassignment: taskReassignTargetSchema.optional(),
+}).refine((input) => input.client_turn_id === undefined || input.conversation_id !== undefined, {
+  message: 'client_turn_id requires conversation_id (null starts a conversation)', path: ['client_turn_id'],
 });
 
 const providerToolCallSchema = z.object({

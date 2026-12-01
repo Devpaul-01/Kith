@@ -6,7 +6,7 @@ jest.mock('../../../src/services/notification_inbox.service', () => ({
 jest.mock('../../../src/services/audit.service', () => ({ log: jest.fn() }));
 const Redis = require('ioredis-mock');
 const { randomUUID } = require('crypto');
-const { createNotificationProposal, getProposalStatus, getProposalReceipts } = require('../../../src/agent/services/proposal.service');
+const { createNotificationProposal, getProposalStatus, getProposalReceipts, getProposalStatuses } = require('../../../src/agent/services/proposal.service');
 const { PROPOSAL_LIMITS } = require('../../../src/agent/validators/proposal.validator');
 const { AppError } = require('../../../src/utils/errors');
 const inbox = require('../../../src/services/notification_inbox.service');
@@ -144,10 +144,28 @@ describe('read-only proposal receipts', () => {
     expect(members.getActiveMembership).toHaveBeenCalledTimes(1);
   });
 
+  it('reports saved-history card statuses by ID without writes, marking unknown cards unavailable', async () => {
+    await changeRecord({ state: 'executed', result });
+    const writes = watchWrites();
+    const missing = randomUUID();
+    const statuses = await getProposalStatuses({ context: context(), proposalIds: [proposal.id, missing, proposal.id], redisFactory: () => redis });
+    expect([...statuses.keys()]).toEqual([proposal.id, missing]);
+    expect(statuses.get(proposal.id)).toMatchObject({ proposal_id: proposal.id, status: 'executed', result });
+    expect(statuses.get(missing)).toEqual({ proposal_id: missing, status: 'unavailable', checked_at: expect.any(String) });
+    for (const spy of writes) expect(spy).not.toHaveBeenCalled();
+    // Another member's namespace never yields this card.
+    const otherContext = { ...context(), member: { ...context().member, id: OTHER_ID } };
+    members.getActiveMembership.mockResolvedValue({ ...member(), id: OTHER_ID });
+    const other = await getProposalStatuses({ context: otherContext, proposalIds: [proposal.id], redisFactory: () => redis });
+    expect(other.get(proposal.id)).toMatchObject({ status: 'unavailable' });
+    expect((await getProposalStatuses({ context: context(), proposalIds: [], redisFactory: () => redis })).size).toBe(0);
+    await expect(getProposalStatuses({ context: context(), proposalIds: ['bad-id'], redisFactory: () => redis })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
   it('does no work for empty references and rejects invalid, duplicate or unbounded input', async () => {
     const redisFactory = jest.fn(() => redis);
     expect(await receipts({ proposals: [], redisFactory })).toEqual([]);
-    for (const proposals of [[proposal.id], [proposal, proposal], Array.from({ length: 9 }, () => ({ ...proposal, id: randomUUID() }))]) {
+    for (const proposals of [[proposal.id], [proposal, proposal], Array.from({ length: PROPOSAL_LIMITS.receiptBatch + 1 }, () => ({ ...proposal, id: randomUUID() }))]) {
       await expect(receipts({ proposals, redisFactory })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     }
     await expect(status({ proposalId: 'bad-id', redisFactory })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });

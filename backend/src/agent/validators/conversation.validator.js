@@ -1,11 +1,17 @@
 const { z } = require('zod');
 const { READ_TURN_LIMITS, providerToolCallSchema } = require('./read-turn.validator');
 const { proposalSchema } = require('./proposal.validator');
+const { selectionRequestSchema } = require('./target-resolution.validator');
 
 const CONVERSATION_LIMITS = Object.freeze({
-  turns: 8,
-  recordBytes: READ_TURN_LIMITS.conversationBytes + 4096,
-  redisTimeoutMs: 1000,
+  turns: 12, // Completed turns replayed to the model; display history keeps every turn.
+  maxTurns: 300, // Saved turns per conversation before the user must start a new one.
+  titleChars: 80,
+  leaseSeconds: 10 * 60, // An abandoned turn cannot lock a conversation forever.
+  storeTimeoutMs: 5000,
+  pageSize: 50,
+  maxPageSize: 100,
+  listPageSize: 20,
 });
 
 const userMessageSchema = z.object({
@@ -42,7 +48,7 @@ const toolMessageSchema = z.object({
 }).strict();
 
 // Store only completed turns. Incomplete calls and system/developer messages
-// can never be restored into a later request, even from a corrupt Redis record.
+// can never be restored into a later request, even from a corrupt stored record.
 const turnSchema = z.array(z.union([
   userMessageSchema, assistantMessageSchema, assistantCallsSchema, toolMessageSchema,
 ])).min(4).max(2 + READ_TURN_LIMITS.toolCalls * 2).refine((messages) => {
@@ -65,29 +71,32 @@ const turnSchema = z.array(z.union([
 const historySchema = z.array(turnSchema).max(CONVERSATION_LIMITS.turns)
   .refine((turns) => Buffer.byteLength(JSON.stringify(turns), 'utf8') <= READ_TURN_LIMITS.conversationBytes,
     'Conversation history is too large');
-const conversationRecordSchema = z.object({
-  version: z.literal(1),
-  scope: z.string().regex(/^[a-f0-9]{64}$/),
-  turns: historySchema,
-}).strict();
+const conversationReplySchema = z.object({
+  text: assistantMessageSchema.shape.content,
+  modelCalls: z.number().int().min(1).max(READ_TURN_LIMITS.modelCalls),
+  toolCalls: z.number().int().min(1).max(READ_TURN_LIMITS.toolCalls),
+  proposal: proposalSchema.optional(),
+  // A select_target "choose" outcome ends the turn with server-built candidates.
+  selection_request: selectionRequestSchema.optional(),
+}).strict().refine((reply) => !(reply.proposal && reply.selection_request), 'A reply has one card at most');
 const conversationResultSchema = z.object({
-  reply: z.object({
-    text: assistantMessageSchema.shape.content,
-    modelCalls: z.number().int().min(1).max(READ_TURN_LIMITS.modelCalls),
-    toolCalls: z.number().int().min(1).max(READ_TURN_LIMITS.toolCalls),
-    proposal: proposalSchema.optional(),
-  }).strict(),
+  reply: conversationReplySchema,
   history: historySchema,
 }).strict().refine(({ reply, history }) => history.length > 0 && history.at(-1)?.at(-1)?.content === reply.text,
   'Conversation reply does not match its history');
 
-const acquireReplySchema = z.union([
-  z.tuple([z.literal('ready'), z.string().max(CONVERSATION_LIMITS.recordBytes)]),
-  z.tuple([z.enum(['missing', 'busy', 'exists'])]),
-]);
-const commitReplySchema = z.tuple([z.enum(['saved', 'missing', 'lost'])]);
+// Display rows are what the user saw: their text, an optional chosen candidate,
+// and the assistant reply with its card. Tool arguments and results stay in the
+// model history and never reach the client.
+const selectionDisplaySchema = z.object({
+  field: selectionRequestSchema.shape.selected_field,
+  title: z.string().min(1).max(200),
+  subtitle: z.string().max(300).nullable(),
+}).strict();
+const conversationTitleSchema = z.string().trim().min(1).max(CONVERSATION_LIMITS.titleChars)
+  .refine((value) => !/[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(value), 'Title contains unsupported characters');
 
 module.exports = {
-  CONVERSATION_LIMITS, historySchema, conversationRecordSchema, conversationResultSchema,
-  acquireReplySchema, commitReplySchema,
+  CONVERSATION_LIMITS, historySchema, conversationReplySchema, conversationResultSchema,
+  selectionDisplaySchema, conversationTitleSchema,
 };

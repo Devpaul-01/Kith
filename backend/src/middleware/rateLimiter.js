@@ -128,13 +128,33 @@ const userGeneralLimiter = createLimiter(
   { keyGenerator: perUserKey, fallbackOnError: true }
 );
 
-// Agent chat: 10 / min per authenticated user, across all workspaces.
-// This caps requests separately from the loop's model/tool-call limits.
+// Agent chat: 20 / min per authenticated user, across all workspaces.
+// This caps model turns separately from the loop's model/tool-call limits.
 const agentLimiter = createLimiter(
   'rl:agent:',
   60 * 1000,
-  10,
+  20,
   'Agent request limit reached. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
+// Proposal status/approve/reject/confirm: 60 / min per user. These never call
+// the model, so they must not consume the chat allowance (a card's status
+// poll would otherwise block the next message).
+const agentActionLimiter = createLimiter(
+  'rl:agent-action:',
+  60 * 1000,
+  60,
+  'Too many approval requests. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
+// Conversation list/load/rename/delete: 120 / min per user. Database reads only.
+const agentHistoryLimiter = createLimiter(
+  'rl:agent-history:',
+  60 * 1000,
+  120,
+  'Too many conversation requests. Try again in a minute.',
   { keyGenerator: perUserKey, fallbackOnError: true }
 );
 
@@ -146,4 +166,6 @@ module.exports = {
   generalLimiter,
   userGeneralLimiter,
   agentLimiter,
+  agentActionLimiter,
+  agentHistoryLimiter,
 };

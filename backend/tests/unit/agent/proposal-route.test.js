@@ -408,9 +408,16 @@ describe('HTTP Tier 2 proposal flow', () => {
     const res = await chat({ message: 'Mark this read', selected_notification_id: snapshot().id, conversation_id: null }).set('Accept', 'text/event-stream');
     expect(res.status).toBe(200);
     const events = parseEvents(res.text);
-    expect(events.map((event) => event.type)).toEqual(['text_reset', 'done']);
-    expect(events.at(-1).data.data.proposal.tool).toBe('mark_notification_read');
     const id = events.at(-1).data.data.conversation_id;
+    // Progress is announced with server-owned labels only: no tool arguments or results.
+    expect(events).toEqual([
+      { type: 'turn_started', data: { conversation_id: id, turn_id: events.at(-1).data.data.turn_id, client_turn_id: null, replayed: false } },
+      { type: 'text_reset', data: { modelCall: 1 } },
+      { type: 'step', data: { id: 'step_1', status: 'started', kind: 'proposal', label: 'Preparing an approval card' } },
+      { type: 'step', data: { id: 'step_1', status: 'completed', kind: 'proposal', label: 'Preparing an approval card' } },
+      { type: 'done', data: { data: expect.objectContaining({ conversation_id: id }) } },
+    ]);
+    expect(events.at(-1).data.data.proposal.tool).toBe('mark_notification_read');
     expect(id).toMatch(/^[a-f0-9-]{36}$/);
     expect(db.builder.update).not.toHaveBeenCalled();
     db.reset();

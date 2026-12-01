@@ -153,7 +153,7 @@ describe('HTTP admin task confirmation', () => {
     const response = await chat({ ...input(), conversation_id: null }).set('Accept', 'text/event-stream');
     expect(response.status).toBe(200);
     const events = parseEvents(response.text);
-    expect(events.map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
+    expect(events.filter((event) => !['turn_started', 'step', 'ping'].includes(event.type)).map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
     const { proposal, conversation_id } = events.at(-1).data.data;
     expect(proposal.after.proofs).toEqual(confirmationAfter().proofs);
     expect(JSON.parse(wire().messages.at(-1).content)).toMatchObject({

@@ -278,7 +278,7 @@ describe('agent read loop', () => {
 
   it('bounds the combined conversation even when each result fits the per-tool limit', async () => {
     dashboardService.getDashboardData.mockResolvedValue({ note: 'x'.repeat(50000) });
-    const provider = scriptedProvider({ toolCalls: [tool('get_dashboard', 'one'), tool('get_dashboard', 'two'), tool('get_dashboard', 'three')] });
+    const provider = scriptedProvider({ toolCalls: [tool('get_dashboard', 'one'), tool('get_dashboard', 'two'), tool('get_dashboard', 'three'), tool('get_dashboard', 'four')] });
     await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_CONTEXT_LIMIT' });
     expect(provider.chat).toHaveBeenCalledTimes(1);
   });

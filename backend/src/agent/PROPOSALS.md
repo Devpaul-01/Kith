@@ -1206,8 +1206,9 @@ GET /v1/workspaces/:workspaceId/agent/proposals/:proposalId
 ```
 
 The route requires authentication, fresh active membership and the same
-user/member/workspace/role scope as the proposal. It shares the per-user
-agent rate limiter and returns `Cache-Control: no-store`. It never calls the
+user/member/workspace/role scope as the proposal. It uses the per-user
+`agentActionLimiter` (60 requests per minute, shared with approve, reject and
+confirm, separate from chat) and returns `Cache-Control: no-store`. It never calls the
 model, writes audit events, renews expiry, repairs an audit or executes an
 action. A successful response uses the existing envelope:
 
@@ -1290,8 +1291,9 @@ the same refresh path; neither can execute a write.
 
 ## Expiry, failures and audit
 
-Pending approval expires five minutes after issuance. Redis retains records
-and receipts for 24 hours from issuance, bound to the exact user, membership,
+Pending approval expires fifteen minutes after issuance. Redis retains records
+and receipts for seven days from issuance, so cards in saved conversations can
+still show their outcome, bound to the exact user, membership,
 workspace and role. Commands have a one-second deadline. Missing/differently
 scoped IDs return `AGENT_PROPOSAL_NOT_FOUND` (404); expired approvals return
 `AGENT_PROPOSAL_EXPIRED` (410). Corrupt/unavailable storage returns

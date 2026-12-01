@@ -46,11 +46,12 @@ const {
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
-  expiryMs: 5 * 60 * 1000,
-  retentionSeconds: 24 * 60 * 60,
+  expiryMs: 15 * 60 * 1000,
+  // Receipts stay readable for saved conversations long after a card expires.
+  retentionSeconds: 7 * 24 * 60 * 60,
   redisTimeoutMs: 1000,
   recordBytes: 16 * 1024,
-  receiptBatch: 8,
+  receiptBatch: 12, // At least CONVERSATION_LIMITS.turns: one proposal per saved turn.
   bulkNotificationIds: MAX_BULK_NOTIFICATION_IDS,
 });
 

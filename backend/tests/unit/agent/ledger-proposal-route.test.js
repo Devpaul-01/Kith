@@ -345,7 +345,7 @@ describe('HTTP self contribution proposals', () => {
       .set('Accept', 'text/event-stream');
     expect(response.status).toBe(200);
     const events = parseEvents(response.text);
-    expect(events.map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
+    expect(events.filter((event) => !['turn_started', 'step', 'ping'].includes(event.type)).map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
     const { proposal, conversation_id } = events.at(-1).data.data;
     expect(proposal).toMatchObject({
       tool: 'create_ledger_entry', before: ledgerContext(), after: { status: 'pending', original_amount: '5000.00' },

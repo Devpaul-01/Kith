@@ -335,7 +335,7 @@ describe('HTTP admin ledger confirmation proposals', () => {
     }).set('Accept', 'text/event-stream');
     expect(response.status).toBe(200);
     const events = parseEvents(response.text);
-    expect(events.map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
+    expect(events.filter((event) => !['turn_started', 'step', 'ping'].includes(event.type)).map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
     const { proposal, conversation_id } = events.at(-1).data.data;
     expect(proposal).toMatchObject({
       tool: 'confirm_ledger_entry', tier: 3, before: { note: attack }, after: { note: attack, confirmed_at: 'on_approval' },

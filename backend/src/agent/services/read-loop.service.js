@@ -11,6 +11,9 @@ const {
 const { viewedContainerSchema } = require('../validators/container-tools.validator');
 const { CONVERSATION_LIMITS, historySchema } = require('../validators/conversation.validator');
 const { assertNotCancelled } = require('../utils/cancellation');
+const { stepLabel } = require('./step-labels');
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const {
   markNotificationReadDefinition,
 } = require('./notification-proposal.service');
@@ -171,14 +174,15 @@ function toolResultMessage(call, result) {
  * messages use chat-completion roles; tools retain their Zod parameterSchema
  * for the provider adapter to serialize. No handlers/context are sent.
  */
-async function runReadTurnWithHistory({ data, context, provider, history = [], onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer } = {}) {
+async function runReadTurnWithHistory({ data, context, provider, history = [], onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer, turnId } = {}) {
   // Resolved targets are added to this request's copy only.
   proposalSupport = proposalSupport ? { ...proposalSupport } : proposalSupport;
   const boundSelections = new Map();
   const startedAt = Date.now();
   const trace = {
     requestId: context?.requestId,
-    turnId: randomUUID(),
+    // The conversation service assigns the ID it announced in turn_started.
+    turnId: typeof turnId === 'string' && UUID_PATTERN.test(turnId) ? turnId.toLowerCase() : randomUUID(),
     workspaceId: context?.workspace?.id,
     actorUserId: context?.userId,
     actorMemberId: context?.member?.id,
@@ -345,7 +349,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       turn.push(message);
       messages.push(message);
       // Evict complete old turns, never half of a tool-call/result exchange.
-      while (priorTurns.length && Buffer.byteLength(JSON.stringify(messages), 'utf8') > READ_TURN_LIMITS.conversationBytes) {
+      while (priorTurns.length && (messages.length > READ_TURN_LIMITS.providerMessages
+          || Buffer.byteLength(JSON.stringify(messages), 'utf8') > READ_TURN_LIMITS.conversationBytes)) {
         messages.splice(1, priorTurns.shift().length);
       }
       assertConversationSize(messages);
@@ -385,6 +390,30 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       assertNotCancelled(signal);
     }
 
+    // Progress events carry server-owned labels only. A failed step is
+    // reported before the error propagates; cancellation reports nothing.
+    let stepCount = 0;
+    async function step(kind, toolName, work) {
+      if (!onEvent) return work();
+      const id = `step_${++stepCount}`;
+      const label = stepLabel(kind, toolName);
+      await onEvent({ type: 'step', data: { id, status: 'started', kind, label } });
+      let result;
+      try {
+        result = await work();
+      } catch (err) {
+        if (!signal?.aborted && err?.code !== 'AGENT_REQUEST_CANCELLED') {
+          try { await onEvent({ type: 'step', data: { id, status: 'failed', kind, label } }); } catch { /* keep original error */ }
+        }
+        throw err;
+      }
+      await onEvent({ type: 'step', data: { id, status: 'completed', kind, label } });
+      return result;
+    }
+
+    // The bootstrap read is not announced: it runs before the first model
+    // call, and opening the stream for it would turn pre-stream HTTP errors
+    // (budget, provider configuration) into in-stream errors for stateless calls.
     await read(bootstrap, {});
 
     while (trace.modelCalls < READ_TURN_LIMITS.modelCalls) {
@@ -458,7 +487,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         trace.toolCalls += 1;
         let outcome;
         try {
-          outcome = await proposalSupport.resolveTarget(targetArgs);
+          outcome = await step('target', TARGET_TOOL_NAME, () => proposalSupport.resolveTarget(targetArgs));
         } catch (err) {
           if (err instanceof ForbiddenError || err instanceof ValidationError) throw err;
           throw new AppError('Workspace information could not be read. Please try again.', 503, 'AGENT_TOOL_FAILED');
@@ -522,7 +551,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         const call = calls[0];
         const definition = knownProposalDefinitions.get(call.name);
         definition.parameterSchema.parse(call.args);
-        const proposal = proposalSchema.parse(await proposalSupport.create({ name: call.name, args: call.args, turnId: trace.turnId, selection: boundSelections.get(call.name) }));
+        const proposal = proposalSchema.parse(await step('proposal', call.name,
+          () => proposalSupport.create({ name: call.name, args: call.args, turnId: trace.turnId, selection: boundSelections.get(call.name) })));
         if (proposal.tool !== call.name) throw new ValidationError('Proposal tool mismatch');
         if (proposal.tool === markNotificationReadDefinition.name
             && proposal.parameters.notification_id !== proposalSupport.selection.id) throw new ValidationError('Proposal target mismatch');
@@ -613,7 +643,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         logger.info('Agent proposal turn completed', { ...trace, proposalId: proposal.id, usage: usageSummary(), durationMs: Date.now() - startedAt });
         return { reply: { text, modelCalls: trace.modelCalls, toolCalls: trace.toolCalls, proposal }, history: [...priorTurns, turn] };
       }
-      for (const call of calls) await read(call, call.args);
+      for (const call of calls) await step('read', call.name, () => read(call, call.args));
     }
   } catch (err) {
     logger.warn('Agent read turn failed', {
@@ -624,8 +654,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
 }
 
 /** Preserve the stateless service's response contract and hide its transcript. */
-async function runReadTurn({ data, context, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer } = {}) {
-  const { reply } = await runReadTurnWithHistory({ data, context, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer });
+async function runReadTurn({ data, context, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer, turnId } = {}) {
+  const { reply } = await runReadTurnWithHistory({ data, context, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer, turnId });
   return reply;
 }
 

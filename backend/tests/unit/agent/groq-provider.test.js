@@ -216,7 +216,7 @@ describe('Groq provider', () => {
     { apiKey: '' }, { apiKey: 'bad\nkey' }, { model: '' }, { model: 'bad model' },
     { model: 'compound-beta' }, { model: 'compound-beta-mini' }, { model: 'groq/compound' }, { model: 'groq/compound-mini' },
     { timeoutMs: 0 }, { timeoutMs: 60001 }, { timeoutMs: 'invalid' },
-    { maxCompletionTokens: 0 }, { maxCompletionTokens: 4097 }, { fetchImpl: null },
+    { maxCompletionTokens: 0 }, { maxCompletionTokens: 8193 }, { fetchImpl: null },
   ])('rejects invalid configuration before a request', (options) => {
     const fetchImpl = jest.fn();
     expect(() => provider(fetchImpl, options)).toThrow(expect.objectContaining({ code: 'AGENT_PROVIDER_CONFIGURATION' }));
@@ -297,7 +297,7 @@ describe('Groq provider', () => {
 
   it('bounds request bytes before sending a large message list', async () => {
     const fetchImpl = jest.fn();
-    const messages = Array.from({ length: 3 }, () => ({ role: 'user', content: 'x'.repeat(100000) }));
+    const messages = Array.from({ length: 4 }, () => ({ role: 'user', content: 'x'.repeat(100000) }));
     await expect(provider(fetchImpl).chat({ messages, tools: [] })).rejects.toMatchObject({ code: 'AGENT_CONTEXT_LIMIT' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });

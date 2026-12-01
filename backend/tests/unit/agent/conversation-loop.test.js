@@ -5,7 +5,7 @@ jest.mock('../../../src/config/redis', () => ({ getRedis: jest.fn() }));
 jest.mock('../../../src/agent/providers/groq.provider', () => ({ createGroqProvider: jest.fn() }));
 jest.mock('../../../src/agent/services/budget.service', () => ({ createWorkspaceBudget: jest.fn(() => ({})) }));
 
-const RedisMock = require('ioredis-mock');
+const { __memory: memory } = require('../../../src/agent/services/conversation-store');
 const { runReadTurn, runReadTurnWithHistory } = require('../../../src/agent/services/read-loop.service');
 const { runChatTurn } = require('../../../src/agent/services/chat.service');
 const { getRedis } = require('../../../src/config/redis');
@@ -40,6 +40,7 @@ const savedTurn = (message, data = {}, name = 'get_dashboard') => [
 const run = (model, options = {}) => runReadTurnWithHistory({ data: { message: 'Read the dashboard.' }, context: context(), provider: model, ...options });
 
 beforeEach(() => {
+  memory.reset();
   dashboard.getDashboardData.mockReset().mockResolvedValue({ total: '12.50' });
   container.getSummary.mockReset().mockResolvedValue({ total_confirmed: '12.50' });
   search.findContainers.mockReset();
@@ -123,8 +124,11 @@ it('drops the oldest complete turn at the retention limit without spending this 
 });
 
 it('evicts whole old exchanges to make room for a large current tool result', async () => {
-  const history = [savedTurn('FIRST_OLD_TURN', { note: 'a'.repeat(50000) }), savedTurn('SECOND_OLD_TURN', { note: 'b'.repeat(50000) })];
-  dashboard.getDashboardData.mockResolvedValue({ note: 'c'.repeat(50000) });
+  const history = [
+    savedTurn('FIRST_OLD_TURN', { note: 'a'.repeat(50000) }), savedTurn('SECOND_OLD_TURN', { note: 'b'.repeat(50000) }),
+    savedTurn('THIRD_OLD_TURN', { note: 'd'.repeat(50000) }),
+  ];
+  dashboard.getDashboardData.mockResolvedValue({ note: 'c'.repeat(64000) });
   const model = provider({ toolCalls: [call('get_dashboard')] }, { text: 'Current reply.' });
   const result = await run(model, { history });
   expect(JSON.stringify(model.chat.mock.calls[0][0].messages)).toContain('FIRST_OLD_TURN');
@@ -132,7 +136,7 @@ it('evicts whole old exchanges to make room for a large current tool result', as
   expect(finalMessages).not.toContain('FIRST_OLD_TURN');
   expect(finalMessages).toContain('SECOND_OLD_TURN');
   expect(Buffer.byteLength(finalMessages)).toBeLessThanOrEqual(READ_TURN_LIMITS.conversationBytes);
-  expect(result.history).toHaveLength(2);
+  expect(result.history).toHaveLength(3);
   expect(historySchema.safeParse(result.history).success).toBe(true);
 });
 
@@ -145,16 +149,15 @@ it('keeps the existing stateless response shape and rejects history in client da
 });
 
 it('pins chat identity before waiting on conversation storage and uses the existing budget/provider composition', async () => {
-  const redis = new RedisMock();
-  await redis.flushall();
   const actor = context();
   const model = provider({ toolCalls: [call('get_dashboard')] }, { text: 'The reported total is 12.50.' });
   createGroqProvider.mockReturnValue(model);
-  getRedis.mockReturnValue({ status: 'ready', eval: (...args) => {
+  const acquire = memory.acquire;
+  const spy = jest.spyOn(memory, 'acquire').mockImplementation((args) => {
     actor.userId = 'different-user';
     actor.member.role = 'admin'; actor.member.id = 'different-member'; actor.workspace.id = 'different-workspace';
-    return redis.eval(...args);
-  } });
+    return acquire(args);
+  });
   try {
     const result = await runChatTurn({ data: { message: 'Read the dashboard.', conversation_id: null }, context: actor });
     expect(result).toMatchObject({ text: 'The reported total is 12.50.', conversation_id: expect.any(String) });
@@ -163,11 +166,14 @@ it('pins chat identity before waiting on conversation storage and uses the exist
     expect(model.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('get_overdue_summary');
     expect(createWorkspaceBudget).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ workspace: expect.objectContaining({ id: WORKSPACE_ID }) }) }));
     expect(createGroqProvider).toHaveBeenCalledWith({ budget: expect.any(Object) });
-  } finally { await redis.quit(); }
+    expect(spy.mock.calls[0][0].owner).toEqual({ workspaceId: WORKSPACE_ID, memberId: context().member.id, userId: context().userId });
+    expect(spy.mock.calls[0][0].role).toBe('member');
+  } finally { spy.mockRestore(); }
 });
 
 it('does not use conversation storage for a stateless chat request', async () => {
   createGroqProvider.mockReturnValue(provider({ text: 'Hello.' }));
   await expect(runChatTurn({ data: { message: 'Hello' }, context: context() })).resolves.toEqual({ text: 'Hello.', modelCalls: 1, toolCalls: 1 });
   expect(getRedis).not.toHaveBeenCalled();
+  expect(memory.calls).toHaveLength(0);
 });

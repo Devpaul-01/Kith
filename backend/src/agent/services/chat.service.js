@@ -41,7 +41,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   // Initialize lazily: an unconfigured provider must not prevent API startup.
   const budget = createWorkspaceBudget({
     context: actorContext,
-    limit: process.env.AGENT_WORKSPACE_TOKEN_LIMIT ?? 100000,
+    limit: process.env.AGENT_WORKSPACE_TOKEN_LIMIT ?? 2000000,
     period: process.env.AGENT_BUDGET_PERIOD ?? 'day',
     timeoutMs: process.env.AGENT_BUDGET_TIMEOUT_MS ?? 3000,
   });
@@ -148,12 +148,15 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   if (input.data.conversation_id === undefined) {
     return runReadTurn({ data: turnData, context: actorContext, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer });
   }
+  const selectionInput = Object.fromEntries(Object.entries(input.data)
+    .filter(([key, value]) => key.startsWith('selected_') && value !== undefined));
   return runConversationTurn({
     context: actorContext, conversationId: input.data.conversation_id,
-    signal,
-    runTurn: ({ history, conversationId }) => {
+    clientTurnId: input.data.client_turn_id, message: input.data.message, selectionInput,
+    onEvent, signal,
+    runTurn: ({ history, conversationId, turnId }) => {
       proposalConversationId = conversationId;
-      return runReadTurnWithHistory({ data: turnData, context: actorContext, provider, history, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer });
+      return runReadTurnWithHistory({ data: turnData, context: actorContext, provider, history, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer, turnId });
     },
   });
 }

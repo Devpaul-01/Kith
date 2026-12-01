@@ -843,9 +843,14 @@ also require the current role. All create approval cards stored by the server.
 Chat never executes or approves them. Tier 2/3 approval can apply an action;
 Tier 4 approval only issues a token for the separate confirmation endpoint.
 
-The dedicated `agentLimiter` allows 10 requests per minute per authenticated
-user across all workspaces, using the shared Redis store with prefix
-`rl:agent:`. Existing general limits also apply. A blocked request returns
+The dedicated `agentLimiter` allows 20 chat requests per minute per
+authenticated user across all workspaces, using the shared Redis store with
+prefix `rl:agent:`. Proposal status, approve, reject and confirm use
+`agentActionLimiter` (60 per minute, `rl:agent-action:`), and conversation
+history routes use `agentHistoryLimiter` (120 per minute, `rl:agent-history:`),
+so polling a card or loading history never consumes the chat allowance.
+Existing general limits also apply. CORS exposes `Retry-After` and
+`X-Request-Id` so browser clients can back off and report request IDs. A blocked request returns
 429 `RATE_LIMITED` with `Retry-After` before invoking Groq. The agent and both
 general limiters keep local counters for fallback if Redis commands fail or
 exceed their one-second deadline. Those fallback counts are per process, not
@@ -882,7 +887,8 @@ per-user rate limiter and workspace token budget. There is no client `stream`
 body field. Streaming uses the same selection/proposal rules as JSON chat.
 
 The response uses UTF-8 Server-Sent Events with one JSON value per `data`
-field. Example, omitting optional conversation continuity:
+field. Example, omitting optional conversation continuity (a conversation turn
+starts with `turn_started`, and a tool read adds `step` events):
 
 ```text
 event: text_delta
@@ -898,19 +904,25 @@ data: {"data":{"text":"There are 2 members.","modelCalls":2,"toolCalls":2}}
 
 | Event | Meaning |
 | --- | --- |
+| `turn_started` | Conversation turns only, sent once the turn is admitted: `{ conversation_id, turn_id, client_turn_id, replayed }`. A new conversation's ID is known from here on. |
+| `step` | Progress: `{ id, status: "started" \| "completed" \| "failed", kind: "read" \| "target" \| "proposal", label }`. Labels are fixed server text such as "Looking up tasks"; tool arguments and results are never sent. The initial context read is not announced. |
+| `ping` | Heartbeat every 15 seconds (`{}`) while the stream is open. Ignore it. |
 | `text_delta` | Append `delta` to the provisional answer for `modelCall`. |
 | `text_reset` | Clear that call's provisional text: the validated completion requested tools, and another model call will follow. Contains `modelCall`. |
-| `done` | The authoritative completed reply, using the existing `{ data: ... }` envelope, including `conversation_id` when requested and `proposal` when issued. Replace any draft with `data.text`. |
+| `done` | The authoritative completed reply, using the existing `{ data: ... }` envelope, including `conversation_id` and `turn_id` for conversation turns, `proposal` or `selection_request` when issued, and `replayed: true` for a replayed retry. Replace any draft with `data.text`. |
 | `error` | The turn failed. Contains `{ error: { code, message } }` and, for budget exhaustion, `retry_after` in seconds. Discard provisional text. |
 
 Text can arrive before the provider has finished or a turn has been saved.
 Only `done` means success. EOF without `done` or an `error` event is an
-interrupted turn. Do not automatically replay a POST: it can consume another
-model budget reservation. This protocol has no event IDs or reconnection
-replay. Use a streaming POST client such as `fetch`, not browser `EventSource`.
+interrupted turn. Retry a conversation send with the same `client_turn_id`
+(see Conversation continuity): a saved turn is replayed without another model
+call. Without it, a retried POST runs and charges a new turn. This protocol
+has no event IDs or reconnection replay. Use a streaming POST client such as `fetch`, not browser `EventSource`.
 
 Before the first event, failures keep their regular JSON envelope and HTTP
-status, including `Retry-After` on budget exhaustion. After streaming starts,
+status, including `Retry-After` on budget exhaustion. Conversation turns send
+`turn_started` right after admission, so their later failures (including budget
+exhaustion, with `retry_after`) arrive as `error` events. After streaming starts,
 HTTP status stays 200 and failures use the terminal `error` event. No `done`
 follows an error. Tool arguments/results, provider reasoning and token usage
 are not streamed to the client. Tool calls are buffered and validated before
@@ -925,8 +937,9 @@ JSON calls, unreported provider usage retains the conservative reservation.
 
 Responses disable compression/transformation and request proxy buffering be
 disabled. Writes respect backpressure; a client stalled for ten seconds is
-disconnected. Configure deployed proxy timeouts to allow tool/model turns;
-there are no heartbeat or keepalive events during quiet tool reads.
+disconnected. Frames, including heartbeats, are written strictly in order.
+`AGENT_STREAM_HEARTBEAT_MS` (10–60,000, default 15,000) sets the heartbeat
+interval; keep deployed proxy idle timeouts above it.
 
 Unit tests exercise real HTTP composition with mocked external services,
 including live socket disconnects, stored-history failures, permission checks,
@@ -936,39 +949,100 @@ streaming remain integration verification work.
 
 ## Conversation continuity
 
-Conversation history is opt-in and owned by the server:
+Conversations are durable, server-owned and private to the member who started
+them. Start one with `conversation_id: null`:
 
 ```json
-{ "message": "Show the rent summary.", "conversation_id": null }
+{ "message": "Show the rent summary.", "conversation_id": null, "client_turn_id": "<uuid>" }
 ```
 
-A successful first reply includes `data.conversation_id`, a server-generated
-UUID. Send that ID with a follow-up to resume the conversation:
+The reply (and the `turn_started` stream event) includes `conversation_id`, a
+server-generated UUID, and `turn_id`. Send the ID with follow-ups:
 
 ```json
-{ "message": "The London one.", "conversation_id": "<returned-uuid>" }
+{ "message": "The London one.", "conversation_id": "<returned-uuid>", "client_turn_id": "<new-uuid>" }
 ```
 
-Send `null` again to start over, or omit the field for a stateless request.
-Client-supplied messages/history, tool results, roles, and identity overrides
-remain rejected. The response contains text, turn metrics, the ID and an
-optional proposal; the saved transcript is never returned.
-The conversation ID is not sent to the model.
+Omit `conversation_id` for a stateless request. Client-supplied history, tool
+results, roles and identity overrides remain rejected. The conversation ID is
+not sent to the model.
 
-Redis stores at most eight completed turns, with a 30-minute idle expiry
-refreshed after a successful turn. The active conversation retains the existing
-128 KiB message limit; old turns are removed as complete exchanges when room
-is needed. This is short-term context, not durable chat history. Stored data
-is bound to the authenticated user, membership, workspace, and role. An ID
-cannot carry admin history into a member request or cross workspace/user
-boundaries. Every request still traverses the existing auth/membership chain.
+### Storage
+
+Postgres is the store of record (`agent_conversations` and `agent_messages`
+in `migrations/001_schema.sql`; that section is idempotent, so an existing
+database can run it on its own). All access goes through service-role
+`agent_conversation_*` RPCs that re-check the workspace, membership and user on
+every call; `anon` and `authenticated` have no access. Two kinds of history are
+kept:
+
+- **Display messages**: the user's text, the label of a candidate they chose,
+  and each assistant reply with its approval card or candidate list. This is
+  what the history endpoints return. Every turn is kept, up to 300 per
+  conversation (then 422 `AGENT_CONVERSATION_FULL`).
+- **Model history**: the bounded provider transcript, including tool calls and
+  untrusted tool results. It never leaves the API. Only the last twelve
+  completed turns are replayed to the model, and old turns are evicted as whole
+  exchanges to stay within 192 KiB and the provider's message cap.
+
+A role change keeps the conversation and its display messages but starts the
+model with an empty transcript, because the allowed tools and cards differ.
+Stored model history that no longer validates is handled the same way, rather
+than locking the conversation. The display label for a chosen candidate comes
+from the server-built `selection_request` that the previous reply showed. It
+is matched against the submitted `selected_*` value and is never taken from
+client text.
+
+### Turns, retries and conflicts
+
+A turn takes a ten-minute lease on its conversation. An overlapping turn gets
+409 `AGENT_CONVERSATION_BUSY` before any model call. Both display messages and
+the next model history are saved in one transaction, and only while the lease
+is still held; otherwise the response is 409 `AGENT_CONVERSATION_CONFLICT`
+(for example, after the conversation was deleted mid-turn). A failed turn keeps
+the earlier history. A new conversation whose first turn fails is removed.
+
+`client_turn_id` is an optional client-generated UUID per send attempt, and
+requires `conversation_id` (null or a UUID). If a turn with that ID was already
+saved for this member, the saved reply is returned with `replayed: true` and no
+model call. Reusing the ID for a different message or conversation returns
+409 `AGENT_TURN_CONFLICT`. Disconnecting cancels an unsaved turn, so a retry
+after a disconnect runs normally.
+
+Unknown, deleted or another member's IDs return the same 404
+`AGENT_CONVERSATION_NOT_FOUND`. Store failures and timeouts (5 seconds) return
+503 `AGENT_CONVERSATION_UNAVAILABLE`. A persistence failure can occur after
+provider usage has been charged. Stateless requests do not touch the store.
+
+### History endpoints
+
+All routes sit under `/v1/workspaces/:workspaceId/agent`, require auth and
+active membership, use `agentHistoryLimiter`, return `Cache-Control: no-store`,
+and only ever show the caller's own conversations.
+
+| Route | Result |
+| --- | --- |
+| `GET /conversations?limit=1..100&cursor=` | `{ conversations: [{ id, title, turn_count, created_at, updated_at, last_message_at }], next_cursor }`, newest first. `limit` defaults to 20; pass `next_cursor` back as `cursor`. A conversation appears once its first turn is saved. |
+| `GET /conversations/:id?limit=1..100&before=` | `{ conversation: { ...summary, busy }, messages, next_cursor }`. Messages run oldest to newest from the most recent page (default 50); pass `next_cursor` as `before` for older ones. |
+| `PATCH /conversations/:id` | Body `{ title }` (1–80 characters, trimmed). Returns the summary. |
+| `DELETE /conversations/:id` | 204. Removes the conversation and its messages. |
+
+Each message is `{ id, turn_id, role: "user" | "assistant", text, created_at }`.
+User messages may add `selection: { field, title, subtitle }`. Assistant
+messages may add `proposal` with `proposal_status` (the current receipt, or
+`{ status: "unavailable" }` once the record has expired), or a
+`selection_request`. Only a `selection_request` on the latest assistant
+message can still be answered. The title is taken from the first message and
+can be renamed.
+
+### Context and receipts
 
 The loop rebuilds the system instruction and reads current context on every
 turn. It uses old exchanges to interpret clarifications and instructs the
 model to refresh workspace facts through tools. Historical tool messages keep
 their untrusted-data envelopes; their call IDs are remapped to avoid collisions
 with new calls. Strict stored-message validation rejects system/developer
-messages, broken tool exchanges, oversized records, and unsupported tools.
+messages, broken tool exchanges, oversized records and unsupported tools.
 Conversation history never authorizes a write or approves a proposal.
 
 Follow-up chat refreshes proposal receipts from scoped server records and adds
@@ -982,27 +1056,10 @@ Clients can also read status with `GET /agent/proposals/:proposalId` under the
 workspace prefix.
 See [the receipt contract](PROPOSALS.md#read-status-and-continue-the-conversation).
 
-Atomic Redis scripts acquire a turn lease and save a completed transcript only
-while that lease still belongs to the request. Concurrent requests receive
-409 `AGENT_CONVERSATION_BUSY` before a model call. The lease expires after ten
-minutes; a late request cannot overwrite or release a newer request's lease.
-A lost lease or transcript expiry during a turn returns 409
-`AGENT_CONVERSATION_CONFLICT`. Failed turns retain the previous transcript;
-failed first turns discard their unpublished record when cleanup is available.
-
-Unknown, expired, or differently scoped IDs return the same 404
-`AGENT_CONVERSATION_NOT_FOUND`. Redis failure or corrupt history returns 503
-`AGENT_CONVERSATION_UNAVAILABLE`; history is never silently replaced with an
-empty conversation. Redis commands have a one-second deadline. An already
-submitted command may complete after that deadline; leases and records still
-expire. A persistence failure can occur after provider usage has been charged.
-Stateless requests remain available under the existing Redis-outage behavior.
-
-Unit tests cover real Lua scripts with ioredis-mock, storage failures, scope
-changes, lease races, history limits, clarification turns, and the real HTTP
-composition with mocked transports. Actual Redis expiry/atomicity and live
-model follow-up, prompt-injection, and numerical-fidelity evaluations remain
-integration/evaluation work.
+Unit tests run the real service against an in-memory double of the RPCs
+(`tests/mocks/agent-conversation-store.mock.js`).
+`tests/integration/database/agent-conversations.test.js` runs the real store
+through PostgREST and Postgres with the docker test stack.
 
 ## Internal read loop
 
@@ -1077,9 +1134,9 @@ the fixed system instruction treats their contents as data and forbids
 arithmetic. This preserves the instruction/data boundary; live-model prompt
 injection and numerical-fidelity evaluations are still required.
 
-The loop permits at most 6 model calls and 12 tool calls (including context),
+The loop permits at most 8 model calls and 16 tool calls (including context),
 8,000 input characters, 16,000 reply characters, 64 KiB per tool result, and
-128 KiB of conversation messages. It rejects unavailable tools, reused call
+192 KiB or 160 provider messages of conversation history. It rejects unavailable tools, reused call
 IDs, malformed responses/arguments, and oversized results. Errors terminate
 the turn; transport and unexpected service details are not returned to callers.
 Success returns `{ text, modelCalls, toolCalls }`. Turn and tool traces share
@@ -1111,16 +1168,18 @@ When usage is incomplete, the known totals are only a partial count. The loop
 rejects aggregate totals that cannot be represented safely instead of rounding.
 
 The chat service applies **one shared allowance per workspace**, defaulting to
-**100,000 input plus output tokens per UTC day**. Server configuration:
+**2,000,000 input plus output tokens per UTC day**. Server configuration:
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| `AGENT_WORKSPACE_TOKEN_LIMIT` | `100000` | 1–1,000,000,000 tokens |
+| `AGENT_WORKSPACE_TOKEN_LIMIT` | `2000000` | 1–1,000,000,000 tokens |
 | `AGENT_BUDGET_PERIOD` | `day` | `day` or `month` (UTC calendar windows) |
 | `AGENT_BUDGET_TIMEOUT_MS` | `3000` | 1–10,000 milliseconds |
 
 Before every Groq call, the adapter reserves the UTF-8 byte size of the entire
-serialized request plus its maximum completion tokens. This conservative
+serialized request divided by three (rounded up), plus its maximum completion
+tokens. JSON and English text average about four bytes per token, so this
+stays conservative while letting a full conversation fit the allowance. The
 estimate includes messages and tool definitions; it is not an exact tokenizer
 or dollar billing cap. Actual provider usage replaces the reservation after
 successful or rejected completions. Missing usage keeps the reservation.
@@ -1198,9 +1257,9 @@ the model structural constraints; the registry remains responsible for full
 Zod validation, including refinements and transformations. Handler functions,
 server context objects, and credentials are not serialized into tool definitions.
 
-`GROQ_TIMEOUT_MS` defaults to 20000 (maximum 60000) and covers both the request
-and response-body read. `GROQ_MAX_COMPLETION_TOKENS` defaults to 1024 (maximum
-4096). Requests and JSON response bodies are capped at 256 KiB. SSE responses
+`GROQ_TIMEOUT_MS` defaults to 30000 (maximum 60000) and covers both the request
+and response-body read. `GROQ_MAX_COMPLETION_TOKENS` defaults to 2048 (maximum
+8192). Requests are capped at 384 KiB and JSON response bodies at 256 KiB. SSE responses
 are capped at 2 MiB including framing, with a 256 KiB per-event limit; existing
 reply and tool-argument limits also apply to the assembled completion. The
 endpoint is fixed to Groq's HTTPS chat-completions API, redirects are rejected,

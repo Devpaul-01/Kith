@@ -330,7 +330,7 @@ describe('HTTP admin member creation proposals', () => {
     const response = await chat({ message: 'Add the requested family member.', conversation_id: null }).set('Accept', 'text/event-stream');
     expect(response.status).toBe(200);
     const events = parseEvents(response.text);
-    expect(events.map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
+    expect(events.filter((event) => !['turn_started', 'step', 'ping'].includes(event.type)).map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
     const { proposal, conversation_id: conversationId } = events.at(-1).data.data;
     expect(proposal).toMatchObject({ tool: 'create_member', tier: 3,
       before: { workspace_name: attack, member: null },
@@ -390,10 +390,15 @@ describe('HTTP admin member creation proposals', () => {
     db.reset();
     expect((await approve(proposal, { role: 'member', execute: false })).body.error.code).toBe('AGENT_PROPOSAL_NOT_FOUND');
     db.reset();
+    // A role change keeps the visible conversation, but the model starts without the
+    // earlier transcript or cards; the old card stays unreachable through the role-scoped proposal API.
+    fetchSpy.mockClear().mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ index: 0, finish_reason: 'stop',
+      message: { role: 'assistant', content: 'I cannot show that card.' } }] }), { headers: { 'Content-Type': 'application/json' } }));
     const conversation = await chat({ message: 'Show that card.', conversation_id: conversationId }, { role: 'member', propose: false });
-    expect(conversation.status).toBe(404);
-    expect(conversation.body.error.code).toBe('AGENT_CONVERSATION_NOT_FOUND');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(conversation.status).toBe(200);
+    expect(conversation.body.data.conversation_id).toBe(conversationId);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).messages.filter((message) => message.role === 'user')).toHaveLength(1);
     expectNoCreation();
   }, 15000);
 });

@@ -280,7 +280,7 @@ describe('HTTP Tier 4 dispute creation', () => {
     const response = await chat({ ...input(), conversation_id: null }).set('Accept', 'text/event-stream');
     expect(response.status).toBe(200);
     const events = parseEvents(response.text);
-    expect(events.map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
+    expect(events.filter((event) => !['turn_started', 'step', 'ping'].includes(event.type)).map((event) => event.type)).toEqual(['text_delta', 'text_reset', 'done']);
     const { proposal, conversation_id } = events.at(-1).data.data;
     const { record } = await stored(proposal);
     expect(record.conversationId).toBe(conversation_id);
@@ -678,10 +678,15 @@ describe('HTTP Tier 4 dispute creation', () => {
     db.reset();
     expect((await confirm(proposal, token, { role: 'admin', execute: false })).body.error.code).toBe('AGENT_PROPOSAL_NOT_FOUND');
     db.reset();
+    // A role change keeps the visible conversation, but the model starts without the
+    // earlier transcript or cards; the old card stays unreachable through the role-scoped proposal API.
+    fetchSpy.mockClear().mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ index: 0, finish_reason: 'stop',
+      message: { role: 'assistant', content: 'I cannot show that card.' } }] }), { headers: { 'Content-Type': 'application/json' } }));
     const changedRole = await chat({ message: 'Show the old card.', conversation_id }, { role: 'admin', propose: false });
-    expect(changedRole.status).toBe(404);
-    expect(changedRole.body.error.code).toBe('AGENT_CONVERSATION_NOT_FOUND');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(changedRole.status).toBe(200);
+    expect(changedRole.body.data.conversation_id).toBe(conversation_id);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).messages.filter((message) => message.role === 'user')).toHaveLength(1);
     expectNoDispute();
   });
 });

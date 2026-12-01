@@ -49,6 +49,33 @@ it('ends the turn with a server-built selection_request when the user must choos
   expect(stored).not.toContain(TASK_ID);
 });
 
+it('keeps the candidate list when the turn runs inside a saved conversation (B1 regression)', async () => {
+  // Before the fix the conversation result schema rejected selection_request,
+  // so this turn failed with 503 and a new conversation was deleted.
+  const { runConversationTurn } = require('../../../src/agent/services/conversation.service');
+  const { createMemoryConversationStore } = require('../../mocks/agent-conversation-store.mock');
+  const store = createMemoryConversationStore();
+  const proposalSupport = support(async () => ({ kind: 'choose', request: request() }));
+  const provider = model({ toolCalls: [call({ purpose: 'update_task', query: 'tent' })] });
+  const result = await runConversationTurn({
+    context: actor, conversationId: null, message: 'Mark the tent task done', store,
+    runTurn: ({ history, turnId }) => runReadTurnWithHistory({
+      data: { message: 'Mark the tent task done' }, context: actor, provider, proposalSupport, history, turnId }),
+  });
+  expect(result).toMatchObject({ text: 'Choose the one you mean.', selection_request: request(), conversation_id: expect.any(String) });
+  expect(store.rows()).toEqual([expect.objectContaining({ id: result.conversation_id, turn_count: 1 })]);
+  expect(store.messages()[1].selection_request).toEqual(request());
+  // The next turn can label the user's tap from the stored list.
+  const next = model({ text: 'Updated plan.' });
+  await runConversationTurn({
+    context: actor, conversationId: result.conversation_id, message: 'That one.', store,
+    selectionInput: { selected_task: request().candidates[0].selection },
+    runTurn: ({ history, turnId }) => runReadTurnWithHistory({
+      data: { message: 'That one.' }, context: actor, provider: next, proposalSupport: support(async () => ({})), history, turnId }),
+  });
+  expect(store.messages()[2].selection).toEqual({ field: 'selected_task', title: 'Tent setup', subtitle: 'Wedding · pending' });
+});
+
 it('offers the write tool on the next step after a clear match, for this request only', async () => {
   const original = support(async () => bound());
   const provider = model({ toolCalls: [call({ purpose: 'update_task', query: 'tent' })] }, { text: 'Tell me what to change.' });

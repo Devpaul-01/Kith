@@ -49,6 +49,16 @@ jest.mock('../src/utils/logger', () => ({
   debug: jest.fn(),
 }));
 
+// Agent conversations persist through Postgres RPCs. Unit tests use an
+// in-memory double with the same semantics; conversation-store.test.js
+// covers the real module through jest.requireActual.
+jest.mock('../src/agent/services/conversation-store', () => {
+  const actual = jest.requireActual('../src/agent/services/conversation-store');
+  const { createMemoryConversationStore } = require('./mocks/agent-conversation-store.mock');
+  const memory = createMemoryConversationStore();
+  return { ...actual, conversationStore: memory, __memory: memory };
+});
+
 // Global test lifecycle hygiene
 afterEach(() => {
   jest.clearAllMocks();
