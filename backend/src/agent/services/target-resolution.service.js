@@ -63,6 +63,7 @@ function table() {
   const { selectTaskReassignment } = require('./task-reassign-proposal.service');
   const { selectParticipantAddition } = require('./participant-addition-proposal.service');
   const { selectLedgerEntry } = require('./ledger-confirmation-proposal.service');
+  const { selectCorrection } = require('./ledger-correction-proposal.service');
   const { selectDisputeContribution } = require('./dispute-raise-proposal.service');
   const { selectDisputeResolution } = require('./dispute-resolve-proposal.service');
   const { selectDisputeNote } = require('./dispute-note-proposal.service');
@@ -113,6 +114,10 @@ function table() {
       select: (context, c) => selectDisputeResolution({ context, disputeId: c.id }), payload: disputePayload, describe: describeDispute },
     raise_dispute: { tool: tool('raise_dispute'), field: 'selected_dispute_entry', key: 'disputeSelection', autoBind: false,
       search: entries, select: (context, c) => selectDisputeContribution({ context, containerId: c.container_id, entryId: c.id }),
+      payload: entryPayload, describe: describeEntry },
+    // A correction is a new money record, so only an exact explicit selection binds it.
+    add_correction: { tool: tool('add_correction'), field: 'selected_ledger_correction', key: 'correctionSelection', autoBind: false,
+      search: entries, select: (context, c) => selectCorrection({ context, containerId: c.container_id, entryId: c.id }),
       payload: entryPayload, describe: describeEntry },
     confirm_ledger_entry: { tool: tool('confirm_ledger_entry'), field: 'selected_ledger_entry', key: 'ledgerEntrySelection', autoBind: true,
       search: entries, select: (context, c) => selectLedgerEntry({ context, containerId: c.container_id, entryId: c.id }),
