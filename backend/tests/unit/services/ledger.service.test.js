@@ -513,6 +513,27 @@ describe('services/ledger.service', () => {
       expect(result.total_base_amount).toBe(0);
     });
 
+    it('REGRESSION (float drift): totals are exact 2dp values', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { status: 'confirmed', base_amount: 0.1 },
+          { status: 'confirmed', base_amount: 0.2 },
+          { status: 'pending', base_amount: 0.7 },
+          { status: 'proof_uploaded', base_amount: 0.1 },
+          { status: 'disputed', base_amount: 1500.1 },
+          { status: 'disputed', base_amount: 2300.2 },
+        ],
+        error: null,
+      });
+
+      const result = await ledgerService.getLedgerSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: CALLER_ID });
+
+      expect(result.confirmed_base_total).toBe(0.3);
+      expect(result.pending_base_total).toBe(0.8);
+      expect(result.disputed_base_total).toBe(3800.3);
+      expect(result.total_base_amount).toBe(3801.4);
+    });
+
     it('REGRESSION: a resolved (disputed-then-resolved) entry counts toward confirmed_count/confirmed_base_total, not just status === confirmed', async () => {
       // A dispute that is raised and then resolved moves the entry to a
       // third terminal status, 'resolved' — distinct from 'confirmed'.

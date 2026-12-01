@@ -14,6 +14,7 @@ const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
+const { sumMoney } = require('../utils/money');
 
 // Defaults to enabled now that the schema confirms the idempotency_key
 // column + unique constraint already exist in production.
@@ -426,7 +427,7 @@ async function getLedgerSummary({ workspaceId, containerId, isAdmin, callerId })
   const proofUploaded = entries.filter((e) => e.status === 'proof_uploaded');
   const disputed      = entries.filter((e) => e.status === 'disputed');
 
-  const sum = (arr) => arr.reduce((s, e) => s + parseFloat(e.base_amount || 0), 0);
+  const sum = (arr) => sumMoney(arr.map((e) => e.base_amount));
 
   return {
     confirmed_count:        confirmed.length,
