@@ -64,12 +64,15 @@ it.each([context(), null, { ...adminContext(), member: { ...adminContext().membe
     expect(ledger.addReviewedCorrection).not.toHaveBeenCalled();
   });
 
-it('freezes the reviewed source after fresh admin verification, normalizing explicit IDs', async () => {
-  const selected = await domain.selectCorrection({ context: adminContext(), containerId: CONTAINER_ID.toUpperCase(), entryId: ENTRY_ID });
-  expect(selected).toEqual(correctionContext());
+it('freezes the reviewed source after fresh admin verification, normalizing explicit mixed-case IDs', async () => {
+  const containerId = 'abcdefab-abcd-4abc-8abc-abcdefabcdef';
+  const entryId = 'fedcbafe-dcba-4fed-8cba-fedcbafedcba';
+  ledger.getCorrectionContext.mockResolvedValue(correctionContext({ container_id: containerId, entry_id: entryId }));
+  const selected = await domain.selectCorrection({ context: adminContext(), containerId: containerId.toUpperCase(), entryId: entryId.toUpperCase() });
+  expect(selected).toEqual(correctionContext({ container_id: containerId, entry_id: entryId }));
   expect(Object.isFrozen(selected)).toBe(true);
-  expect(ledger.getCorrectionContext).toHaveBeenCalledWith({ workspaceId: adminContext().workspace.id, containerId: CONTAINER_ID,
-    entryId: ENTRY_ID, callerId: adminContext().member.id, userId: adminContext().userId, isAdmin: true });
+  expect(ledger.getCorrectionContext).toHaveBeenCalledWith({ workspaceId: adminContext().workspace.id, containerId,
+    entryId, callerId: adminContext().member.id, userId: adminContext().userId, isAdmin: true });
   expect(ledger.addReviewedCorrection).not.toHaveBeenCalled();
 });
 
