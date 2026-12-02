@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Feature | Kith Assistant: a standalone agentic chat page |
-| Backend branch | `feat/ai-agent-chat-backend` (built on `feat/ai-agent`), commits `fe13c75` and `f377c87` |
+| Backend branch | `feat/ai-agent-chat-backend` (built on `feat/ai-agent`), commits `fe13c75` and `f377c87`, pushed to `origin` |
 | Frontend | `frontend/` (React 18, Vite, TypeScript, Tailwind, TanStack Query, Zustand) |
 | Status | Specification only. No frontend code has been written. |
 | Audience | The engineer or coding agent that builds the feature |
@@ -1454,7 +1454,7 @@ Phases 5 and 6 can run in parallel after phase 4.
 | --- | --- | --- | --- | --- |
 | D-1 | Apply the "AGENT CONVERSATIONS" section of `migrations/001_schema.sql` to every environment. Until then, all conversation calls return 503 `AGENT_CONVERSATION_UNAVAILABLE`. | Required | **Yes**, phase 0 | Run the migration and smoke-test `GET /agent/conversations`. |
 | D-2 | Run `backend/tests/integration/database/agent-conversations.test.js` on the Docker stack. | Not yet run | No | Run in CI before merging the backend branch. |
-| D-3 | Push and merge `feat/ai-agent-chat-backend` (`fe13c75`, `f377c87`). | Local commits only | **Yes** for staging | The branch owner pushes it. |
+| D-3 | Merge `feat/ai-agent-chat-backend` (`fe13c75`, `f377c87`) so staging has the new endpoints. | Pushed to `origin`, not merged | **Yes** for staging | Open a pull request and merge after D-1 and D-2. |
 | B-1 | Invalid tool input from the model surfaces as `VALIDATION_FAILED` (400), `FORBIDDEN` (403) or `INTERNAL_ERROR` instead of an agent error code. Source: `read-loop.service.js`, around lines 531–553 (`JSON.parse(call.arguments)` → `ValidationError`; a disallowed tool name → `ForbiddenError`; `definition.parameterSchema.parse` → `ZodError`). Before the stream opens (stateless JSON calls), the response can also include Zod `details` describing the model's arguments. | Open | No | See `KITH_AGENT_BACKEND_REMEDIATION_PROMPT.md`. The frontend maps these codes in-stream (15.2, row 28). |
 | B-2 | `chat.service.js` `runChatTurn` resolves `selected_*` targets before `runConversationTurn` checks for a replay. A retry of a saved selection turn whose target has since changed or been deleted gets a 404/409 instead of the saved reply. | Open | No | See the remediation prompt. The frontend shows the "item changed" message (15.1, row 22). |
 
