@@ -15,6 +15,7 @@ const {
   entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent, projectEntryProofs,
 } = require('../validators/ledger.validator');
 const { correctionSourceSchema, correctionContextSchema, correctionDataSchema } = require('../validators/ledger-correction.validator');
+const { deletionContextSchema } = require('../validators/ledger-deletion.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
@@ -1252,6 +1253,195 @@ async function addReviewedCorrection({
   return { entry: response.data, idempotent: false };
 }
 
+// ── Agent delete_ledger_entry (reviewed hard delete of an unconfirmed entry) ──
+// The ordinary HTTP deleteEntry above is unchanged. The reviewed path deletes one
+// pending/proof_uploaded base-currency contribution with a single conditional
+// DELETE whose WHERE clause carries every reviewed field (including the exact
+// stored proofs), so any competing writer makes it a deterministic no-op.
+const DELETION_COLUMNS = 'id, workspace_id, container_id, contributor_id, entry_type, original_amount, original_currency, base_amount, payment_method, note, cycle_id, is_crypto, proofs, status, corrects_entry_id, recorded_by, recorded_at, confirmed_at, confirmed_by';
+const deletionUnavailable = () => new AppError(
+  'Ledger deletion is unavailable. Please try again.', 503, 'LEDGER_DELETION_UNAVAILABLE',
+);
+const deletionIndeterminate = () => new AppError(
+  'The ledger deletion result could not be verified.', 503, 'LEDGER_DELETION_INDETERMINATE',
+);
+const readDeletionRow = (operation) => readSelfLedgerRow(operation, deletionUnavailable);
+const deletionRowSchema = correctionEntryRowSchema.extend({ proofs: z.array(z.unknown()) }).strip();
+const deletionCallerSchema = selfLedgerCallerSchema.extend({ entryId: z.string().uuid() });
+const reviewedDeletionSchema = z.object({
+  userId: z.string().uuid(), isAdmin: z.boolean(), expected: deletionContextSchema,
+}).strict();
+const deletionContributorRowSchema = z.object({
+  id: z.string().uuid(), workspace_id: z.string().uuid(), display_name: z.string().min(1).max(100),
+});
+
+/** Fresh, scoped eligibility for one owner/admin-reviewed deletion. */
+async function getDeletionContext(args) {
+  return (await readDeletion(args)).context;
+}
+
+async function readDeletion({ workspaceId, containerId, entryId, callerId, userId, isAdmin }) {
+  if (!deletionCallerSchema.safeParse({ workspaceId, containerId, entryId, callerId, userId, isAdmin }).success) {
+    throw new ValidationError('Invalid ledger deletion context');
+  }
+  const workspaceRaw = await readDeletionRow(() => supabaseAdmin.from('workspaces')
+    .select('id, base_currency').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!workspaceRaw) throw new NotFoundError('Workspace not found');
+  const workspace = selfLedgerWorkspaceRowSchema.safeParse(workspaceRaw);
+  if (!workspace.success || workspace.data.id !== workspaceId) throw deletionUnavailable();
+
+  const actorRaw = await readDeletionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active workspace membership required');
+  const actor = selfLedgerMemberRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw deletionUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || !actor.data.is_active || actor.data.is_proxy || (actor.data.role === 'admin') !== isAdmin) {
+    throw new ForbiddenError('Workspace membership changed. Please retry.');
+  }
+
+  const containerRaw = await readDeletionRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, updated_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!containerRaw) throw new NotFoundError('Container not found');
+  const container = selfLedgerContainerRowSchema.safeParse(containerRaw);
+  if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
+    throw deletionUnavailable();
+  }
+  if (container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Ledger deletion requires an active container with money tracking enabled');
+  }
+
+  const entryRaw = await readDeletionRow(() => supabaseAdmin.from('ledger_entries')
+    .select(DELETION_COLUMNS)
+    .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId).maybeSingle());
+  if (!entryRaw) throw new NotFoundError('Ledger entry not found');
+  const entry = deletionRowSchema.safeParse(entryRaw);
+  if (!entry.success || entry.data.id !== entryId || entry.data.workspace_id !== workspaceId
+      || entry.data.container_id !== containerId) throw deletionUnavailable();
+  const projected = projectEntryProofs(entry.data.proofs);
+  if (!projected) throw new BusinessRuleError('This entry has proof records that cannot be reviewed by this tool');
+  const snapshot = entryConfirmationExtendedSnapshotSchema.safeParse({
+    entry_id: entry.data.id, workspace_id: entry.data.workspace_id, container_id: entry.data.container_id,
+    contributor_id: entry.data.contributor_id, entry_type: entry.data.entry_type,
+    original_amount: normalizeSelfLedgerAmount(entry.data.original_amount),
+    original_currency: entry.data.original_currency, base_amount: normalizeSelfLedgerAmount(entry.data.base_amount),
+    payment_method: entry.data.payment_method, note: entry.data.note, cycle_id: entry.data.cycle_id,
+    is_crypto: entry.data.is_crypto, ...projected, status: entry.data.status,
+    corrects_entry_id: entry.data.corrects_entry_id, recorded_by: entry.data.recorded_by,
+    recorded_at: entry.data.recorded_at, confirmed_at: entry.data.confirmed_at, confirmed_by: entry.data.confirmed_by,
+  });
+  if (!snapshot.success || snapshot.data.original_currency !== workspace.data.base_currency
+      || snapshot.data.original_amount !== snapshot.data.base_amount) {
+    throw new BusinessRuleError('Only pending or proof-uploaded, non-crypto base-currency contributions can be deleted by this tool');
+  }
+  if (!isAdmin && snapshot.data.contributor_id !== callerId) {
+    throw new ForbiddenError('You can only delete your own entries');
+  }
+
+  const contributorRaw = await readDeletionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, display_name')
+    .eq('id', snapshot.data.contributor_id).eq('workspace_id', workspaceId).maybeSingle());
+  if (!contributorRaw) throw new BusinessRuleError('The contributor could not be found in this workspace');
+  const contributor = deletionContributorRowSchema.safeParse(contributorRaw);
+  if (!contributor.success || contributor.data.id !== snapshot.data.contributor_id
+      || contributor.data.workspace_id !== workspaceId) throw deletionUnavailable();
+
+  // Deleting must not orphan or invalidate linked records.
+  const dispute = await readDeletionRow(() => supabaseAdmin.from('disputes')
+    .select('id').eq('ledger_entry_id', entryId).limit(1).maybeSingle());
+  const correction = await readDeletionRow(() => supabaseAdmin.from('ledger_entries')
+    .select('id').eq('corrects_entry_id', entryId).limit(1).maybeSingle());
+  if (dispute || correction) {
+    throw new BusinessRuleError('This entry has linked disputes or corrections and cannot be deleted by this tool');
+  }
+
+  return {
+    context: deletionContextSchema.parse({
+      ...snapshot.data, base_currency: workspace.data.base_currency,
+      container_name: container.data.name, container_type: container.data.container_type,
+      container_status: container.data.status, enable_money: container.data.enable_money,
+      container_updated_at: container.data.updated_at, actor_member_id: callerId, member_role: actor.data.role,
+      contributor_display_name: contributor.data.display_name,
+    }),
+    rawProofs: entry.data.proofs,
+  };
+}
+
+const deletionComparedFields = Object.freeze([
+  'contributor_id', 'entry_type', 'original_amount', 'original_currency', 'base_amount', 'payment_method',
+  'note', 'cycle_id', 'is_crypto', 'status', 'corrects_entry_id', 'recorded_by', 'recorded_at',
+  'confirmed_at', 'confirmed_by',
+]);
+
+/** Deletes one reviewed unconfirmed contribution; an uncertain outcome is never replayed. */
+async function deleteReviewedEntry({ workspaceId, containerId, entryId, actorMemberId, actorCtx, reviewedDeletion }) {
+  const reviewed = reviewedDeletionSchema.safeParse(reviewedDeletion);
+  if (!reviewed.success || !deletionCallerSchema.safeParse({
+    workspaceId, containerId, entryId, callerId: actorMemberId,
+    userId: reviewed.data?.userId, isAdmin: reviewed.data?.isAdmin,
+  }).success) throw new ValidationError('Invalid reviewed ledger deletion');
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId
+      || expected.entry_id !== entryId || expected.actor_member_id !== actorMemberId
+      || (expected.member_role === 'admin') !== reviewed.data.isAdmin) {
+    throw new ForbiddenError('Ledger deletion must use the reviewed workspace, entry and member');
+  }
+  if (expected.original_currency !== expected.base_currency || expected.original_amount !== expected.base_amount) {
+    throw new ValidationError('Ledger deletion must use base currency without conversion');
+  }
+  if (!reviewed.data.isAdmin && expected.contributor_id !== actorMemberId) {
+    throw new ForbiddenError('You can only delete your own entries');
+  }
+
+  let current;
+  let rawProofs;
+  try {
+    ({ context: current, rawProofs } = await readDeletion({ workspaceId, containerId, entryId,
+      callerId: actorMemberId, userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin }));
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed ledger deletion is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ConflictError('The ledger entry or deletion eligibility changed since review');
+  }
+
+  // Every reviewed field plus the exact stored proofs condition the one statement.
+  const comparison = Object.fromEntries(deletionComparedFields.map((field) => [field, expected[field]]));
+  let deleteQuery = supabaseAdmin.from('ledger_entries').delete()
+    .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId);
+  for (const [field, value] of Object.entries({ ...comparison, proofs: rawProofs })) {
+    deleteQuery = value === null ? deleteQuery.is(field, null)
+      : deleteQuery.eq(field, field === 'proofs' ? JSON.stringify(value) : value);
+  }
+  const response = await selfLedgerOperation(() => deleteQuery.select(DELETION_COLUMNS), deletionIndeterminate);
+  if (response.error !== null) throw deletionUnavailable();
+  if (!Array.isArray(response.data)) throw deletionIndeterminate();
+  if (response.data.length === 0) throw new ConflictError('The ledger entry changed since it was reviewed');
+  if (response.data.length !== 1) throw deletionIndeterminate();
+
+  const deleted = deletionRowSchema.safeParse(response.data[0]);
+  const actual = deleted.success ? deleted.data : null;
+  const same = actual && actual.id === entryId && actual.workspace_id === workspaceId
+    && actual.container_id === containerId
+    && deletionComparedFields.every((field) => {
+      const value = ['original_amount', 'base_amount'].includes(field)
+        ? normalizeSelfLedgerAmount(actual[field]) : actual[field];
+      return Object.is(value, expected[field]);
+    })
+    && JSON.stringify(actual.proofs) === JSON.stringify(rawProofs);
+  if (!same) throw deletionIndeterminate();
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_DELETED, targetType: 'ledger_entry', targetId: entryId,
+    metadata: { proof_records_deleted: rawProofs.length } });
+  return { entry: response.data[0] };
+}
+
 async function getProofUrl({ containerId, entryId, fileIndex, isAdmin, callerId }) {
   const { data: entry } = await supabaseAdmin.from('ledger_entries').select('contributor_id, proofs').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Entry not found');
@@ -1325,6 +1515,8 @@ module.exports = {
   addCorrection,
   getCorrectionContext,
   addReviewedCorrection,
+  getDeletionContext,
+  deleteReviewedEntry,
   getProofUrl,
   deleteProof,
   exportLedger,
