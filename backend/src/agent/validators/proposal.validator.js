@@ -55,6 +55,11 @@ const {
   deletionResultSchema, deletionContextMatches, deletionParametersFromSelection, deletionPlan,
   deletionResultMatches,
 } = require('../../validators/ledger-deletion.validator');
+const {
+  proofDeletionTargetSchema, proofDeletionArgumentsSchema, proofDeletionContextSchema, proofDeletionPlanSchema,
+  proofDeletionResultSchema, proofDeletionContextMatches, proofDeletionParametersFromSelection, proofDeletionPlan,
+  proofDeletionResultMatches,
+} = require('../../validators/ledger-proof-deletion.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
@@ -638,6 +643,13 @@ const deleteLedgerEntryProposalSchema = z.object({
   before: deletionContextSchema, after: deletionPlanSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const DELETE_PROOF_SUMMARY = 'Remove the selected attached proof record from the contribution. The stored file is not deleted, and the contribution\'s amount and status do not change.';
+const deleteProofProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('delete_proof'), tier: z.literal(4),
+  summary: z.literal(DELETE_PROOF_SUMMARY), parameters: proofDeletionTargetSchema,
+  before: proofDeletionContextSchema, after: proofDeletionPlanSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addDisputeNoteProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_dispute_note'), tier: z.literal(2),
   summary: z.literal(DISPUTE_NOTE_SUMMARY), parameters: disputeNoteParametersSchema,
@@ -705,6 +717,7 @@ const proposalSchema = z.union([
   resolveDisputeProposalSchema,
   addCorrectionProposalSchema,
   deleteLedgerEntryProposalSchema,
+  deleteProofProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   reassignTaskProposalSchema,
@@ -798,6 +811,14 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(deletionPlan(value.before)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger deletion mismatch' });
   }
+  if (value.tool === 'delete_proof'
+      && (value.parameters.container_id !== value.before.container_id
+        || value.parameters.entry_id !== value.before.entry_id
+        || value.parameters.proof_index !== value.before.proof_index
+        || !proofDeletionContextMatches(value.before)
+        || JSON.stringify(value.after) !== JSON.stringify(proofDeletionPlan(value.before)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Proof removal mismatch' });
+  }
   if (value.tool === 'add_dispute_note'
       && (value.parameters.dispute_id !== value.before.dispute.dispute_id
         || (value.before.member_role !== 'admin' && value.before.dispute.raised_by !== value.before.actor_member_id)
@@ -867,6 +888,7 @@ const proposalResultSchema = z.union([
   resolveDisputeResultSchema,
   correctionStateSchema,
   deletionResultSchema,
+  proofDeletionResultSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   taskReassignResultSchema,
@@ -960,6 +982,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'delete_ledger_entry'
       && !deletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger deletion result mismatch' });
+  } else if (record.proposal.tool === 'delete_proof'
+      && !proofDeletionResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Proof removal result mismatch' });
   } else if (record.proposal.tool === 'add_dispute_note'
       && !disputeNoteResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Dispute note result mismatch' });
@@ -1033,6 +1058,10 @@ const correctionStatusFields = z.object({
 const deletionStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('delete_ledger_entry'),
   container_id: z.string().uuid(), entry_id: z.string().uuid(),
+}).strict();
+const proofDeletionStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('delete_proof'),
+  container_id: z.string().uuid(), entry_id: z.string().uuid(), proof_index: z.number().int().min(0).max(9),
 }).strict();
 const disputeNoteStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_dispute_note'), dispute_id: z.string().uuid(),
@@ -1144,6 +1173,13 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: deletionResultSchema,
   }).refine((value) => value.entry_id === value.result.entry_id && value.container_id === value.result.container_id,
   'Ledger deletion receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => proofDeletionStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => proofDeletionStatusFields.extend({
+    status: z.literal(status), result: proofDeletionResultSchema,
+  }).refine((value) => value.entry_id === value.result.entry_id && value.container_id === value.result.container_id
+      && value.proof_index === value.result.removed_proof_index,
+  'Proof removal receipt target mismatch')),
   ...incompleteStatuses.map((status) => containerCreationStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => containerCreationStatusFields.extend({
     status: z.literal(status), result: containerCreationResultSchema,
@@ -1185,6 +1221,9 @@ module.exports = {
   deletionTargetSchema, deletionArgumentsSchema, deletionContextSchema, deletionPlanSchema,
   deletionResultSchema, deletionContextMatches, deletionParametersFromSelection, deletionPlan,
   deletionResultMatches, DELETE_ENTRY_SUMMARY,
+  proofDeletionTargetSchema, proofDeletionArgumentsSchema, proofDeletionContextSchema, proofDeletionPlanSchema,
+  proofDeletionResultSchema, proofDeletionContextMatches, proofDeletionParametersFromSelection, proofDeletionPlan,
+  proofDeletionResultMatches, DELETE_PROOF_SUMMARY,
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
   resolveDisputeArgumentsSchema, resolveDisputeParametersSchema, resolveDisputeAfterSchema, resolveDisputeResultSchema,
   resolveDisputeParametersFromArgs, resolveDisputeAfter, resolveDisputeResultMatches, DISPUTE_RESOLVE_SUMMARY,
