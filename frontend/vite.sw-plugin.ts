@@ -6,7 +6,7 @@
 // classic-script format every browser accepts for service workers
 // (module workers are not supported in Firefox).
 import path from 'path';
-import type { Plugin } from 'vite';
+import type { Plugin, Rollup } from 'vite';
 import { build } from 'vite';
 
 interface SwEntry {
@@ -17,15 +17,40 @@ interface SwEntry {
 }
 
 const FIREBASE_SW: SwEntry = { entry: 'src/sw/firebase-messaging-sw.ts', fileName: 'firebase-messaging-sw.js' };
+const APP_SW: SwEntry = { entry: 'src/sw/app-sw.ts', fileName: 'sw.js' };
 
-async function bundleWorker(root: string, sw: SwEntry, opts: { write: boolean; outDir?: string }): Promise<string> {
+/** Static files from public/ that the app shell needs to open offline. */
+const PUBLIC_PRECACHE = ['/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+/**
+ * The files needed to boot the app: the entry chunk, everything it statically
+ * imports, and its CSS. Lazy route chunks are deliberately not precached; they
+ * are cached on first use.
+ */
+export function collectPrecache(bundle: Rollup.OutputBundle): string[] {
+  const files = new Set<string>();
+  const visit = (name: string) => {
+    if (files.has(name)) return;
+    const item = bundle[name];
+    if (!item || item.type !== 'chunk') return;
+    files.add(name);
+    item.imports.forEach(visit);
+    item.viteMetadata?.importedCss.forEach((css) => files.add(css));
+  };
+  for (const item of Object.values(bundle)) {
+    if (item.type === 'chunk' && item.isEntry) visit(item.fileName);
+  }
+  return Array.from(files).sort().map((f) => `/${f}`);
+}
+
+async function bundleWorker(root: string, sw: SwEntry, opts: { write: boolean; outDir?: string; define?: Record<string, string> }): Promise<string> {
   const result = await build({
     root,
     configFile: false,
     logLevel: 'warn',
     publicDir: false,
     // The SDK reads process.env.NODE_ENV; library mode does not define it.
-    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    define: { 'process.env.NODE_ENV': JSON.stringify('production'), ...opts.define },
     build: {
       write: opts.write,
       outDir: opts.outDir,
@@ -52,6 +77,8 @@ async function bundleWorker(root: string, sw: SwEntry, opts: { write: boolean; o
 export function serviceWorkers(): Plugin {
   let root = process.cwd();
   let outDir = 'dist';
+  let precache: string[] = [];
+  let isBuild = false;
 
   return {
     name: 'kith-service-workers',
@@ -59,6 +86,12 @@ export function serviceWorkers(): Plugin {
     configResolved(config) {
       root = config.root;
       outDir = path.resolve(config.root, config.build.outDir);
+      isBuild = config.command === 'build';
+    },
+
+    // Production: note which files boot the app (see collectPrecache).
+    generateBundle(_options, bundle) {
+      precache = [...collectPrecache(bundle), ...PUBLIC_PRECACHE];
     },
 
     // Dev: serve the FCM worker so push can be exercised on localhost.
@@ -79,16 +112,17 @@ export function serviceWorkers(): Plugin {
 
     // Production: emit the worker next to index.html after the main build.
     async closeBundle() {
-      // closeBundle also fires for the nested builds above; only the
-      // primary app build (which has an index.html) should emit workers.
-      if (this.environment?.mode === 'dev') return;
-      if (process.env.KITH_SW_NESTED === '1') return;
-      process.env.KITH_SW_NESTED = '1';
-      try {
-        await bundleWorker(root, FIREBASE_SW, { write: true, outDir });
-      } finally {
-        delete process.env.KITH_SW_NESTED;
-      }
+      // Vite also calls closeBundle when the dev server shuts down; only a real build emits workers.
+      if (!isBuild) return;
+      await bundleWorker(root, FIREBASE_SW, { write: true, outDir });
+      // A new build id (and new asset hashes) changes sw.js's bytes on every
+      // deploy, which is what makes browsers notice there is an update.
+      const buildId = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 12);
+      await bundleWorker(root, APP_SW, {
+        write: true,
+        outDir,
+        define: { __KITH_BUILD_ID__: JSON.stringify(buildId), __KITH_PRECACHE__: JSON.stringify(precache) },
+      });
     },
   };
 }
