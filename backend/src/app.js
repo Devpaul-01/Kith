@@ -43,6 +43,9 @@ app.use(cors({
   credentials:    true,
   methods:        ['GET','POST','PATCH','PUT','DELETE','OPTIONS'],
   allowedHeaders: ['Content-Type','Authorization','X-Request-Id'],
+  // Browsers hide non-safelisted response headers from cross-origin scripts.
+  // The client needs these for back-off and for support/debug correlation.
+  exposedHeaders: ['Retry-After','X-Request-Id'],
 }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));

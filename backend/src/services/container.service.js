@@ -5,7 +5,17 @@
 // RPC, and all notification/audit orchestration.
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { NotFoundError, BusinessRuleError } = require('../utils/errors');
+const { AppError, NotFoundError, BusinessRuleError, ForbiddenError, ValidationError, ConflictError } = require('../utils/errors');
+const { z } = require('zod');
+const {
+  eventContainerCreationDataSchema, containerCreationContextSchema,
+  eventContainerCreationStateSchema, buildEventContainerCreationState,
+} = require('../validators/workspace.validator');
+const {
+  containerArchiveCallerSchema, containerArchiveContextSchema, containerArchiveReadRowSchema,
+  containerArchiveResultSchema, containerArchiveRowSchema,
+} = require('../validators/container-archive.validator');
+const { disputeRaiseMemberRowSchema } = require('../validators/dispute-raise.validator');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl }   = require('./storage.service');
 const notification = require('./notification.service');
@@ -16,10 +26,18 @@ const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 
-async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
+// Metadata reads do not need public-link tokens, files, participant records,
+// or embedded ledger rows. The legacy HTTP views keep their existing shape.
+const CONTAINER_LIST_COLUMNS = 'id, name, subtitle, container_type, status, enable_money, enable_tasks, event_date, recurrence_cadence, recurrence_start, recurrence_end, created_at, updated_at, completed_at';
+const CONTAINER_METADATA_COLUMNS = `${CONTAINER_LIST_COLUMNS}, description, event_type, event_type_category, budget_target, budget_currency, recurrence_days, carry_forward_unpaid, auto_generate_cycles, outcome_details, converted_from_id`;
+
+async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery = {}, includeDeleted, pagination }) {
   let query = supabaseAdmin
     .from('containers')
-    .select('*, container_participants(id), ledger_entries(base_amount, status)')
+    .select(
+      pagination ? CONTAINER_LIST_COLUMNS : '*, container_participants(id), ledger_entries(base_amount, status)',
+      pagination ? { count: 'exact' } : undefined
+    )
     .eq('workspace_id', workspaceId);
 
   // includeDeleted is only ever true for an admin's explicit "show deleted"
@@ -33,10 +51,18 @@ async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery
   const { field: safeSort, ascending } = getSort(sortQuery, { allowed: ['created_at', 'name', 'event_date'], defaultField: 'created_at' });
   query = query.order(safeSort, { ascending });
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  if (pagination) {
+    query = query.order('id', { ascending: true })
+      .range(pagination.offset, pagination.offset + pagination.perPage - 1);
+  }
+  const { data, error, count } = await query;
+  if (error || !Array.isArray(data)
+      || (pagination && (!Number.isSafeInteger(count) || count < 0))) {
+    throw new AppError('Containers are unavailable. Please try again.', 503, 'CONTAINERS_UNAVAILABLE');
+  }
+  if (pagination) return { containers: data, count };
 
-  const containers = (data || []).map((c) => {
+  const containers = data.map((c) => {
     const participants       = c.container_participants || [];
     const ledger             = c.ledger_entries        || [];
     const totalConfirmedBase = ledger
@@ -55,7 +81,147 @@ async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery
   return { containers, meta: { total: containers.length, active_count: activeCount } };
 }
 
-async function createContainer({ workspaceId, data, actorMemberId, actorCtx }) {
+const containerCreationCallerSchema = z.object({
+  workspaceId: z.string().uuid(), callerId: z.string().uuid(),
+  userId: z.string().uuid(), isAdmin: z.boolean(),
+}).strict();
+const reviewedContainerCreationSchema = z.object({
+  userId: z.string().uuid(), isAdmin: z.boolean(),
+  expected: containerCreationContextSchema, containerId: z.string().uuid(),
+}).strict();
+const containerCreationWorkspaceSchema = z.object({
+  id: z.string().uuid(), name: containerCreationContextSchema.shape.workspace_name,
+  updated_at: z.string().datetime({ offset: true }),
+  deleted_at: z.string().datetime({ offset: true }).nullable(),
+});
+const containerCreationMemberSchema = z.object({
+  id: z.string().uuid(), workspace_id: z.string().uuid(), user_id: z.string().uuid(),
+  role: z.enum(['member', 'admin']), is_active: z.boolean(), is_proxy: z.boolean(),
+  deleted_at: z.string().datetime({ offset: true }).nullable(),
+});
+const containerCreationTimestampsSchema = z.object({
+  created_at: z.string().max(35).datetime({ offset: true }),
+  updated_at: z.string().max(35).datetime({ offset: true }),
+});
+const containerCreationUnavailable = () => new AppError(
+  'Container creation is unavailable. Please try again.', 503, 'CONTAINER_CREATION_UNAVAILABLE',
+);
+
+async function containerCreationOperation(operation) {
+  let response;
+  try { response = await operation(); } catch { throw containerCreationUnavailable(); }
+  if (!response || typeof response !== 'object' || Array.isArray(response)
+      || !Object.hasOwn(response, 'data') || !Object.hasOwn(response, 'error')) {
+    throw containerCreationUnavailable();
+  }
+  return response;
+}
+
+async function readContainerCreationRow(operation) {
+  const response = await containerCreationOperation(operation);
+  if (response.error !== null || (response.data !== null
+      && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+    throw containerCreationUnavailable();
+  }
+  return response.data;
+}
+
+/** Read the actual workspace/admin eligibility; agent handlers never query. */
+async function getContainerCreationContext({ workspaceId, callerId, userId, isAdmin }) {
+  if (!containerCreationCallerSchema.safeParse({ workspaceId, callerId, userId, isAdmin }).success) {
+    throw new ValidationError('Invalid container creation context');
+  }
+  if (!isAdmin) throw new ForbiddenError('Only workspace admins can create containers');
+
+  const workspaceRaw = await readContainerCreationRow(() => supabaseAdmin.from('workspaces')
+    .select('id, name, updated_at, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!workspaceRaw) throw new NotFoundError('Workspace not found');
+  const workspace = containerCreationWorkspaceSchema.safeParse(workspaceRaw);
+  if (!workspace.success || workspace.data.id !== workspaceId) throw containerCreationUnavailable();
+  if (workspace.data.deleted_at !== null) throw new NotFoundError('Workspace not found');
+
+  const memberRaw = await readContainerCreationRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!memberRaw) throw new ForbiddenError('Active admin membership required');
+  const member = containerCreationMemberSchema.safeParse(memberRaw);
+  if (!member.success) throw containerCreationUnavailable();
+  if (member.data.id !== callerId || member.data.workspace_id !== workspaceId || member.data.user_id !== userId
+      || member.data.role !== 'admin' || !member.data.is_active || member.data.is_proxy || member.data.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+
+  return containerCreationContextSchema.parse({
+    workspace_id: workspaceId, workspace_name: workspace.data.name, workspace_updated_at: workspace.data.updated_at,
+    actor_member_id: callerId, member_role: member.data.role,
+  });
+}
+
+async function createReviewedContainer({ workspaceId, data, actorMemberId, actorCtx, reviewedCreation }) {
+  const reviewed = reviewedContainerCreationSchema.safeParse(reviewedCreation);
+  const approved = eventContainerCreationDataSchema.safeParse(data);
+  if (!reviewed.success || !approved.success || !containerCreationCallerSchema.safeParse({
+    workspaceId, callerId: actorMemberId, userId: reviewed.data?.userId, isAdmin: reviewed.data?.isAdmin,
+  }).success) throw new ValidationError('Invalid reviewed container creation');
+  if (!reviewed.data.isAdmin) throw new ForbiddenError('Only workspace admins can create containers');
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.actor_member_id !== actorMemberId) {
+    throw new ForbiddenError('Container creation must use the reviewed workspace and admin');
+  }
+
+  let current;
+  try {
+    current = await getContainerCreationContext({ workspaceId, callerId: actorMemberId,
+      userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN'].includes(err.code)) {
+      throw new ConflictError('The reviewed container creation is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ConflictError('The workspace or creation eligibility changed since review');
+  }
+
+  const state = buildEventContainerCreationState({ data: approved.data, workspaceId,
+    containerId: reviewed.data.containerId, actorMemberId });
+  const { container_id: containerId, ...values } = state;
+  const createdAt = new Date().toISOString();
+  // Reuse the existing PK for the server-owned ID. A duplicate or uncertain
+  // insert never triggers a replay/repair path or repeats side effects.
+  const response = await containerCreationOperation(() => supabaseAdmin.from('containers')
+    .insert({ id: containerId, ...values, created_at: createdAt, updated_at: createdAt })
+    .select().single());
+  if (response.error !== null || !response.data || typeof response.data !== 'object' || Array.isArray(response.data)) {
+    throw containerCreationUnavailable();
+  }
+  const raw = response.data;
+  const actual = eventContainerCreationStateSchema.safeParse(Object.fromEntries(
+    Object.keys(eventContainerCreationStateSchema.shape).map((field) => [field, field === 'container_id' ? raw.id : raw[field]]),
+  ));
+  const timestamps = containerCreationTimestampsSchema.safeParse(raw);
+  if (!actual.success || JSON.stringify(actual.data) !== JSON.stringify(state) || !timestamps.success
+      || Date.parse(timestamps.data.created_at) !== Date.parse(createdAt)
+      || Date.parse(timestamps.data.updated_at) !== Date.parse(createdAt)) {
+    throw containerCreationUnavailable();
+  }
+
+  try {
+    await audit.log({
+      ...actorCtx, workspaceId, actorUserId: reviewed.data.userId, actorMemberId, required: true,
+      action: AUDIT_ACTIONS.CONTAINER_CREATED, targetType: 'container', targetId: containerId,
+      metadata: { name: state.name, container_type: state.container_type },
+    });
+  } catch { throw containerCreationUnavailable(); }
+  return raw;
+}
+
+async function createContainer({ workspaceId, data, actorMemberId, actorCtx, reviewedCreation }) {
+  if (reviewedCreation !== undefined) {
+    return createReviewedContainer({ workspaceId, data, actorMemberId, actorCtx, reviewedCreation });
+  }
+  // Existing HTTP callers keep their route-gated validation and defaults.
   const { data: container, error } = await supabaseAdmin
     .from('containers')
     .insert({
@@ -103,10 +269,10 @@ async function createContainer({ workspaceId, data, actorMemberId, actorCtx }) {
   return container;
 }
 
-async function getContainer({ workspaceId, containerId, callerMemberId }) {
+async function getContainer({ workspaceId, containerId, callerMemberId, metadataOnly = false }) {
   const { data: container, error } = await supabaseAdmin
     .from('containers')
-    .select(`
+    .select(metadataOnly ? CONTAINER_METADATA_COLUMNS : `
       id, workspace_id, name, subtitle, description,
       container_type, status, enable_money, enable_tasks,
       event_date, event_type, event_type_category,
@@ -123,8 +289,9 @@ async function getContainer({ workspaceId, containerId, callerMemberId }) {
     .is('deleted_at', null)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new AppError('Containers are unavailable. Please try again.', 503, 'CONTAINERS_UNAVAILABLE');
   if (!container) throw new NotFoundError('Container not found');
+  if (metadataOnly) return { container };
 
   const participantCount = (container.container_participants || []).length;
 
@@ -311,6 +478,78 @@ async function archiveContainer({ workspaceId, containerId, actorCtx }) {
   return data;
 }
 
+const containerArchiveUnavailable = () => new AppError('Container archive information is unavailable. Please try again.', 503, 'CONTAINER_ARCHIVE_UNAVAILABLE');
+
+/** Fresh admin authority and eligibility for archiving one explicitly selected container. */
+async function getContainerArchiveContext({ workspaceId, containerId, callerId, userId }) {
+  if (!containerArchiveCallerSchema.safeParse({ workspaceId, containerId, callerId, userId }).success) {
+    throw new ValidationError('Invalid container archive context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerArchiveUnavailable(); }
+    // A response without a data key is malformed, not an empty result.
+    if (!response || response.error || !Object.prototype.hasOwnProperty.call(response, 'data')) throw containerArchiveUnavailable();
+    return response.data ?? null;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name, updated_at, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (actor && !disputeRaiseMemberRowSchema.safeParse(actor).success) throw containerArchiveUnavailable();
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Only an active workspace admin can archive containers');
+  }
+  const row = await read(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!row) throw new NotFoundError('Container not found');
+  const parsed = containerArchiveReadRowSchema.safeParse(row);
+  if (!parsed.success || parsed.data.id !== containerId || parsed.data.workspace_id !== workspaceId) throw containerArchiveUnavailable();
+  if (!['active', 'completed'].includes(parsed.data.status)) {
+    throw new BusinessRuleError('Only active or completed containers can be archived');
+  }
+  const selected = containerArchiveContextSchema.safeParse({ workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: parsed.data.id, name: parsed.data.name, container_type: parsed.data.container_type,
+      status: parsed.data.status, enable_money: parsed.data.enable_money, enable_tasks: parsed.data.enable_tasks,
+      updated_at: parsed.data.updated_at } });
+  if (!selected.success) throw containerArchiveUnavailable();
+  return selected.data;
+}
+
+/**
+ * Archives exactly the reviewed container version with one conditional update that
+ * matches the approved status and updated_at. Zero matched rows prove nothing was
+ * written (stale); any error or unverifiable result is uncertain and not retried.
+ */
+async function archiveReviewedContainer({ workspaceId, containerId, expected, actorCtx, proposalId }) {
+  const reviewed = containerArchiveContextSchema.safeParse(expected);
+  if (!reviewed.success || reviewed.data.workspace_id !== workspaceId || reviewed.data.container.container_id !== containerId) {
+    throw new ValidationError('Valid reviewed container archive details are required');
+  }
+  let response;
+  try {
+    response = await supabaseAdmin.from('containers')
+      .update({ status: 'archived', updated_at: new Date().toISOString() })
+      .eq('id', containerId).eq('workspace_id', workspaceId)
+      .eq('status', reviewed.data.container.status).eq('updated_at', reviewed.data.container.updated_at)
+      .is('deleted_at', null).select('id, status, updated_at').maybeSingle();
+  } catch { throw containerArchiveUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The container changed and can no longer be archived');
+  }
+  const row = containerArchiveRowSchema.safeParse(response?.error === null ? response.data : undefined);
+  if (!row.success || row.data.id !== containerId) throw containerArchiveUnavailable();
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_ARCHIVED, targetType: 'container',
+      targetId: containerId, required: true, metadata: { agent_initiated: true, proposal_id: proposalId } });
+  } catch { throw containerArchiveUnavailable(); }
+  const result = containerArchiveResultSchema.safeParse({ container_id: row.data.id, status: row.data.status, updated_at: row.data.updated_at });
+  if (!result.success) throw containerArchiveUnavailable();
+  return result.data;
+}
+
 async function generatePublicLink({ workspaceId, containerId }) {
   const token = generatePublicToken();
 
@@ -448,14 +687,28 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
   };
 }
 
-async function listCycles({ containerId, statusFilter, page, perPage, offset }) {
+async function listCycles({ workspaceId, containerId, statusFilter, page, perPage, offset }) {
+  // Cycles have no workspace_id of their own. Check their parent before
+  // querying them; callers still enforce the route/tool's admin permission.
+  const { data: container, error: containerError } = await supabaseAdmin
+    .from('containers')
+    .select('id')
+    .eq('id', containerId)
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (containerError) throw new AppError('Billing cycles are unavailable. Please try again.', 503, 'CYCLES_UNAVAILABLE');
+  if (!container) throw new NotFoundError('Container not found');
+
   let query = supabaseAdmin.from('container_cycles').select('*', { count: 'exact' }).eq('container_id', containerId).order('cycle_number', { ascending: false }).range(offset, offset + perPage - 1);
   if (statusFilter) query = query.eq('status', statusFilter);
 
   const { data, error, count } = await query;
-  if (error) throw new Error(error.message);
+  if (error || !Array.isArray(data) || !Number.isSafeInteger(count) || count < 0) {
+    throw new AppError('Billing cycles are unavailable. Please try again.', 503, 'CYCLES_UNAVAILABLE');
+  }
 
-  return { cycles: data || [], count: count || 0 };
+  return { cycles: data, count };
 }
 
 async function generateOutcomeFileUploadUrl({ workspaceId, containerId, filename, contentType, fileSize }) {
@@ -514,12 +767,15 @@ async function getPublicContainer({ publicToken }) {
 
 module.exports = {
   listContainers,
+  getContainerCreationContext,
   createContainer,
   getContainer,
   updateContainer,
   completeContainer,
   convertToRecurring,
   archiveContainer,
+  getContainerArchiveContext,
+  archiveReviewedContainer,
   generatePublicLink,
   deleteContainer,
   restoreContainer,

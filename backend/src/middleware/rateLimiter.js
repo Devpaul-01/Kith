@@ -27,18 +27,25 @@ const rateLimit = require('express-rate-limit');
 const { RedisStore } = require('rate-limit-redis');
 const { getRedis } = require('../config/redis');
 const logger = require('../utils/logger');
+const { withRedisDeadline } = require('../utils/redis-deadline');
+const { ResilientRateLimitStore } = require('./resilient-rate-limit-store');
 
-function buildStore(prefix) {
+function buildStore(prefix, fallbackOnError) {
   try {
     const redis = getRedis();
     if (!redis || typeof redis.call !== 'function') {
       logger.warn(`Rate limiter [${prefix}]: Redis client unavailable or missing .call() — falling back to in-memory store. Rate limits will NOT be shared across instances.`);
       return undefined;
     }
-    return new RedisStore({
-      sendCommand: (...args) => redis.call(...args),
+    const store = new RedisStore({
+      sendCommand: (...args) => withRedisDeadline(redis, () => redis.call(...args)),
       prefix,
     });
+    // The library loads scripts eagerly. Observe failures until increment()
+    // retries them, so starting with Redis offline cannot crash the process.
+    store.incrementScriptSha.catch(() => {});
+    store.getScriptSha.catch(() => {});
+    return fallbackOnError ? new ResilientRateLimitStore(store, prefix) : store;
   } catch (err) {
     logger.warn(`Rate limiter [${prefix}]: failed to initialize Redis store — falling back to in-memory store`, { error: err.message });
     return undefined;
@@ -51,11 +58,11 @@ const perUserKey = (req) => req.user?.id || req.ip;
 // Pre-auth / identity-agnostic routes are keyed by IP only.
 const perIpKey = (req) => req.ip;
 
-const createLimiter = (prefix, windowMs, max, message, { keyGenerator = perIpKey } = {}) =>
+const createLimiter = (prefix, windowMs, max, message, { keyGenerator = perIpKey, fallbackOnError = false } = {}) =>
   rateLimit({
     windowMs,
     max,
-    store: buildStore(prefix),
+    store: buildStore(prefix, fallbackOnError),
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator,
@@ -108,7 +115,7 @@ const generalLimiter = createLimiter(
   60 * 1000,
   200,
   'Request limit reached. Slow down.',
-  { keyGenerator: perIpKey }
+  { keyGenerator: perIpKey, fallbackOnError: true }
 );
 
 // General API, per authenticated user: 200 / min per user. Mounted AFTER
@@ -118,7 +125,37 @@ const userGeneralLimiter = createLimiter(
   60 * 1000,
   200,
   'Request limit reached. Slow down.',
-  { keyGenerator: perUserKey }
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
+// Agent chat: 20 / min per authenticated user, across all workspaces.
+// This caps model turns separately from the loop's model/tool-call limits.
+const agentLimiter = createLimiter(
+  'rl:agent:',
+  60 * 1000,
+  20,
+  'Agent request limit reached. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
+// Proposal status/approve/reject/confirm: 60 / min per user. These never call
+// the model, so they must not consume the chat allowance (a card's status
+// poll would otherwise block the next message).
+const agentActionLimiter = createLimiter(
+  'rl:agent-action:',
+  60 * 1000,
+  60,
+  'Too many approval requests. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
+// Conversation list/load/rename/delete: 120 / min per user. Database reads only.
+const agentHistoryLimiter = createLimiter(
+  'rl:agent-history:',
+  60 * 1000,
+  120,
+  'Too many conversation requests. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
 );
 
 module.exports = {
@@ -128,4 +165,7 @@ module.exports = {
   publicLookupLimiter,
   generalLimiter,
   userGeneralLimiter,
+  agentLimiter,
+  agentActionLimiter,
+  agentHistoryLimiter,
 };

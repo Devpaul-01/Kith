@@ -68,7 +68,7 @@ describe('services/member.service', () => {
       expect(result.members[0]).toHaveProperty('admin_notes', 'secret');
     });
 
-    it('filterProxy: "true" (string) matches; anything else evaluates false (current documented behavior)', async () => {
+    it('accepts the existing HTTP string proxy filter', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
@@ -102,6 +102,95 @@ describe('services/member.service', () => {
       const result = await memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: true, search: null, filterRole: undefined, filterProxy: undefined, sortQuery: {} });
 
       expect(result.meta).toEqual({ total: 3, admins_count: 1, proxy_count: 1, active_count: 2 });
+    });
+  });
+
+  describe('getActiveMembership', () => {
+    it('checks user ownership, active membership and a non-deleted workspace without using the cache', async () => {
+      const row = { id: MEMBER_ID, workspace_id: WORKSPACE_ID, user_id: 'user-1', role: 'member', is_active: true, workspaces: { id: WORKSPACE_ID } };
+      mockSupabaseInstance.mockNextResponse({ data: row, error: null });
+      const result = await memberService.getActiveMembership({ workspaceId: WORKSPACE_ID, userId: 'user-1' });
+      expect(result).toEqual({ id: MEMBER_ID, workspace_id: WORKSPACE_ID, user_id: 'user-1', role: 'member', is_active: true });
+      expect(mockSupabaseInstance.builder.select).toHaveBeenCalledWith('id, workspace_id, user_id, role, is_active, workspaces!inner(id)');
+      expect(mockSupabaseInstance.builder.eq.mock.calls).toEqual([['workspace_id', WORKSPACE_ID], ['user_id', 'user-1'], ['is_active', true]]);
+      expect(mockSupabaseInstance.builder.is.mock.calls).toEqual([['deleted_at', null], ['workspaces.deleted_at', null]]);
+    });
+    it.each([{ data: null, error: null }, { data: null, error: { message: 'PRIVATE_ERROR' } }])('fails closed on missing or unreadable membership: %j', async (response) => {
+      mockSupabaseInstance.mockNextResponse(response);
+      await expect(memberService.getActiveMembership({ workspaceId: WORKSPACE_ID, userId: 'user-1' })).rejects.toMatchObject({ code: response.error ? 'MEMBERS_UNAVAILABLE' : 'NOT_FOUND' });
+    });
+  });
+
+  describe('member directory reads', () => {
+    const pagination = { page: 2, perPage: 10, offset: 10 };
+
+    it('counts the filtered workspace directory without loading profiles or legacy metadata totals', async () => {
+      const rows = [{ id: MEMBER_ID, display_name: 'Ada', role: 'member', is_proxy: true, is_active: false }];
+      mockSupabaseInstance.mockNextResponse({ data: rows, count: 31, error: null });
+      await expect(memberService.listMembers({
+        workspaceId: WORKSPACE_ID, isAdmin: false, filterRole: 'member', filterProxy: true, filterActive: false,
+        search: '50%_x', sortQuery: { sort: '-joined_at' }, pagination,
+      })).resolves.toEqual({ members: rows, count: 31 });
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls).toEqual(expect.arrayContaining([
+        { method: 'eq', args: ['workspace_id', WORKSPACE_ID] }, { method: 'is', args: ['deleted_at', null] },
+        { method: 'eq', args: ['role', 'member'] }, { method: 'eq', args: ['is_proxy', true] },
+        { method: 'eq', args: ['is_active', false] }, { method: 'range', args: [10, 19] },
+        { method: 'ilike', args: ['display_name', '%50\\%\\_x%'] },
+      ]));
+      expect(mockSupabaseInstance.builder.order.mock.calls).toEqual([['joined_at', { ascending: false }], ['id', { ascending: true }]]);
+      const [columns, options] = mockSupabaseInstance.builder.select.mock.calls[0];
+      expect(columns).not.toMatch(/\*|users|user_id|email|date_of_birth|admin_notes|last_active_at|contribution_streak/);
+      expect(options).toEqual({ count: 'exact' });
+      expect(mockSupabaseInstance.client.from.mock.calls).toEqual([['workspace_members']]);
+    });
+
+    it.each([true, false])('applies explicit boolean proxy/active filters: %s', async (value) => {
+      mockSupabaseInstance.mockNextResponse({ data: [], count: 0, error: null });
+      await memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: false, filterProxy: value, filterActive: value, pagination });
+      expect(mockSupabaseInstance.getCalls()).toContainEqual({ method: 'eq', args: ['is_proxy', value] });
+      expect(mockSupabaseInstance.getCalls()).toContainEqual({ method: 'eq', args: ['is_active', value] });
+    });
+
+    it('does not silently exclude inactive members or proxies when filters are omitted', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], count: 0, error: null });
+      await memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: false, pagination });
+      const filters = mockSupabaseInstance.getCalls().filter((call) => call.method === 'eq').map((call) => call.args[0]);
+      expect(filters).not.toContain('is_active');
+      expect(filters).not.toContain('is_proxy');
+    });
+
+    it.each([null, undefined, -1, 1.5, '2', Number.MAX_SAFE_INTEGER + 1])('rejects an unavailable exact directory count: %j', async (count) => {
+      mockSupabaseInstance.mockNextResponse({ data: [], count, error: null });
+      await expect(memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: false, pagination }))
+        .rejects.toMatchObject({ code: 'MEMBERS_UNAVAILABLE', statusCode: 503 });
+    });
+
+    it.each([{ data: null, count: 0, error: null }, { data: [], count: 0, error: { message: 'PRIVATE_DATABASE_FAILURE' } }])('rejects missing rows or database failures', async (response) => {
+      mockSupabaseInstance.mockNextResponse(response);
+      const error = await memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: false, pagination }).catch((err) => err);
+      expect(error).toMatchObject({ code: 'MEMBERS_UNAVAILABLE', statusCode: 503 });
+      expect(error.message).not.toContain('PRIVATE_');
+    });
+
+    it('reads a non-deleted member in the workspace without selecting private profile fields', async () => {
+      const row = { id: MEMBER_ID, display_name: 'Ada', is_proxy: true, is_active: false };
+      mockSupabaseInstance.mockNextResponse({ data: row, error: null });
+      await expect(memberService.getMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, isAdmin: false, metadataOnly: true }))
+        .resolves.toEqual(row);
+      expect(mockSupabaseInstance.getCalls()).toEqual(expect.arrayContaining([
+        { method: 'eq', args: ['workspace_id', WORKSPACE_ID] }, { method: 'eq', args: ['id', MEMBER_ID] },
+        { method: 'is', args: ['deleted_at', null] },
+      ]));
+      expect(mockSupabaseInstance.builder.select.mock.calls[0][0]).not.toMatch(/users|email|date_of_birth|admin_notes|last_active_at|contribution_streak/);
+      expect(mockSupabaseInstance.client.from).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps missing members distinct from failed lookups', async () => {
+      mockSupabaseInstance.mockResponses({ data: null, error: null }, { data: null, error: { message: 'PRIVATE_DATABASE_FAILURE' } });
+      const args = { workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, isAdmin: false, metadataOnly: true };
+      await expect(memberService.getMember(args)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(memberService.getMember(args)).rejects.toMatchObject({ code: 'MEMBERS_UNAVAILABLE', statusCode: 503 });
     });
   });
 
@@ -365,6 +454,69 @@ describe('services/member.service', () => {
         containers: [],
       });
     });
+
+    it('keeps the existing paid-status calculations and non-cycle targets', async () => {
+      mockSupabaseInstance.mockResponses(
+        { data: [
+          { id: 'le-1', container_id: 'c-1', base_amount: '10.25', status: 'confirmed', confirmed_at: '2025-12-01T12:00:00Z' },
+          { id: 'le-2', container_id: 'c-1', base_amount: '5.50', status: 'resolved', confirmed_at: '2026-11-02T12:00:00Z' },
+          { id: 'le-3', container_id: 'c-2', base_amount: '99', status: 'pending', confirmed_at: null },
+          { id: 'le-4', container_id: 'c-1', base_amount: '20', status: 'disputed', confirmed_at: '2026-11-03T12:00:00Z' },
+        ], error: null },
+        { data: [{
+          container_id: 'c-1', containers: { name: 'Rent', workspace_id: WORKSPACE_ID },
+          contributor_targets: [
+            { is_current: true, cycle_id: 'cycle-1', target_amount: '999', target_currency: 'NGN' },
+            { is_current: true, cycle_id: null, target_amount: '30.00', target_currency: 'NGN' },
+          ],
+        }], error: null },
+      );
+
+      await expect(memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID })).resolves.toEqual({
+        total_containers: 2, total_confirmed_count: 2, total_paid_base_currency: 15.75,
+        last_contribution_date: '2026-11-02',
+        containers: [{ container_name: 'Rent', paid_base_amount: 15.75, target_amount: '30.00', target_currency: 'NGN', status: 'pending' }],
+      });
+    });
+
+    it('scopes ledger and participation reads to the requested workspace and member', async () => {
+      mockSupabaseInstance.mockResponses({ data: [], error: null }, { data: [], error: null });
+      await memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID });
+
+      const calls = mockSupabaseInstance.getCalls();
+      const participationStart = calls.findIndex((call) => call.method === 'from' && call.args[0] === 'container_participants');
+      expect(calls.slice(0, participationStart)).toEqual(expect.arrayContaining([
+        { method: 'eq', args: ['contributor_id', MEMBER_ID] },
+        { method: 'eq', args: ['workspace_id', WORKSPACE_ID] },
+      ]));
+      expect(calls.slice(participationStart)).toEqual(expect.arrayContaining([
+        { method: 'eq', args: ['workspace_member_id', MEMBER_ID] },
+        { method: 'eq', args: ['containers.workspace_id', WORKSPACE_ID] },
+        { method: 'select', args: [expect.stringContaining('containers!container_participants_container_id_fkey!inner(')] },
+      ]));
+    });
+
+    it.each(['ledger', 'participations'])('rejects a %s query error instead of returning a partial or zero summary', async (stage) => {
+      if (stage === 'participations') mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: { message: 'PRIVATE_DATABASE_DETAIL' } });
+
+      await expect(memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID })).rejects.toMatchObject({
+        statusCode: 503, code: 'MEMBER_SUMMARY_UNAVAILABLE',
+        message: 'Member contribution summary is unavailable. Please try again.',
+      });
+      expect(mockSupabaseInstance.client.from).toHaveBeenCalledTimes(stage === 'ledger' ? 1 : 2);
+    });
+
+    it.each([
+      ['ledger', null], ['ledger', {}],
+      ['participations', null], ['participations', {}],
+    ])('rejects malformed %s data instead of treating it as empty: %j', async (stage, data) => {
+      if (stage === 'participations') mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data, error: null });
+
+      await expect(memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID }))
+        .rejects.toMatchObject({ statusCode: 503, code: 'MEMBER_SUMMARY_UNAVAILABLE' });
+    });
   });
 
   describe('getMemberEngagement — delegates to shared engagement.service (Issue M1 de-duplication)', () => {
@@ -376,8 +528,21 @@ describe('services/member.service', () => {
 
       const proxyEqCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'eq' && c.args[0] === 'is_proxy');
       expect(proxyEqCall.args[1]).toBe(false);
-      expect(engagement.computeEngagement).toHaveBeenCalledWith([{ id: 'm1', display_name: 'Bob', last_active_at: null }]);
+      expect(engagement.computeEngagement).toHaveBeenCalledWith([{ id: 'm1', display_name: 'Bob', last_active_at: null }], { workspaceId: WORKSPACE_ID });
       expect(result).toEqual([{ member_id: 'm1', engagement_level: 'active' }]);
+    });
+
+    it.each([
+      { data: [], error: { message: 'PRIVATE_DATABASE_DETAIL' } },
+      { data: null, error: null },
+      { data: {}, error: null },
+    ])('rejects failed or missing member rows before computing engagement: %j', async (response) => {
+      mockSupabaseInstance.mockNextResponse(response);
+      await expect(memberService.getMemberEngagement({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+        statusCode: 503, code: 'ENGAGEMENT_UNAVAILABLE',
+        message: 'Member engagement is unavailable. Please try again.',
+      });
+      expect(engagement.computeEngagement).not.toHaveBeenCalled();
     });
   });
 });
