@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
 import showToast from '@/lib/toast';
 import type { User } from '@/types/models';
+import { PushNotificationToggle } from '@/components/notifications/PushNotificationToggle';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -26,19 +27,6 @@ interface ProfilePreferencesProps {
 export function ProfilePreferences({ user }: ProfilePreferencesProps) {
   const qc = useQueryClient();
   const { setDbUser, memberships } = useAuthStore();
-
-  const updatePushEnabled = useMutation({
-    mutationFn: (push_enabled: boolean) => authService.updateProfile({ push_enabled }),
-    onSuccess: (data: any) => {
-      setDbUser(data.user, memberships);
-      const enabled = data.user.push_enabled;
-      showToast.success(enabled ? 'Push notifications enabled' : 'Push notifications disabled');
-    },
-    onError: (error: any) => {
-      console.error('Push toggle error:', error);
-      showToast.error('Failed to update preference');
-    },
-  });
 
   const updateEmailDigest = useMutation({
     mutationFn: (email_digest_enabled: boolean) => authService.updateProfile({ email_digest_enabled }),
@@ -77,22 +65,8 @@ export function ProfilePreferences({ user }: ProfilePreferencesProps) {
           />
         </div>
 
-        {/* Push Notifications Toggle */}
-        <label className="flex items-center justify-between cursor-pointer select-none p-3 bg-surface-alt rounded-lg">
-          <div>
-            <p className="text-sm font-medium text-text-primary">Push Notifications</p>
-            <p className="text-xs text-text-secondary">Receive notifications on your device</p>
-          </div>
-          <div className="relative inline-block w-10 h-5">
-            <input
-              type="checkbox"
-              className="peer opacity-0 w-0 h-0"
-              checked={user.push_enabled}
-              onChange={(e) => updatePushEnabled.mutate(e.target.checked)}
-            />
-            <div className="absolute cursor-pointer top-0 left-0 right-0 bottom-0 bg-gray-300 rounded-full peer-checked:bg-primary transition-colors before:absolute before:content-[''] before:h-4 before:w-4 before:left-0.5 before:bottom-0.5 before:bg-white before:rounded-full before:transition-transform peer-checked:before:translate-x-5" />
-          </div>
-        </label>
+        {/* Push notifications: permission + device registration live in one shared control */}
+        <PushNotificationToggle className="p-3 bg-surface-alt rounded-lg border-0" />
 
         {/* Email Digest Toggle */}
         <label className="flex items-center justify-between cursor-pointer select-none p-3 bg-surface-alt rounded-lg">

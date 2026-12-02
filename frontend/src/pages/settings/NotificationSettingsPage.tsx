@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/Button';
 import showToast from '@/lib/toast';
 import { useState } from 'react';
 import type { User } from '@/types/models';
+import { PushNotificationToggle } from '@/components/notifications/PushNotificationToggle';
 
 export default function NotificationSettingsPage() {
   const { dbUser, setDbUser, memberships } = useAuthStore();
-  const [pushEnabled, setPushEnabled] = useState(dbUser?.push_enabled ?? false);
   const [emailEnabled, setEmailEnabled] = useState(dbUser?.email_digest_enabled ?? false);
   const { mutate, isPending } = useMutation({
-    mutationFn: () => authService.updateNotificationPrefs({ push_enabled: pushEnabled, email_digest_enabled: emailEnabled }),
+    // Push is saved by its own toggle (it needs a permission prompt + device registration).
+    mutationFn: () => authService.updateNotificationPrefs({ email_digest_enabled: emailEnabled }),
     onSuccess: (data: unknown) => { const r = data as { preferences: { push_enabled: boolean; email_digest_enabled: boolean } }; if (dbUser) setDbUser({ ...dbUser, ...r.preferences } as User, memberships); showToast.success('Preferences saved'); },
     onError: () => showToast.error('Failed to save'),
   });
@@ -28,7 +29,7 @@ export default function NotificationSettingsPage() {
     <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-5">
       <h1 className="text-xl font-bold text-text-primary">Notification Settings</h1>
       <Card>
-        <Toggle label="Push notifications" sub="Receive push alerts on this device" checked={pushEnabled} onChange={setPushEnabled} />
+        <PushNotificationToggle />
         <Toggle label="Email digest" sub="Receive a weekly summary email" checked={emailEnabled} onChange={setEmailEnabled} />
       </Card>
       <Button onClick={() => mutate()} loading={isPending}>Save preferences</Button>
