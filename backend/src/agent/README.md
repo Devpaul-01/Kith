@@ -93,6 +93,12 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+The current `selected_ledger_deletion` enables Tier 4 `delete_ledger_entry` for the
+owner (or an admin): a hard delete of one pending/proof-uploaded base-currency
+contribution and its proof records (stored files are not removed), via a single
+conditional DELETE after typed confirmation. Confirmed or later entries are never
+deletable.
+
 An admin's current `selected_ledger_correction` enables Tier 4 `add_correction`: a
 new positive, confirmed correction entry linked to one confirmed base-currency
 event contribution. The original is unchanged; amount and note are the only model

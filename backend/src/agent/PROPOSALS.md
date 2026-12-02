@@ -1009,6 +1009,41 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Ledger entry deletion
+
+The current `selected_ledger_deletion` (`{ container_id, entry_id }`) enables
+Tier 4 `delete_ledger_entry` for members and admins. It takes no model
+arguments: the target comes only from the explicit selection.
+
+Eligible entry: a `pending` or `proof_uploaded`, non-crypto, base-currency
+`contribution` with identical original/base amounts, in an active money-enabled
+event or recurring container, with no linked dispute or correction. A member may
+delete only their own entry; an admin may delete any eligible entry (the same
+owner/admin rule as the ordinary delete). Confirmed, disputed, resolved and
+reversed entries are immutable ledger records (database trigger) and are never
+deletable here; the card text points to a separate admin correction instead.
+Expenses are not supported by this tool.
+
+The card shows the exact entry, its attached proofs as path-free metadata with
+the SHA-256 digest of the exact stored proofs, and the counts that will be
+removed (`ledger_entries_deleted: 1`, `proof_records_deleted: n`). Deleting
+removes the entry and its proof records; **stored proof files are not deleted by
+this action** (the ordinary delete does not remove them either), and the card
+and tool description say so.
+
+Approval creates a private token; a separate authenticated typed `confirm`
+request executes. Execution issues one conditional `DELETE ... RETURNING` whose
+WHERE clause carries every reviewed field and the exact raw proofs, so a
+competing confirmation, proof change or edit makes it a deterministic no-op
+(reported as stale). The returned row is verified against the card, with proofs
+re-projected and re-digested, before anything is audited (`ledger.deleted`) or
+reported. Deletes have no idempotency key, so an uncertain outcome (lost
+connection, unexpected row) is indeterminate and never replayed.
+
+Residual: the `proofs` equality in the WHERE clause relies on PostgREST
+comparing the jsonb column to the serialized array; this is covered with mocks
+only and must be confirmed against a live database.
+
 ## Ledger corrections
 
 An admin's current `selected_ledger_correction` (`{ container_id, entry_id }`)
