@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+  <meta name="theme-color" content="#2563EB"/>
+  <title>Kith · Offline</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;background:#F8FAFC;color:#0F172A;text-align:center}
+    main{max-width:22rem;display:flex;flex-direction:column;align-items:center;gap:14px}
+    .logo{font-size:2.5rem;font-weight:800;letter-spacing:-0.05em}.logo span{color:#2563EB}
+    h1{font-size:1.15rem;font-weight:700}
+    p{font-size:.9rem;line-height:1.5;color:#475569}
+    button{margin-top:6px;padding:12px 22px;border:0;border-radius:12px;background:#2563EB;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+    button:focus-visible{outline:3px solid #93C5FD;outline-offset:2px}
+    small{font-size:.75rem;color:#94A3B8}
+  </style>
+</head>
+<body>
+  <main role="main">
+    <div class="logo" aria-hidden="true">ki<span>th</span></div>
+    <h1>You’re offline</h1>
+    <p>Kith needs a connection to show your group’s money. Check your internet connection and try again.</p>
+    <button type="button" id="retry">Try again</button>
+    <small>For your privacy, financial details are never stored on this device for offline use.</small>
+  </main>
+  <script>
+    document.getElementById('retry').addEventListener('click', function () { location.reload(); });
+    window.addEventListener('online', function () { location.reload(); });
+  </script>
+</body>
+</html>
