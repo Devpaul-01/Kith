@@ -81,7 +81,7 @@ export function messagingWorkerUrl(): string {
 
 // ── capability / permission ───────────────────────────────────────
 
-function isIosDevice(): boolean {
+export function isIosDevice(): boolean {
   const ua = navigator.userAgent;
   if (/iPad|iPhone|iPod/.test(ua)) return true;
   // iPadOS 13+ identifies as a Mac but is touch-capable.

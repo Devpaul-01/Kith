@@ -6,6 +6,7 @@ import { Header } from './Header';
 import { NetworkStatusBanner } from './NetworkStatusBanner';
 import { NotificationDrawer } from '@/components/notifications/NotificationDrawer';
 import { PushLifecycle } from '@/components/notifications/PushLifecycle';
+import { PwaPrompts } from '@/components/pwa/PwaPrompts';
 import { Spinner } from '@/components/ui/Spinner';
 
 export function AppLayout() {
@@ -23,6 +24,7 @@ export function AppLayout() {
       </div>
       <NotificationDrawer />
       <PushLifecycle />
+      <PwaPrompts />
       <Toaster position="top-right" toastOptions={{ style: { borderRadius: '12px', fontSize: '14px' } }} />
     </div>
   );
