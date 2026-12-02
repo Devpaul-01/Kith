@@ -93,6 +93,11 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+The current `selected_ledger_proof` enables Tier 4 `delete_proof`: removes the record
+of one exact attached proof (never the stored file, never the entry status) for the
+owner of an unconfirmed contribution or an admin, via a conditional UPDATE bound to
+the exact stored proofs after typed confirmation.
+
 The current `selected_ledger_deletion` enables Tier 4 `delete_ledger_entry` for the
 owner (or an admin): a hard delete of one pending/proof-uploaded base-currency
 contribution and its proof records (stored files are not removed), via a single
