@@ -16,6 +16,7 @@ const {
 } = require('../validators/ledger.validator');
 const { correctionSourceSchema, correctionContextSchema, correctionDataSchema } = require('../validators/ledger-correction.validator');
 const { deletionContextSchema } = require('../validators/ledger-deletion.validator');
+const { proofDeletionContextSchema } = require('../validators/ledger-proof-deletion.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
@@ -1442,6 +1443,178 @@ async function deleteReviewedEntry({ workspaceId, containerId, entryId, actorMem
   return { entry: response.data[0] };
 }
 
+// ── Agent delete_proof (reviewed removal of one attached proof record) ────
+// The ordinary HTTP deleteProof above is unchanged. The reviewed path removes the
+// metadata record of exactly one proof via a single conditional UPDATE that
+// carries the reviewed status, fields and the exact stored proofs array. Stored
+// files are not deleted and the entry's status is not changed.
+const proofDeletionUnavailable = () => new AppError(
+  'Proof removal is unavailable. Please try again.', 503, 'LEDGER_PROOF_DELETION_UNAVAILABLE',
+);
+const proofDeletionIndeterminate = () => new AppError(
+  'The proof removal result could not be verified.', 503, 'LEDGER_PROOF_DELETION_INDETERMINATE',
+);
+const readProofDeletionRow = (operation) => readSelfLedgerRow(operation, proofDeletionUnavailable);
+const proofDeletionCallerSchema = deletionCallerSchema.extend({ proofIndex: z.number().int().min(0).max(9) });
+const reviewedProofDeletionSchema = z.object({
+  userId: z.string().uuid(), isAdmin: z.boolean(), expected: proofDeletionContextSchema,
+}).strict();
+
+/** Fresh, scoped eligibility of one attached proof for removal. */
+async function getProofDeletionContext(args) {
+  return (await readProofDeletion(args)).context;
+}
+
+async function readProofDeletion({ workspaceId, containerId, entryId, proofIndex, callerId, userId, isAdmin }) {
+  if (!proofDeletionCallerSchema.safeParse({ workspaceId, containerId, entryId, proofIndex, callerId, userId, isAdmin }).success) {
+    throw new ValidationError('Invalid proof removal context');
+  }
+  const workspaceRaw = await readProofDeletionRow(() => supabaseAdmin.from('workspaces')
+    .select('id, base_currency').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!workspaceRaw) throw new NotFoundError('Workspace not found');
+  const workspace = selfLedgerWorkspaceRowSchema.safeParse(workspaceRaw);
+  if (!workspace.success || workspace.data.id !== workspaceId) throw proofDeletionUnavailable();
+
+  const actorRaw = await readProofDeletionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active workspace membership required');
+  const actor = selfLedgerMemberRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw proofDeletionUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || !actor.data.is_active || actor.data.is_proxy || (actor.data.role === 'admin') !== isAdmin) {
+    throw new ForbiddenError('Workspace membership changed. Please retry.');
+  }
+
+  const containerRaw = await readProofDeletionRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, updated_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!containerRaw) throw new NotFoundError('Container not found');
+  const container = selfLedgerContainerRowSchema.safeParse(containerRaw);
+  if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
+    throw proofDeletionUnavailable();
+  }
+  if (container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Proof removal requires an active container with money tracking enabled');
+  }
+
+  const entryRaw = await readProofDeletionRow(() => supabaseAdmin.from('ledger_entries')
+    .select(DELETION_COLUMNS)
+    .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId).maybeSingle());
+  if (!entryRaw) throw new NotFoundError('Ledger entry not found');
+  const entry = deletionRowSchema.safeParse(entryRaw);
+  if (!entry.success || entry.data.id !== entryId || entry.data.workspace_id !== workspaceId
+      || entry.data.container_id !== containerId) throw proofDeletionUnavailable();
+  const projected = projectEntryProofs(entry.data.proofs);
+  if (!projected) throw new BusinessRuleError('This entry has proof records that cannot be reviewed by this tool');
+  if (proofIndex >= projected.proofs.length) throw new NotFoundError(`No proof at index ${proofIndex}`);
+  const remaining = projectEntryProofs(entry.data.proofs.filter((_proof, index) => index !== proofIndex));
+
+  const confirmed = entry.data.status === 'confirmed';
+  if (!isAdmin && (entry.data.contributor_id !== callerId || confirmed)) {
+    throw new ForbiddenError('Only your own unconfirmed entry proofs can be removed; an admin is required for confirmed entries');
+  }
+  const snapshot = proofDeletionContextSchema.pick({
+    entry_id: true, workspace_id: true, container_id: true, contributor_id: true, entry_type: true,
+    original_amount: true, original_currency: true, base_amount: true, payment_method: true, note: true,
+    cycle_id: true, is_crypto: true, status: true, corrects_entry_id: true, recorded_by: true,
+    recorded_at: true, confirmed_at: true, confirmed_by: true,
+  }).safeParse({
+    entry_id: entry.data.id, workspace_id: entry.data.workspace_id, container_id: entry.data.container_id,
+    contributor_id: entry.data.contributor_id, entry_type: entry.data.entry_type,
+    original_amount: normalizeSelfLedgerAmount(entry.data.original_amount),
+    original_currency: entry.data.original_currency, base_amount: normalizeSelfLedgerAmount(entry.data.base_amount),
+    payment_method: entry.data.payment_method, note: entry.data.note, cycle_id: entry.data.cycle_id,
+    is_crypto: entry.data.is_crypto, status: entry.data.status, corrects_entry_id: entry.data.corrects_entry_id,
+    recorded_by: entry.data.recorded_by, recorded_at: entry.data.recorded_at,
+    confirmed_at: entry.data.confirmed_at, confirmed_by: entry.data.confirmed_by,
+  });
+  if (!snapshot.success || snapshot.data.original_currency !== workspace.data.base_currency
+      || snapshot.data.original_amount !== snapshot.data.base_amount) {
+    throw new BusinessRuleError('Only pending, proof-uploaded or confirmed, non-crypto base-currency contribution proofs can be removed by this tool');
+  }
+
+  const contributorRaw = await readProofDeletionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, display_name')
+    .eq('id', snapshot.data.contributor_id).eq('workspace_id', workspaceId).maybeSingle());
+  if (!contributorRaw) throw new BusinessRuleError('The contributor could not be found in this workspace');
+  const contributor = deletionContributorRowSchema.safeParse(contributorRaw);
+  if (!contributor.success || contributor.data.id !== snapshot.data.contributor_id
+      || contributor.data.workspace_id !== workspaceId) throw proofDeletionUnavailable();
+
+  const context = proofDeletionContextSchema.parse({
+    ...snapshot.data, proofs: projected.proofs, proofs_digest: projected.proofs_digest,
+    proof_index: proofIndex, proof: projected.proofs[proofIndex], remaining_proofs_digest: remaining.proofs_digest,
+    base_currency: workspace.data.base_currency, container_name: container.data.name,
+    container_type: container.data.container_type, container_status: container.data.status,
+    enable_money: container.data.enable_money, container_updated_at: container.data.updated_at,
+    actor_member_id: callerId, member_role: actor.data.role, contributor_display_name: contributor.data.display_name,
+  });
+  return { context, rawProofs: entry.data.proofs };
+}
+
+/** Removes one reviewed proof record; an uncertain outcome is never replayed. */
+async function deleteReviewedProof({ workspaceId, containerId, entryId, actorMemberId, reviewedProofDeletion }) {
+  const reviewed = reviewedProofDeletionSchema.safeParse(reviewedProofDeletion);
+  if (!reviewed.success || !proofDeletionCallerSchema.safeParse({
+    workspaceId, containerId, entryId, proofIndex: reviewed.data?.expected.proof_index, callerId: actorMemberId,
+    userId: reviewed.data?.userId, isAdmin: reviewed.data?.isAdmin,
+  }).success) throw new ValidationError('Invalid reviewed proof removal');
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId
+      || expected.entry_id !== entryId || expected.actor_member_id !== actorMemberId
+      || (expected.member_role === 'admin') !== reviewed.data.isAdmin) {
+    throw new ForbiddenError('Proof removal must use the reviewed workspace, entry and member');
+  }
+  if (expected.original_currency !== expected.base_currency || expected.original_amount !== expected.base_amount
+      || JSON.stringify(expected.proofs[expected.proof_index]) !== JSON.stringify(expected.proof)) {
+    throw new ValidationError('Proof removal must match the reviewed proof');
+  }
+
+  let current;
+  let rawProofs;
+  try {
+    ({ context: current, rawProofs } = await readProofDeletion({ workspaceId, containerId, entryId,
+      proofIndex: expected.proof_index, callerId: actorMemberId, userId: reviewed.data.userId, isAdmin: reviewed.data.isAdmin }));
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed proof removal is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ConflictError('The ledger entry or its proofs changed since review');
+  }
+
+  const remainingRaw = rawProofs.filter((_proof, index) => index !== expected.proof_index);
+  const comparison = Object.fromEntries(deletionComparedFields.map((field) => [field, expected[field]]));
+  let updateQuery = supabaseAdmin.from('ledger_entries').update({ proofs: remainingRaw })
+    .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId);
+  for (const [field, value] of Object.entries({ ...comparison, proofs: rawProofs })) {
+    updateQuery = value === null ? updateQuery.is(field, null)
+      : updateQuery.eq(field, field === 'proofs' ? JSON.stringify(value) : value);
+  }
+  const response = await selfLedgerOperation(() => updateQuery.select(DELETION_COLUMNS), proofDeletionIndeterminate);
+  if (response.error !== null) throw proofDeletionUnavailable();
+  if (!Array.isArray(response.data)) throw proofDeletionIndeterminate();
+  if (response.data.length === 0) throw new ConflictError('The ledger entry or its proofs changed since review');
+  if (response.data.length !== 1) throw proofDeletionIndeterminate();
+
+  const updated = deletionRowSchema.safeParse(response.data[0]);
+  const actual = updated.success ? updated.data : null;
+  const same = actual && actual.id === entryId && actual.workspace_id === workspaceId
+    && actual.container_id === containerId
+    && deletionComparedFields.every((field) => {
+      const value = ['original_amount', 'base_amount'].includes(field)
+        ? normalizeSelfLedgerAmount(actual[field]) : actual[field];
+      return Object.is(value, expected[field]);
+    })
+    && JSON.stringify(actual.proofs) === JSON.stringify(remainingRaw);
+  if (!same) throw proofDeletionIndeterminate();
+  return { entry: response.data[0] };
+}
+
 async function getProofUrl({ containerId, entryId, fileIndex, isAdmin, callerId }) {
   const { data: entry } = await supabaseAdmin.from('ledger_entries').select('contributor_id, proofs').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Entry not found');
@@ -1517,6 +1690,8 @@ module.exports = {
   addReviewedCorrection,
   getDeletionContext,
   deleteReviewedEntry,
+  getProofDeletionContext,
+  deleteReviewedProof,
   getProofUrl,
   deleteProof,
   exportLedger,
