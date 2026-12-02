@@ -17,6 +17,7 @@ const { selectTaskCreation, createTaskDefinition } = require('./task-creation-pr
 const { selectLedgerContainer, createLedgerEntryDefinition } = require('./ledger-proposal.service');
 const { selectLedgerEntry, confirmLedgerEntryDefinition } = require('./ledger-confirmation-proposal.service');
 const { selectCorrection, addCorrectionDefinition } = require('./ledger-correction-proposal.service');
+const { selectLedgerDeletion, deleteLedgerEntryDefinition } = require('./ledger-deletion-proposal.service');
 const { selectDisputeContribution, raiseDisputeDefinition } = require('./dispute-raise-proposal.service');
 const { selectDisputeResolution, resolveDisputeDefinition } = require('./dispute-resolve-proposal.service');
 const { selectDisputeNote, addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
@@ -82,6 +83,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const correctionSelection = input.data.selected_ledger_correction === undefined ? undefined
     : await selectCorrection({ context: actorContext,
       containerId: input.data.selected_ledger_correction.container_id, entryId: input.data.selected_ledger_correction.entry_id });
+  const deletionSelection = input.data.selected_ledger_deletion === undefined ? undefined
+    : await selectLedgerDeletion({ context: actorContext,
+      containerId: input.data.selected_ledger_deletion.container_id, entryId: input.data.selected_ledger_deletion.entry_id });
   const disputeSelection = input.data.selected_dispute_entry === undefined ? undefined
     : await selectDisputeContribution({ context: actorContext,
       containerId: input.data.selected_dispute_entry.container_id, entryId: input.data.selected_dispute_entry.entry_id });
@@ -108,6 +112,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(ledgerSelection ? [createLedgerEntryDefinition] : []),
       ...(ledgerEntrySelection ? [confirmLedgerEntryDefinition] : []),
       ...(correctionSelection ? [addCorrectionDefinition] : []),
+      ...(deletionSelection ? [deleteLedgerEntryDefinition] : []),
       ...(disputeSelection ? [raiseDisputeDefinition] : []),
       ...(disputeResolutionSelection ? [resolveDisputeDefinition] : []),
       ...(disputeNoteSelection ? [addDisputeNoteDefinition] : []),
@@ -126,6 +131,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(ledgerSelection ? { ledgerSelection } : {}),
     ...(ledgerEntrySelection ? { ledgerEntrySelection } : {}),
     ...(correctionSelection ? { correctionSelection } : {}),
+    ...(deletionSelection ? { deletionSelection } : {}),
     ...(disputeSelection ? { disputeSelection } : {}),
     ...(disputeResolutionSelection ? { disputeResolutionSelection } : {}),
     ...(disputeNoteSelection ? { disputeNoteSelection } : {}),
@@ -138,6 +144,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : [createContainerDefinition.name, createMemberDefinition.name].includes(name) ? undefined
         : name === confirmLedgerEntryDefinition.name ? ledgerEntrySelection
         : name === addCorrectionDefinition.name ? correctionSelection
+        : name === deleteLedgerEntryDefinition.name ? deletionSelection
         : name === raiseDisputeDefinition.name ? disputeSelection
         : name === resolveDisputeDefinition.name ? disputeResolutionSelection
         : name === addDisputeNoteDefinition.name ? disputeNoteSelection
