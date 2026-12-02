@@ -7,6 +7,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { authService } from '@/services/auth.service';
 import { consumePushWorkspaceParam } from '@/pwa/pushDeepLink';
+import { classifyBootError } from '@/pwa/bootError';
+import { ConnectionProblem } from '@/components/pwa/ConnectionProblem';
 import type { User, Membership } from '@/types/models';
 
 function removeSplash(cb: () => void) {
@@ -20,8 +22,9 @@ function removeSplash(cb: () => void) {
   }
 }
 
-function AppBootstrap() {
+export function AppBootstrap() {
   const [ready, setReady] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const { session, setDbUser, clear } = useAuthStore();
   const { activeWorkspaceId, setActive } = useWorkspaceStore();
 
@@ -58,7 +61,11 @@ function AppBootstrap() {
         }
       } catch (err) {
         console.error('[Kith] Boot error:', err);
-        clear();
+        // Only a rejected session ends the session. Being offline (the normal
+        // way to open an installed app without signal) or a 5xx must not
+        // sign the user out.
+        if (classifyBootError(err) === 'auth') clear();
+        else setUnreachable(true);
       } finally {
         clearTimeout(hardTimeout);
         finish();
@@ -71,6 +78,7 @@ function AppBootstrap() {
   }, []);
 
   if (!ready) return null;
+  if (unreachable) return <ConnectionProblem onRetry={() => window.location.reload()} />;
   return <RouterProvider router={router} />;
 }
 
