@@ -52,6 +52,7 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `add_participants` | 3 | One active non-proxy member in an active event | Bounded exact sets, recurring, approved proxy/target cases |
 | `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Separate reassignment/batch tools; proxy eligibility decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
+| `delete_proof` | 4 | Owner (unconfirmed) / admin (also confirmed) removal of one exact attached proof record; conditional UPDATE bound to exact proofs; file and status unchanged | Disputed/resolved entries (stricter than service), file deletion, upload/finalization; live-DB proof of the proofs predicate |
 | `delete_ledger_entry` | 4 | Owner/admin hard delete of a pending/proof-uploaded base-currency contribution and its proof records; conditional DELETE; typed confirmation; files kept in storage | Confirmed/disputed/resolved entries, expenses; storage cleanup; live-DB proof of the proofs predicate |
 | `add_correction` | 4 | Additional positive confirmed correction linked to a confirmed base-currency event contribution; typed confirmation; stable key; unchanged original | Recurring/cycle sources, corrections of corrections, negative/reversal, proxies; atomic source lock needs an RPC decision |
 | `raise_dispute` | 4 | Own confirmed positive base-currency event contribution | Reviewed transaction; recurring and approved on-behalf/proxy cases |
@@ -77,7 +78,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [ ] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [ ] Tier 3 invitations: `create_invite`.
-- [ ] Tier 4 ledger: on-behalf/proxy `create_ledger_entry` (checkpoint), `delete_proof`.
+- [ ] Tier 4 ledger: on-behalf/proxy `create_ledger_entry` (checkpoint).
 - [ ] Tier 4 targets: `set_target`, `override_cycle`.
 - [ ] Tier 4 tasks: `override_task_status`, `delete_task`.
 - [ ] Tier 4 lifecycle: `delete_container`, `complete_container`, `delete_member`,

@@ -1009,6 +1009,36 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Proof removal
+
+The current `selected_ledger_proof` (`{ container_id, entry_id, proof_index }`,
+position 0–9) enables Tier 4 `delete_proof`. It takes no model arguments and
+removes the metadata record of exactly that one attached proof.
+
+It is never an upload, replacement or finalization, never deletes the stored file
+(the ordinary removal does not either), and never changes the entry's amounts or
+status. Removing the last proof leaves a `proof_uploaded` status unchanged (as the
+ordinary removal does); the card states `entry_status_unchanged` and how many
+proofs remain.
+
+Who and when: a member may remove proofs only from their own `pending` or
+`proof_uploaded` contribution; an admin may also remove them from a `confirmed`
+contribution (proofs are exempt from the ledger lock). `disputed` and `resolved`
+entries are evidence of a dispute and are refused by the agent even for admins
+(stricter than the ordinary service). Non-crypto base-currency contributions in
+active money-enabled containers only.
+
+The position is positional and unstable, so the card binds the exact proof
+(path-free name, size, type, uploader, time), the full list and SHA-256 digests of
+the stored proofs before and after. Approval is followed by a separate typed
+`confirm`. Execution issues one conditional `UPDATE ... RETURNING` that sets only
+`proofs` and carries every reviewed field plus the exact stored proofs, so any
+added, removed, replaced or reordered attachment makes it a no-op (stale). The
+returned row is verified (remaining proofs and digest, all other fields
+unchanged) before a path-free result is reported. There is no idempotency key, so
+an uncertain outcome is indeterminate and never replayed. Same residual as entry
+deletion: the proofs predicate needs a live-database check.
+
 ## Ledger entry deletion
 
 The current `selected_ledger_deletion` (`{ container_id, entry_id }`) enables
