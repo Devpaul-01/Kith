@@ -6,6 +6,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { authService } from '@/services/auth.service';
+import { consumePushWorkspaceParam } from '@/pwa/pushDeepLink';
 import type { User, Membership } from '@/types/models';
 
 function removeSplash(cb: () => void) {
@@ -51,6 +52,8 @@ function AppBootstrap() {
             if (!activeWorkspaceId && result.memberships?.length === 1) {
               setActive(result.memberships[0].workspace_id);
             }
+            // Opened from a push notification while the app was closed
+            consumePushWorkspaceParam(result.memberships ?? [], setActive);
           }
         }
       } catch (err) {
