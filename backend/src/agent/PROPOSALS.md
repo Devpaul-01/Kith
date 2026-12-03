@@ -1009,6 +1009,48 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Groups
+
+Three admin-only Tier 3 tools manage groups. Each target comes only from the
+client's explicit selection in the same request, never from the model, IDs in
+prose, searches, history or receipts, and the exact member set is bounded to 25.
+
+| Selection | Tool | Model supplies |
+| --- | --- | --- |
+| `selected_group_creation: { member_ids }` (may be empty) | `create_group` | `name` (1–80), optional `description` (≤300) |
+| `selected_group: { group_id }` | `update_group` | `name` and/or `description` (null or empty clears) |
+| `selected_group_members: { group_id, member_ids }` | `add_group_members` | nothing |
+
+The ordinary HTTP group functions are unchanged. The reviewed variants differ on
+purpose: every selected member must exist, unremoved, in this workspace, and an
+invalid member **rejects** the request instead of being skipped or counted as
+success (the ordinary add counts invalid members as "already in group"). Inactive
+and proxy members are shown with their flags, since the ordinary service allows
+them. Duplicate IDs are rejected. Group names need not be unique.
+
+- **create_group.** The group is created with the proposal's ID as its primary
+  key, so a repeated request finds the same row instead of creating a second
+  group. Members are inserted with `ignoreDuplicates` and the written set must
+  equal the reviewed set. If the member write fails definitively, the group created
+  moments ago is deleted so the request is all-or-nothing; if that cleanup also
+  fails, or a connection is lost mid-write, the outcome is indeterminate and never
+  replayed. The ordinary create only logs member failures and leaves an empty
+  group.
+- **update_group.** Version-guarded: the UPDATE carries the reviewed `updated_at`,
+  so any concurrent edit makes it a no-op (stale). Updates identical to the current
+  values are rejected up front.
+- **add_group_members.** Members already in the group are listed on the card and
+  reported as already in the group, never as added; at least one must be new. After
+  the write every selected member must be present. If a concurrent writer added one
+  first, the added/already split may differ from the card but the selected set and
+  total may not.
+
+Receipts and audits (`group.created`, `group.updated`, `group.members_added`) come
+from verified rows. Removing members and deleting groups are not available here.
+
+Residual: a reviewed member can be removed between the final read and the write,
+and group creation is not one database transaction; closing both needs an RPC.
+
 ## Proof removal
 
 The current `selected_ledger_proof` (`{ container_id, entry_id, proof_index }`,

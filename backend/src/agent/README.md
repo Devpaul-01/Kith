@@ -93,6 +93,12 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+`selected_group_creation`, `selected_group` and `selected_group_members` enable the
+admin-only Tier 3 tools `create_group`, `update_group` and `add_group_members`: exact
+bounded member sets, invalid members rejected (not skipped), already-members reported
+as already in the group, version-guarded updates and an all-or-nothing, ID-idempotent
+creation.
+
 The current `selected_ledger_proof` enables Tier 4 `delete_proof`: removes the record
 of one exact attached proof (never the stored file, never the entry status) for the
 owner of an unconfirmed contribution or an admin, via a conditional UPDATE bound to
