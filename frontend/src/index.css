@@ -3,4 +3,6 @@
 @tailwind components;
 @tailwind utilities;
 @layer base{html{font-family:'Plus Jakarta Sans',system-ui,sans-serif;}body{@apply bg-surface-page text-text-primary;}*{-webkit-tap-highlight-color:transparent;}}
+/* Installed app (display-mode: standalone): a pull-to-refresh would reload the page and discard unsaved form input. */
+@media (display-mode: standalone){html,body{overscroll-behavior-y:none;}}
 @layer utilities{.line-clamp-1{overflow:hidden;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;}.line-clamp-2{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}}

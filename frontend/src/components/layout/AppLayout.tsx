@@ -11,7 +11,11 @@ import { Spinner } from '@/components/ui/Spinner';
 
 export function AppLayout() {
   return (
-    <div className="flex h-screen overflow-hidden bg-surface-page">
+    <div
+      className="flex h-dvh overflow-hidden bg-surface-page"
+      // viewport-fit=cover draws under the notch / home indicator in the installed app; keep content clear of them.
+      style={{ paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
       <NetworkStatusBanner />
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
