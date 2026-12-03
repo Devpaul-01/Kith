@@ -69,6 +69,15 @@ const {
   groupUpdatePlan, groupUpdateResultMatches, groupMembersPlanSchema, groupMembersResultSchema,
   groupMembersParameters, groupMembersContextMatches, groupMembersPlan, groupMembersResultMatches,
 } = require('../../validators/group.validator');
+const {
+  groupDeletionPlanSchema, groupDeletionResultSchema, groupDeletionPlan, groupDeletionParametersFromSelection,
+  groupDeletionResultMatches,
+} = require('../../validators/group.validator');
+const {
+  inviteTargetSchema, inviteRevocationArgumentsSchema, inviteRevocationContextSchema, inviteRevocationPlanSchema,
+  inviteRevocationResultSchema, inviteRevocationParametersFromSelection, inviteRevocationPlan,
+  inviteRevocationContextMatches, inviteRevocationResultMatches,
+} = require('../../validators/invite.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
@@ -684,6 +693,18 @@ const addGroupMembersProposalSchema = z.object({
   parameters: addGroupMembersParametersSchema, before: groupMembersContextSchema, after: groupMembersPlanSchema,
   expires_at: z.string().datetime(),
 }).strict();
+const REVOKE_INVITE_SUMMARY = 'Revoke the selected unused invite link so it can no longer be used to join the workspace. The link itself is never shown.';
+const DELETE_GROUP_SUMMARY = 'Permanently delete the selected group and its memberships. Members, containers and participants are not changed.';
+const revokeInviteProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('revoke_invite'), tier: z.literal(4), summary: z.literal(REVOKE_INVITE_SUMMARY),
+  parameters: inviteTargetSchema, before: inviteRevocationContextSchema, after: inviteRevocationPlanSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
+const deleteGroupProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('delete_group'), tier: z.literal(4), summary: z.literal(DELETE_GROUP_SUMMARY),
+  parameters: groupTargetSchema, before: groupContextSchema, after: groupDeletionPlanSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addDisputeNoteProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_dispute_note'), tier: z.literal(2),
   summary: z.literal(DISPUTE_NOTE_SUMMARY), parameters: disputeNoteParametersSchema,
@@ -755,6 +776,8 @@ const proposalSchema = z.union([
   createGroupProposalSchema,
   updateGroupProposalSchema,
   addGroupMembersProposalSchema,
+  revokeInviteProposalSchema,
+  deleteGroupProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   reassignTaskProposalSchema,
@@ -878,6 +901,16 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(groupMembersPlan(value.before)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group member addition mismatch' });
   }
+  if (value.tool === 'revoke_invite'
+      && (value.parameters.invite_id !== value.before.invite_id || !inviteRevocationContextMatches(value.before)
+        || JSON.stringify(value.after) !== JSON.stringify(inviteRevocationPlan(value.before)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invite revocation mismatch' });
+  }
+  if (value.tool === 'delete_group'
+      && (value.parameters.group_id !== value.before.group_id
+        || JSON.stringify(value.after) !== JSON.stringify(groupDeletionPlan(value.before)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group deletion mismatch' });
+  }
   if (value.tool === 'add_dispute_note'
       && (value.parameters.dispute_id !== value.before.dispute.dispute_id
         || (value.before.member_role !== 'admin' && value.before.dispute.raised_by !== value.before.actor_member_id)
@@ -951,6 +984,8 @@ const proposalResultSchema = z.union([
   groupCreationResultSchema,
   groupUpdateResultSchema,
   groupMembersResultSchema,
+  inviteRevocationResultSchema,
+  groupDeletionResultSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   taskReassignResultSchema,
@@ -1044,6 +1079,12 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'delete_ledger_entry'
       && !deletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger deletion result mismatch' });
+  } else if (record.proposal.tool === 'revoke_invite'
+      && !inviteRevocationResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invite revocation result mismatch' });
+  } else if (record.proposal.tool === 'delete_group'
+      && !groupDeletionResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group deletion result mismatch' });
   } else if (record.proposal.tool === 'create_group'
       && (!groupCreationResultMatches(record.proposal, record.result) || record.result.group_id !== record.proposal.id)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group creation result mismatch' });
@@ -1137,6 +1178,12 @@ const proofDeletionStatusFields = z.object({
 const groupCreationStatusFields = z.object({ ...commonStatusFields, tool: z.literal('create_group'), group_id: z.string().uuid() }).strict();
 const groupUpdateStatusFields = z.object({ ...commonStatusFields, tool: z.literal('update_group'), group_id: z.string().uuid() }).strict();
 const groupMembersStatusFields = z.object({ ...commonStatusFields, tool: z.literal('add_group_members'), group_id: z.string().uuid() }).strict();
+const inviteRevocationStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('revoke_invite'), invite_id: z.string().uuid(),
+}).strict();
+const groupDeletionStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('delete_group'), group_id: z.string().uuid(),
+}).strict();
 const disputeNoteStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_dispute_note'), dispute_id: z.string().uuid(),
 }).strict();
@@ -1254,6 +1301,16 @@ const proposalStatusSchema = z.union([
   }).refine((value) => value.entry_id === value.result.entry_id && value.container_id === value.result.container_id
       && value.proof_index === value.result.removed_proof_index,
   'Proof removal receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => inviteRevocationStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => inviteRevocationStatusFields.extend({
+    status: z.literal(status), result: inviteRevocationResultSchema,
+  }).refine((value) => value.invite_id === value.result.invite_id, 'Invite revocation receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => groupDeletionStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => groupDeletionStatusFields.extend({
+    status: z.literal(status), result: groupDeletionResultSchema,
+  }).refine((value) => value.group_id === value.result.group_id, 'Group deletion receipt target mismatch')),
   ...incompleteStatuses.map((status) => groupCreationStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => groupCreationStatusFields.extend({
     status: z.literal(status), result: groupCreationResultSchema,
@@ -1318,6 +1375,11 @@ module.exports = {
   CREATE_GROUP_SUMMARY, UPDATE_GROUP_SUMMARY, ADD_GROUP_MEMBERS_SUMMARY,
   groupCreationResultSchema, groupUpdateResultSchema, groupMembersResultSchema,
   groupCreationResultMatches, groupUpdateResultMatches, groupMembersResultMatches,
+  groupDeletionPlanSchema, groupDeletionResultSchema, groupDeletionPlan, groupDeletionParametersFromSelection,
+  groupDeletionResultMatches, DELETE_GROUP_SUMMARY,
+  inviteTargetSchema, inviteRevocationArgumentsSchema, inviteRevocationContextSchema, inviteRevocationPlanSchema,
+  inviteRevocationResultSchema, inviteRevocationParametersFromSelection, inviteRevocationPlan,
+  inviteRevocationContextMatches, inviteRevocationResultMatches, REVOKE_INVITE_SUMMARY,
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
   resolveDisputeArgumentsSchema, resolveDisputeParametersSchema, resolveDisputeAfterSchema, resolveDisputeResultSchema,
   resolveDisputeParametersFromArgs, resolveDisputeAfter, resolveDisputeResultMatches, DISPUTE_RESOLVE_SUMMARY,
