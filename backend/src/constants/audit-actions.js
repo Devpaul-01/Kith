@@ -41,6 +41,7 @@ const AUDIT_ACTIONS = Object.freeze({
 
   // Members
   MEMBER_CREATED:  'member.created',
+  MEMBER_UPDATED:  'member.updated',
   MEMBER_INVITED:  'member.invited',
   MEMBER_ACCEPTED: 'member.accepted',
   MEMBER_REMOVED:  'member.removed',
@@ -90,6 +91,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.WORKSPACE_DELETED]:                'deleted workspace',
   [AUDIT_ACTIONS.WORKSPACE_ANNOUNCEMENT_SENT]:      'sent an announcement',
   [AUDIT_ACTIONS.MEMBER_CREATED]:                   'added a member',
+  [AUDIT_ACTIONS.MEMBER_UPDATED]:                   'updated a member',
   [AUDIT_ACTIONS.MEMBER_INVITED]:                   'invited a new member',
   [AUDIT_ACTIONS.MEMBER_ACCEPTED]:                  'joined the workspace',
   [AUDIT_ACTIONS.MEMBER_REMOVED]:                   'removed a member',

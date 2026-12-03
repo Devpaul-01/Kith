@@ -11,6 +11,10 @@ const {
   memberCreationDataSchema, memberCreationContextSchema,
   memberCreationStateSchema, buildMemberCreationState,
 } = require('../validators/member-creation.validator');
+const {
+  MEMBER_UPDATE_FIELDS, memberUpdateCallerSchema, memberUpdateContextSchema, memberUpdateReadRowSchema,
+  memberUpdateChangesSchema, memberUpdateResultSchema, memberUpdateRowSchema, memberUpdateChanges,
+} = require('../validators/member-update.validator');
 const audit = require('./audit.service');
 const notification = require('./notification.service');
 const logger = require('../utils/logger');
@@ -420,6 +424,103 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
   return member;
 }
 
+const memberUpdateUnavailable = () => new AppError('Member update information is unavailable. Please try again.', 503, 'MEMBER_UPDATE_UNAVAILABLE');
+const MEMBER_UPDATE_READ_COLUMNS = 'id, workspace_id, user_id, display_name, relationship_to_head, relationship_category, date_of_birth, admin_notes, role, is_proxy, is_active, updated_at, deleted_at';
+
+/** Fresh admin authority and the editable snapshot of one explicitly selected active member. */
+async function getMemberUpdateContext({ workspaceId, memberId, callerId, userId }) {
+  if (!memberUpdateCallerSchema.safeParse({ workspaceId, memberId, callerId, userId }).success) {
+    throw new ValidationError('Invalid member update context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw memberUpdateUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+        || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+      throw memberUpdateUnavailable();
+    }
+    return response.data;
+  };
+  const actorRaw = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active admin membership required');
+  const actor = memberCreationActorSchema.safeParse(actorRaw);
+  if (!actor.success) throw memberUpdateUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || actor.data.role !== 'admin' || !actor.data.is_active || actor.data.is_proxy || actor.data.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const row = await read(() => supabaseAdmin.from('workspace_members').select(MEMBER_UPDATE_READ_COLUMNS)
+    .eq('id', memberId).eq('workspace_id', workspaceId).eq('is_active', true).is('deleted_at', null).maybeSingle());
+  if (!row) throw new NotFoundError('Member not found');
+  const parsed = memberUpdateReadRowSchema.safeParse(row);
+  if (!parsed.success || parsed.data.id !== memberId || parsed.data.workspace_id !== workspaceId) throw memberUpdateUnavailable();
+  const { id, workspace_id: _workspaceId, user_id: linkedUser, is_active: _active, deleted_at: _deleted, ...fields } = parsed.data;
+  const selected = memberUpdateContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    member: { member_id: id, ...fields, relationship_category: fields.relationship_category ?? 'other', has_linked_account: linkedUser !== null },
+  });
+  if (!selected.success) throw memberUpdateUnavailable();
+  return selected.data;
+}
+
+/**
+ * Applies exactly the reviewed metadata changes to exactly the reviewed member
+ * version with one conditional update. Zero matched rows prove nothing was
+ * written (stale); any error, unverifiable result or failed audit afterwards is
+ * uncertain and is never retried.
+ */
+async function updateReviewedMember({ workspaceId, memberId, expected, changes, actorCtx, proposalId, now = new Date() }) {
+  const reviewed = memberUpdateContextSchema.safeParse(expected);
+  const requested = memberUpdateChangesSchema.safeParse(changes);
+  const invalid = () => new ValidationError('Valid reviewed member update details are required');
+  if (!reviewed.success || !requested.success || reviewed.data.workspace_id !== workspaceId
+      || reviewed.data.member.member_id !== memberId || actorCtx?.actorMemberId !== reviewed.data.actor_member_id) throw invalid();
+  let expectedChanges;
+  try { expectedChanges = memberUpdateChanges(reviewed.data, requested.data); } catch { throw invalid(); }
+  if (JSON.stringify(expectedChanges) !== JSON.stringify(requested.data)) throw invalid();
+
+  const current = reviewed.data.member;
+  const changedFields = MEMBER_UPDATE_FIELDS.filter((field) => expectedChanges[field] !== undefined);
+  let response;
+  try {
+    response = await supabaseAdmin.from('workspace_members')
+      .update({ ...expectedChanges, updated_at: now.toISOString() })
+      .eq('id', memberId).eq('workspace_id', workspaceId).eq('is_active', true)
+      .eq('updated_at', current.updated_at).is('deleted_at', null)
+      .select(['id', 'is_active', 'updated_at', ...changedFields].join(', ')).maybeSingle();
+  } catch { throw memberUpdateUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The member changed and can no longer be updated');
+  }
+  const row = memberUpdateRowSchema.safeParse(response?.error === null ? response.data : undefined);
+  if (!row.success || row.data.id !== memberId
+      || !changedFields.every((field) => JSON.stringify(row.data[field] ?? null) === JSON.stringify(expectedChanges[field]))) {
+    throw memberUpdateUnavailable();
+  }
+
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.MEMBER_UPDATED, targetType: 'workspace_member',
+      targetId: memberId, required: true, metadata: { fields: changedFields, agent_initiated: true, proposal_id: proposalId } });
+    const profileRows = changedFields.map((field) => ({
+      workspace_member_id: memberId, changed_by: reviewed.data.actor_member_id, field_name: field,
+      old_value: current[field] != null ? String(current[field]) : null,
+      new_value: expectedChanges[field] != null ? String(expectedChanges[field]) : null,
+      change_source: 'admin',
+    }));
+    const history = await supabaseAdmin.from('member_profile_audit').insert(profileRows).select('id');
+    if (!history || history.error !== null || !Array.isArray(history.data) || history.data.length !== profileRows.length) {
+      throw memberUpdateUnavailable();
+    }
+  } catch { throw memberUpdateUnavailable(); }
+
+  const result = memberUpdateResultSchema.safeParse({ member_id: row.data.id, changes: expectedChanges, updated_at: row.data.updated_at });
+  if (!result.success) throw memberUpdateUnavailable();
+  return result.data;
+}
+
 async function deleteMember({ workspaceId, memberId, callerMemberId, force, workspaceName, actorCtx }) {
   const { data: target, error: fetchErr } = await supabaseAdmin
     .from('workspace_members').select('*, users:user_id(id)').eq('id', memberId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
@@ -551,6 +652,8 @@ module.exports = {
   createMember,
   getMember,
   updateMember,
+  getMemberUpdateContext,
+  updateReviewedMember,
   deleteMember,
   getProfileHistory,
   getContributionSummary,
