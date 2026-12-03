@@ -231,6 +231,23 @@ does not follow a dated release cadence.
   Previously `updateEntry` only checked that the new value was a UUID,
   letting an admin reassign a pending entry to an invalid contributor.
 
+- **Decimal money is summed exactly.** Ledger and target amounts are
+  `numeric(15,2)` but were summed in JavaScript with `parseFloat` and `+`,
+  so `0.70 + 0.10` came out as `0.7999999999999999`. That drift flipped
+  real decisions: a member who paid a target in installments could be seen
+  as underpaid (about 13% of three-installment cases), triggering phantom
+  cycle carry-forwards (rejected by `CHECK (amount > 0)`), "amount
+  remaining" reminders, overdue flags, and `partial` instead of `paid`
+  statuses, and responses carried values like `4500.599999999999`. All
+  summations now use `utils/money.js` (integer cents, converted back once),
+  with regression tests that fail on the old code.
+- **Dead FCM tokens are dropped instead of retried forever.** A
+  `registration-token-not-registered` / `invalid-registration-token` error
+  now clears that exact token (scoped to the user so a freshly registered
+  one is never wiped), records the delivery as failed, and does not
+  re-throw, rather than leaving the token in place and re-failing every
+  notification.
+
 ## Architecture
 
 - **`workspace.routes.js` is split into one small Router per resource**
@@ -334,3 +351,16 @@ does not follow a dated release cadence.
   and non-cascading children) over a direct connection with
   `session_replication_role = 'replica'`, test-only, so seeded data no
   longer accumulates and the database triggers stay untouched for the app.
+- **Installable PWA with web push.** Manifest, icons, iOS launch images, an
+  app-shell service worker, install and update prompts, an offline screen,
+  and a working Firebase web push client (previously only a commented-out
+  stub). The app-shell worker only handles same-origin `GET` requests for
+  static assets and a fixed-key HTML shell; API traffic is never cached.
+  Opening the installed app offline no longer signs the user out, and a
+  page whose code a deploy removed shows a plain message instead of a stack
+  trace. A self-contained browser e2e suite (`npm run test:e2e:pwa`) covers
+  install, offline, update, privacy and push flows.
+- **`DELETE /auth/push-token`**, called on logout and when push is turned
+  off, plus exclusive token registration: a token is released from any other
+  account before being assigned, so a shared browser can't deliver one
+  user's notifications to the next.

@@ -429,6 +429,24 @@ The `frontend/` app is a Vite + React 18 + TypeScript single-page app that talks
 
 Route access is layered through composed guards (`ProtectedRoute` → `ProfileGuard` → `WorkspaceGuard` → `AdminRoute`) that mirror the backend's own `requireAuth` → `requireMembership` → `requireAdmin` chain conceptually — though the frontend guard is a UX convenience, not a security boundary; the backend middleware remains the actual enforcement point. The frontend consumes the versioned backend API rather than embedding domain logic in the UI; see [ARCHITECTURE.md §24](ARCHITECTURE.md#24-frontend-architecture) for the full stack-level breakdown, including the project structure and boot-sequence details.
 
+### Installable app (PWA) and web push
+
+The frontend is an installable Progressive Web App with Firebase Cloud Messaging web push.
+
+**Configuration.** Both are optional and degrade gracefully: with the `VITE_FIREBASE_*` variables in `frontend/.env.example` unset, the push toggle explains that push isn't set up and everything else works. The PWA itself needs no configuration. Push needs the Firebase web app config plus the Web Push certificate key (`VITE_FIREBASE_VAPID_KEY`); the backend half is the existing `FIREBASE_SERVICE_ACCOUNT`.
+
+**Hosting.** Service workers are only registered in production builds (`npm run build && npm run preview` to try one locally; `npm run dev` deliberately has none, since a worker would serve stale modules). `frontend/vercel.json` sets the headers that make updates work (`no-cache` on `sw.js` and `firebase-messaging-sw.js`, immutable caching on `/assets/*`) and keeps the SPA rewrite from swallowing missing assets. On another host, replicate those headers and serve `sw.js`, `firebase-messaging-sw.js`, and `manifest.webmanifest` from the site root. HTTPS is required (localhost is exempt).
+
+**Two service workers, two scopes.** `/sw.js` (scope `/`) is the app-shell worker. `/firebase-messaging-sw.js` is registered at the FCM default scope (`/firebase-cloud-messaging-push-scope`), so the two never compete for control of the page. Both are built by `frontend/vite.sw-plugin.ts` from `frontend/src/sw/`.
+
+**What is, and is not, cached.** Kith handles personal financial data, so the app-shell worker is deliberately *not* a data cache. It only ever handles same-origin `GET` requests for the HTML shell, the offline page, and content-hashed `/assets/*`. API calls (cross-origin, `/v1/*`, anything carrying `Authorization`) never touch it, and the shell is stored under one fixed key so invite and public-token URLs are never written to a cache. Opening the app offline shows an offline screen rather than stale financial data, and does not sign you out.
+
+**Updates.** A new deploy installs in the background and the user is asked to reload (no surprise reload mid-form). If an old tab asks for a page whose code a deploy removed, it shows a plain "Kith has been updated" screen instead of a stack trace.
+
+**Push behaviour.** The permission prompt only ever appears when the user taps the switch in *Settings → Notifications* (or Profile). The backend stores **one push token per account**, so enabling push on a device moves notifications to that device (the UI says so). Signing out detaches the device's token, and a token FCM reports as dead is dropped server-side. Opening a notification deep-links to the right page and workspace, and while the app is visible, pushes arrive as an in-app alert. iPhone/iPad only deliver web push to an app installed to the Home Screen (iOS 16.4+); the UI says so.
+
+**Tests.** `npm test` covers the logic (including the service workers against fakes). `npm run test:e2e:pwa` builds a production bundle, serves it, and drives real Chromium through install, offline, update, privacy and push flows with the backend and Google endpoints mocked (it needs no database or Firebase project). The PWA icons and iOS launch images are placeholders generated from the brand colours by `frontend/scripts/generate-pwa-assets.py`; replace the PNGs in `frontend/public/icons` and `frontend/public/splash` with real artwork (same names and sizes).
+
 ---
 
 ## Trade-offs & Known Limitations
@@ -439,6 +457,8 @@ Route access is layered through composed guards (`ProtectedRoute` → `ProfileGu
 - **Idempotency-key uniqueness is workspace-scoped, not global**, and the 10-minute duplicate-detection window is a heuristic, not a guarantee — a legitimate contribution submitted twice, 11 minutes apart with no idempotency key, will create two entries. A conscious choice: false positives on a genuine second contribution would be more harmful than an occasional true duplicate needing manual correction. (Independently verified under concurrency — see [Measured, Not Assumed](#measured-not-assumed).)
 - **Concurrency correctness experiments are single-process.** M1/M2 in [Measured, Not Assumed](#measured-not-assumed) fire concurrent requests from one Node process against a local stack — an appropriate scope for DB-transaction-level correctness questions, but not a substitute for a true multi-process/distributed load test.
 - **Service-role Postgres access, not RLS, is the enforcement boundary** (see [Security Highlights](#security-highlights)) — correct as long as the service-role key stays server-side and the middleware chain is never bypassed, but there's no independent database-layer backstop today.
+- **One push device per account.** `users.push_token` holds a single token, so push goes to the most recently enabled device; there is no multi-device fan-out. Supporting several devices would need a token table and delivery changes in `notification_delivery.service.js`.
+- **Money is summed in integer cents in application code** (`backend/src/utils/money.js`), which assumes every currency is stored at two decimal places (the schema's `numeric(15,2)`). A currency with a different minor-unit exponent would need the scale to become per-currency.
 
 Further reading: [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design and every documented trade-off, and [PRODUCT_OVERVIEW.md](PRODUCT_OVERVIEW.md) for the complete feature and product-decision reference.
 
