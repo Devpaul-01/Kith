@@ -487,6 +487,36 @@ async function updateReviewedGroup({ workspaceId, groupId, actorMemberId, actorC
   return { group: group.data };
 }
 
+/** Deletes the reviewed group only while its version is unchanged; an uncertain outcome is never replayed. */
+async function deleteReviewedGroup({ workspaceId, groupId, actorMemberId, actorCtx, reviewedDeletion }) {
+  const reviewed = reviewedSchema(groupContextSchema).safeParse(reviewedDeletion);
+  if (!reviewed.success || !callerSchema.safeParse({ workspaceId, callerId: actorMemberId, userId: reviewed.data?.userId }).success) {
+    throw new ValidationError('Invalid reviewed group deletion');
+  }
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.group_id !== groupId || expected.actor_member_id !== actorMemberId) {
+    throw new ForbiddenError('Group deletion must use the reviewed workspace, group and admin');
+  }
+  await freshOrConflict(() => getGroupContext({ workspaceId, groupId, callerId: actorMemberId, userId: reviewed.data.userId }),
+    expected, 'The group or its members changed since review');
+
+  let response;
+  try {
+    response = await supabaseAdmin.from('groups').delete().eq('id', groupId).eq('workspace_id', workspaceId)
+      .eq('updated_at', expected.updated_at).select(GROUP_ROW_COLUMNS);
+  } catch { throw groupIndeterminate(); }
+  if (response.error) throw groupUnavailable();
+  if (!Array.isArray(response.data)) throw groupIndeterminate();
+  if (response.data.length === 0) throw new ConflictError('The group changed since review');
+  const group = groupRowSchema.safeParse(response.data[0]);
+  if (response.data.length !== 1 || !group.success || group.data.id !== groupId || group.data.workspace_id !== workspaceId
+      || group.data.name !== expected.name || group.data.updated_at !== expected.updated_at) throw groupIndeterminate();
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_DELETED, targetType: 'group', targetId: groupId,
+    metadata: { name: group.data.name, memberships_at_review: expected.member_count } });
+  return { group: group.data };
+}
+
 /** Fresh admin-scoped context for adding an exact, valid member set to one group. */
 async function getGroupMembersContext({ workspaceId, groupId, memberIds, callerId, userId }) {
   await assertGroupAdmin({ workspaceId, callerId, userId });
@@ -547,5 +577,5 @@ async function addReviewedGroupMembers({ workspaceId, groupId, actorMemberId, ac
 module.exports = {
   listGroups, createGroup, getGroup, updateGroup, addGroupMembers, removeGroupMember, deleteGroup,
   getGroupCreationContext, createReviewedGroup, getGroupContext, updateReviewedGroup,
-  getGroupMembersContext, addReviewedGroupMembers,
+  getGroupMembersContext, addReviewedGroupMembers, deleteReviewedGroup,
 };
