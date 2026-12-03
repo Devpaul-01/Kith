@@ -26,6 +26,9 @@ function describeDispute(dispute) {
 function describeContainer(container) {
   return { title: clip(container.name, 200) || 'Untitled', subtitle: join(container.container_type, container.status) };
 }
+function describeMember(member) {
+  return { title: clip(member.display_name, 200) || 'Unnamed member', subtitle: join(member.role, member.is_proxy ? 'proxy' : null) };
+}
 function describeAssignment({ primary: container, secondary: member }) {
   return { title: clip(container.name, 200) || 'Untitled', subtitle: join(member ? `Assign to ${member.display_name}` : 'Unassigned') };
 }
@@ -70,6 +73,7 @@ function table() {
   const { selectDisputeNote } = require('./dispute-note-proposal.service');
   const { selectContainerArchive } = require('./container-archive-proposal.service');
   const { selectContainerUpdate } = require('./container-update-proposal.service');
+  const { selectMemberUpdate } = require('./member-update-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -136,6 +140,10 @@ function table() {
     update_container: { tool: tool('update_container'), field: 'selected_container_update', key: 'containerUpdateSelection', autoBind: true,
       strong: ['exact'], search: containerSearch, select: (context, c) => selectContainerUpdate({ context, containerId: c.id }),
       payload: (c) => ({ container_id: c.id }), describe: describeContainer },
+    // Profile edits are reviewed on a card before approval; only an exact display-name match binds automatically.
+    update_member: { tool: tool('update_member'), field: 'selected_member_update', key: 'memberUpdateSelection', autoBind: true,
+      strong: ['exact'], search: memberSearch, select: (context, m) => selectMemberUpdate({ context, memberId: m.id }),
+      payload: (m) => ({ member_id: m.id }), describe: describeMember },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },

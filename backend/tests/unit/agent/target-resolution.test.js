@@ -16,6 +16,7 @@ const participantProposal = require('../../../src/agent/services/participant-add
 const ledgerProposal = require('../../../src/agent/services/ledger-proposal.service');
 const archiveProposal = require('../../../src/agent/services/container-archive-proposal.service');
 const updateProposal = require('../../../src/agent/services/container-update-proposal.service');
+const memberUpdateProposal = require('../../../src/agent/services/member-update-proposal.service');
 const reassignProposal = require('../../../src/agent/services/task-reassign-proposal.service');
 const ledgerConfirmProposal = require('../../../src/agent/services/ledger-confirmation-proposal.service');
 const { resolveTarget } = require('../../../src/agent/services/target-resolution.service');
@@ -416,5 +417,34 @@ describe('update_container', () => {
   it('is unavailable to members and asks for details when none were given', async () => {
     await expect(resolveTarget({ context: actor, purpose: 'update_container', query: 'Wedding' })).resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
     await expect(resolveTarget({ context: admin, purpose: 'update_container' })).resolves.toEqual({ kind: 'needs_details' });
+  });
+});
+
+describe('update_member', () => {
+  const person = (n, display_name, match_type, extra = {}) => ({ id: id(n), display_name, role: 'member', is_proxy: false, match_type, ...extra });
+  beforeEach(() => { jest.spyOn(memberUpdateProposal, 'selectMemberUpdate').mockImplementation(async ({ memberId }) => ({ member: { member_id: memberId } })); });
+
+  it('binds on an exact name and offers a picker for weaker matches', async () => {
+    search.findMembers.mockResolvedValue(found([person(50, 'Chika', 'exact')]));
+    await expect(resolveTarget({ context: admin, purpose: 'update_member', query: 'Chika' })).resolves.toMatchObject({
+      kind: 'bound', tool: 'update_member', selectionKey: 'memberUpdateSelection' });
+    expect(memberUpdateProposal.selectMemberUpdate).toHaveBeenCalledWith({ context: admin, memberId: id(50) });
+    search.findMembers.mockResolvedValue(found([person(50, 'Chika', 'substring', { is_proxy: true })]));
+    const { kind, request } = await resolveTarget({ context: admin, purpose: 'update_member', query: 'Chi' });
+    expect(kind).toBe('choose');
+    expect(request).toMatchObject({ selected_field: 'selected_member_update', status: 'single_match',
+      candidates: [{ selection: { member_id: id(50) }, title: 'Chika', subtitle: 'member · proxy' }] });
+  });
+
+  it('offers a picker when two members share a name', async () => {
+    search.findMembers.mockResolvedValue(found([person(50, 'Chika', 'exact'), person(51, 'Chika', 'exact')]));
+    const { kind, request } = await resolveTarget({ context: admin, purpose: 'update_member', query: 'Chika' });
+    expect(kind).toBe('choose');
+    expect(request.status).toBe('ambiguous');
+  });
+
+  it('is unavailable to members and asks for details when none were given', async () => {
+    await expect(resolveTarget({ context: actor, purpose: 'update_member', query: 'Chika' })).resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
+    await expect(resolveTarget({ context: admin, purpose: 'update_member' })).resolves.toEqual({ kind: 'needs_details' });
   });
 });

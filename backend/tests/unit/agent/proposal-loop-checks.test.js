@@ -6,11 +6,12 @@ const { runReadTurnWithHistory } = require('../../../src/agent/services/read-loo
 const { markAllNotificationsReadDefinition } = require('../../../src/agent/services/notification-proposal.service');
 const { archiveContainerDefinition } = require('../../../src/agent/services/container-archive-proposal.service');
 const { updateContainerDefinition } = require('../../../src/agent/services/container-update-proposal.service');
+const { updateMemberDefinition } = require('../../../src/agent/services/member-update-proposal.service');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
-  containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
+  containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
 } = require('../../../src/agent/validators/proposal.validator');
 const { context, member } = require('../../helpers/agent-proposal');
 
@@ -149,5 +150,42 @@ describe('update_container', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateContainerDefinition], create: jest.fn(), containerUpdateSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_container_update).toEqual(before);
+  });
+});
+
+describe('update_member', () => {
+  const TARGET_ID = '55555555-5555-4555-8555-555555555555';
+  const updateSelection = (changes = {}) => ({ workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin',
+    member: { member_id: TARGET_ID, display_name: 'Chika', relationship_to_head: null, relationship_category: 'other', date_of_birth: null,
+      admin_notes: null, role: 'member', is_proxy: true, has_linked_account: false, updated_at: '2026-11-26T10:00:00.123456+00:00', ...changes } });
+  const updateCard = (before, args = { display_name: 'Chika O' }, memberId = TARGET_ID) => {
+    const parameters = { ...memberUpdateParametersFromArgs(before, args), member_id: memberId };
+    return { id: randomUUID(), tool: 'update_member', tier: 3, summary: MEMBER_UPDATE_SUMMARY, parameters, before,
+      after: memberUpdateAfter(before, memberUpdateParametersFromArgs(before, args)), expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the request selection', async () => {
+    const before = updateSelection();
+    const card = updateCard(before);
+    const { reply } = await run(card, updateMemberDefinition, { display_name: 'Chika O' }, { memberUpdateSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another member', () => updateCard(updateSelection({ member_id: OTHER_ID }), { display_name: 'Chika O' }, OTHER_ID)],
+    ['a different version', () => updateCard(updateSelection({ updated_at: '2026-11-26T10:30:00.000000+00:00' }))],
+    ['a mismatched parameter', (before) => updateCard(before, { display_name: 'Chika O' }, OTHER_ID)],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = updateSelection();
+    await expect(run(build(before), updateMemberDefinition, { display_name: 'Chika O' }, { memberUpdateSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = updateSelection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Rename them' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateMemberDefinition], create: jest.fn(), memberUpdateSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_member_update).toEqual(before);
   });
 });
