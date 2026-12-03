@@ -17,6 +17,11 @@ const {
   containerArchiveTargetSchema, containerArchiveContextSchema, containerArchiveResultSchema,
 } = require('../../validators/container-archive.validator');
 const {
+  memberUpdateTargetSchema, memberUpdateContextSchema, memberUpdateArgumentsSchema,
+  memberUpdateParametersSchema, memberUpdateAfterSchema, memberUpdateResultSchema,
+  memberUpdateParametersFromArgs, memberUpdateAfter, memberUpdateResultMatches, MEMBER_UPDATE_SUMMARY,
+} = require('../../validators/member-update.validator');
+const {
   containerUpdateTargetSchema, containerUpdateContextSchema, containerUpdateArgumentsSchema,
   containerUpdateParametersSchema, containerUpdateAfterSchema, containerUpdateResultSchema,
   containerUpdateParametersFromArgs, containerUpdateAfter, containerUpdateResultMatches, CONTAINER_UPDATE_SUMMARY,
@@ -775,6 +780,11 @@ const updateContainerProposalSchema = z.object({
   summary: z.literal(CONTAINER_UPDATE_SUMMARY), parameters: containerUpdateParametersSchema,
   before: containerUpdateContextSchema, after: containerUpdateAfterSchema, expires_at: z.string().datetime(),
 }).strict();
+const updateMemberProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('update_member'), tier: z.literal(3),
+  summary: z.literal(MEMBER_UPDATE_SUMMARY), parameters: memberUpdateParametersSchema,
+  before: memberUpdateContextSchema, after: memberUpdateAfterSchema, expires_at: z.string().datetime(),
+}).strict();
 const reassignTaskProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('reassign_task'), tier: z.literal(3),
   summary: z.literal(TASK_REASSIGN_SUMMARY), parameters: taskReassignParametersSchema,
@@ -844,6 +854,7 @@ const proposalSchema = z.union([
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   updateContainerProposalSchema,
+  updateMemberProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1015,6 +1026,15 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container update mismatch' });
   }
+  if (value.tool === 'update_member') {
+    let consistent = false;
+    try {
+      const { member_id: memberId, ...fields } = value.parameters;
+      consistent = memberId === value.before.member.member_id
+        && JSON.stringify(value.after) === JSON.stringify(memberUpdateAfter(value.before, { member_id: memberId, ...fields }));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member update mismatch' });
+  }
   if (value.tool === 'add_participants'
       && (value.parameters.container_id !== value.before.container_id
         || value.parameters.workspace_member_id !== value.before.workspace_member_id
@@ -1080,6 +1100,7 @@ const proposalResultSchema = z.union([
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   containerUpdateResultSchema,
+  memberUpdateResultSchema,
   taskReassignResultSchema,
   participantAdditionRowSchema,
   selfLedgerResultSchema,
@@ -1207,6 +1228,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'update_container'
       && !containerUpdateResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container update result mismatch' });
+  } else if (record.proposal.tool === 'update_member'
+      && !memberUpdateResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member update result mismatch' });
   } else if (record.proposal.tool === 'add_participants'
       && !participantAdditionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant addition result mismatch' });
@@ -1304,6 +1328,9 @@ const containerArchiveStatusFields = z.object({
 const containerUpdateStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('update_container'), container_id: z.string().uuid(),
 }).strict();
+const memberUpdateStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('update_member'), member_id: z.string().uuid(),
+}).strict();
 const participantAdditionStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants'),
   participant_id: z.string().uuid(), container_id: z.string().uuid(), workspace_member_id: z.string().uuid(),
@@ -1347,6 +1374,10 @@ const proposalStatusSchema = z.union([
   ...['audit_pending', 'executed'].map((status) => containerUpdateStatusFields.extend({
     status: z.literal(status), result: containerUpdateResultSchema,
   }).refine((value) => value.container_id === value.result.container_id, 'Container update receipt target mismatch')),
+  ...incompleteStatuses.map((status) => memberUpdateStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => memberUpdateStatusFields.extend({
+    status: z.literal(status), result: memberUpdateResultSchema,
+  }).refine((value) => value.member_id === value.result.member_id, 'Member update receipt target mismatch')),
   ...incompleteStatuses.map((status) => disputeNoteStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => disputeNoteStatusFields.extend({
     status: z.literal(status), result: disputeNoteResultSchema,
@@ -1483,6 +1514,9 @@ module.exports = {
   containerUpdateTargetSchema, containerUpdateContextSchema, containerUpdateArgumentsSchema,
   containerUpdateParametersSchema, containerUpdateAfterSchema, containerUpdateResultSchema,
   containerUpdateParametersFromArgs, containerUpdateAfter, containerUpdateResultMatches, CONTAINER_UPDATE_SUMMARY,
+  memberUpdateTargetSchema, memberUpdateContextSchema, memberUpdateArgumentsSchema,
+  memberUpdateParametersSchema, memberUpdateAfterSchema, memberUpdateResultSchema,
+  memberUpdateParametersFromArgs, memberUpdateAfter, memberUpdateResultMatches, MEMBER_UPDATE_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
