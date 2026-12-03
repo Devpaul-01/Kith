@@ -91,6 +91,12 @@ is one conditional update that matches that version, so a container changed
 after review is stale instead of silently archived. See
 [container archiving](PROPOSALS.md#container-archiving).
 
+An admin's current `selected_member_update` (`{ member_id }`) for an active
+member enables Tier 3 `update_member`, which takes only the fields to change from a
+metadata allowlist (display name, relationship, birth date, admin notes). It never
+touches role, active or proxy status, or account links. See
+[member updates](PROPOSALS.md#member-updates).
+
 An admin's current `selected_container_update` (`{ container_id }`) for an
 active container enables Tier 3 `update_container`, which takes only the fields to
 change from a narrow allowlist (no cover photos, public links, currency or

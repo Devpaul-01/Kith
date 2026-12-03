@@ -1491,6 +1491,41 @@ arguments; the target is never a model argument.
 - **Not included:** rename, complete, delete, settings changes, un-archiving and
   archiving cancelled or already archived containers.
 
+## Member updates
+
+`update_member` is a Tier 3 admin proposal that changes profile details of one
+active workspace member chosen by `selected_member_update: { member_id }`, or
+resolved by `select_target` (automatically only on an exact display name).
+
+- **Allowlist:** `display_name` (2–80), `relationship_to_head`,
+  `relationship_category` (`blood`, `marriage`, `in_law`, `friend`, `other`),
+  `date_of_birth` (explicit `YYYY-MM-DD`) and `admin_notes`. Text fields and the
+  birth date can be cleared with `null`.
+- **Never editable by the agent:** role, admin status, `is_active`, `is_proxy`,
+  `proxy_managed_by`, the account link, email and invitations. The HTTP route lets
+  admins change some of these; the agent does not.
+- **Targets:** any active, non-deleted member of the workspace, including proxies,
+  linked accounts and the admin themselves. The snapshot reports `role`,
+  `is_proxy` and `has_linked_account` (a flag only, never the user ID) so the card
+  shows what kind of member is being edited. Deactivated members are not selectable.
+- **Card:** `before` is the snapshot (current values and `updated_at`); `after` is
+  `{ member_id, changes, updated_at: "on_approval" }`. Fields already holding the
+  requested value are rejected, at least one change is required, and changes are
+  stored in canonical field order.
+- **Revalidation:** the whole snapshot, including role and link flag, is compared
+  again at approval; any difference is `AGENT_PROPOSAL_STALE`.
+- **Execution:** `updateReviewedMember` is one conditional update that also matches
+  `is_active`, `updated_at` and `deleted_at IS NULL`. Zero matched rows prove
+  nothing was written (stale 409). The changed columns are read back and compared.
+  A required `member.updated` audit (`fields`, `agent_initiated`, `proposal_id`;
+  never the values) and one `member_profile_audit` row per field (old and new
+  value, `change_source: admin`, as the HTTP route writes) follow the write. Any
+  error, mismatch, or failure of either record is indeterminate and is not
+  retried. No schema change is needed.
+- **Version note:** `workspace_members.updated_at` is bumped by any update to the
+  row, so unrelated writes between review and approval make the card stale rather
+  than risk overwriting a newer version.
+
 ## Container updates
 
 `update_container` is a Tier 3 admin proposal that changes settings on one

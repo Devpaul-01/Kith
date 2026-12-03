@@ -80,7 +80,8 @@ spoken/chat “confirm” do not grant selection or approval.
 - [ ] Target resolution for notifications (kept as explicit client selection).
 - [x] Tier 3 `archive_container` (reviewed compare-and-set, no schema change).
 - [x] Tier 3 `update_container` (reviewed compare-and-set, no schema change; tracking is enable-only, base-currency budgets only).
-- [ ] Tier 3 membership: `update_member`, `update_participant`.
+- [x] Tier 3 `update_member` (metadata only; reviewed compare-and-set; `member.updated` audit plus profile history rows).
+- [ ] Tier 3 membership: `update_participant`.
 - [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change).
 - [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
