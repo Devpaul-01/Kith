@@ -15,11 +15,12 @@ const ledgerConfirmation = require('./ledger-confirmation-proposal.service');
 const ledgerCorrection = require('./ledger-correction-proposal.service');
 const ledgerDeletion = require('./ledger-deletion-proposal.service');
 const ledgerProofDeletion = require('./ledger-proof-deletion-proposal.service');
+const groupProposals = require('./group-proposal.service');
 const containerCreation = require('./container-creation-proposal.service');
 const memberCreation = require('./member-creation-proposal.service');
 const participantAddition = require('./participant-addition-proposal.service');
 
-const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, taskReassign, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, containerCreation, memberCreation, participantAddition]);
+const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, taskReassign, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, containerCreation, memberCreation, participantAddition]);
 const definitions = Object.freeze(domains.flatMap((domain) => domain.definitions));
 const entries = new Map();
 for (const domain of domains) {
