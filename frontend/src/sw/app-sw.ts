@@ -119,7 +119,11 @@ async function cacheFirst(request: Request): Promise<Response> {
   if (hit) return hit;
 
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  // A SPA host rewrites unknown paths to index.html with a 200. After a deploy,
+  // a request for a deleted chunk would therefore "succeed" with HTML; caching
+  // that under the .js URL would poison the cache until the next build.
+  const isHtml = (response.headers.get('content-type') || '').includes('text/html');
+  if (response.ok && response.type === 'basic' && !isHtml) {
     const copy = response.clone();
     const cache = await caches.open(RUNTIME);
     await cache.put(request, copy);

@@ -226,6 +226,13 @@ describe('app-sw — static assets', () => {
     expect(allCachedKeys()).toEqual([]);
   });
 
+  it('never caches an HTML response served for an /assets/ URL (SPA rewrite of a deleted chunk after a deploy)', async () => {
+    // Vercel-style catch-all rewrite: a missing /assets/Old-abc.js comes back as index.html with 200.
+    netFetch.mockImplementation(async () => basic('<!doctype html><div id="root"></div>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+    await doFetch(req('/assets/Old-abc.js'));
+    expect(allCachedKeys()).toEqual([]);
+  });
+
   it('bounds the runtime cache at 80 entries (oldest evicted)', async () => {
     netFetch.mockImplementation(async () => basic('x'));
     for (let i = 0; i < 85; i++) await doFetch(req(`/assets/chunk-${i}.js`));
