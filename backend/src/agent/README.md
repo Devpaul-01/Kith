@@ -924,7 +924,12 @@ status, including `Retry-After` on budget exhaustion. Conversation turns send
 `turn_started` right after admission, so their later failures (including budget
 exhaustion, with `retry_after`) arrive as `error` events. After streaming starts,
 HTTP status stays 200 and failures use the terminal `error` event. No `done`
-follows an error. Tool arguments/results, provider reasoning and token usage
+follows an error. If the model calls a tool it was not offered, combines a
+proposal or target selection with other calls, or sends arguments that are not
+JSON or do not match the tool's schema, the turn fails with 502
+`AGENT_INVALID_TOOL_CALL` (JSON or an `error` event). Only the tool name and
+schema issue paths are logged, and no schema details are returned. Tool
+arguments/results, provider reasoning and token usage
 are not streamed to the client. Tool calls are buffered and validated before
 any handler runs; existing role filtering and untrusted-data envelopes apply.
 
@@ -1005,9 +1010,13 @@ the earlier history. A new conversation whose first turn fails is removed.
 `client_turn_id` is an optional client-generated UUID per send attempt, and
 requires `conversation_id` (null or a UUID). If a turn with that ID was already
 saved for this member, the saved reply is returned with `replayed: true` and no
-model call. Reusing the ID for a different message or conversation returns
-409 `AGENT_TURN_CONFLICT`. Disconnecting cancels an unsaved turn, so a retry
-after a disconnect runs normally.
+model call. A replay does not re-check `selected_*` targets, so retrying a
+saved selection turn works even after that record has changed. A turn with a
+`client_turn_id` that will actually run checks its selection once admitted and
+before `turn_started`, so selection failures are still ordinary HTTP errors,
+and the lease is released. Reusing the ID for a different message or
+conversation returns 409 `AGENT_TURN_CONFLICT`. Disconnecting cancels an
+unsaved turn, so a retry after a disconnect runs normally.
 
 Unknown, deleted or another member's IDs return the same 404
 `AGENT_CONVERSATION_NOT_FOUND`. Store failures and timeouts (5 seconds) return

@@ -348,8 +348,8 @@ The remaining gaps do not block the frontend.
 
 | ID | Issue | Severity | Blocks? |
 | --- | --- | --- | --- |
-| B-1 | Invalid tool input from the model reaches the user as a misleading error code (`VALIDATION_FAILED`, `FORBIDDEN` or `INTERNAL_ERROR`). | Medium | No. The frontend maps these codes to a generic message (section 15). |
-| B-2 | Selections are resolved before the replay check, so retrying a saved selection turn whose target has since changed returns an error instead of the saved reply. | Low | No |
+| B-1 | Fixed: invalid tool input from the model now returns `AGENT_INVALID_TOOL_CALL`. | Closed | No |
+| B-2 | Fixed: a saved selection turn is replayed before its selection is checked again. | Closed | No |
 
 ### 6.4 Behaviours that are by design (not defects)
 
@@ -1265,7 +1265,7 @@ Mobile specifics:
 | 25 | Workspace switch | `agentTurnStore.reset()` aborts any live turn. Keys are workspace-scoped. `WorkspaceSwitcher` already navigates to the dashboard. | Frontend only |
 | 26 | Daily allowance used up | `AGENT_BUDGET_EXHAUSTED` with `retry_after` (seconds; can be hours) → "Your workspace has used today's assistant allowance. It resets in about 5 hours." The composer stays usable for typing; Send is disabled until then. | Implemented |
 | 27 | Rate limited | `RATE_LIMITED` with `Retry-After` → countdown on the composer. | Implemented |
-| 28 | Model sends invalid tool input | In-stream `VALIDATION_FAILED`, `FORBIDDEN` or `INTERNAL_ERROR` **after `turn_started`** → treat as an assistant failure ("The assistant couldn't complete that. Try rephrasing."), never as "you don't have permission". | **Gap B-1.** Frontend mapping now; backend fix in the remediation prompt |
+| 28 | Model sends invalid tool input | `AGENT_INVALID_TOOL_CALL`, and any in-stream `VALIDATION_FAILED`, `FORBIDDEN` or `INTERNAL_ERROR` **after `turn_started`** → treat as an assistant failure ("The assistant couldn't complete that. Try rephrasing."), never as "you don't have permission". | Implemented (B-1 fixed) |
 
 ### 15.2 Error copy (`constants/agent.ts`)
 
@@ -1273,6 +1273,7 @@ Mobile specifics:
 | --- | --- | --- |
 | `AGENT_PROVIDER_TIMEOUT`, `AGENT_PROVIDER_UNAVAILABLE`, `AGENT_PROVIDER_RATE_LIMITED` | "The assistant is busy right now. Try again in a moment." | Retry (after `retry_after` if present) |
 | `AGENT_RESPONSE_TRUNCATED`, `AGENT_INVALID_RESPONSE`, `AGENT_INVALID_TOOL_RESULT` | "The assistant couldn't finish that reply. Try again." | Retry |
+| `AGENT_INVALID_TOOL_CALL` | "The assistant couldn't complete that. Try rephrasing." | Edit message |
 | `AGENT_TOOL_FAILED` | "Workspace information couldn't be read. Try again." | Retry |
 | `AGENT_CONTEXT_LIMIT`, `AGENT_TOOL_RESULT_LIMIT`, `AGENT_BUDGET_REQUEST_TOO_LARGE` | "That request needs too much information. Narrow it down, for example to one container or month." | Edit message |
 | `AGENT_STEP_LIMIT`, `AGENT_TOOL_LIMIT` | "That took too many steps. Try a more specific question." | Edit message |
@@ -1455,8 +1456,8 @@ Phases 5 and 6 can run in parallel after phase 4.
 | D-1 | Apply the "AGENT CONVERSATIONS" section of `migrations/001_schema.sql` to every environment. Until then, all conversation calls return 503 `AGENT_CONVERSATION_UNAVAILABLE`. | Required | **Yes**, phase 0 | Run the migration and smoke-test `GET /agent/conversations`. |
 | D-2 | Run `backend/tests/integration/database/agent-conversations.test.js` on the Docker stack. | Not yet run | No | Run in CI before merging the backend branch. |
 | D-3 | Merge `feat/ai-agent-chat-backend` (`fe13c75`, `f377c87`) so staging has the new endpoints. | Pushed to `origin`, not merged | **Yes** for staging | Open a pull request and merge after D-1 and D-2. |
-| B-1 | Invalid tool input from the model surfaces as `VALIDATION_FAILED` (400), `FORBIDDEN` (403) or `INTERNAL_ERROR` instead of an agent error code. Source: `read-loop.service.js`, around lines 531–553 (`JSON.parse(call.arguments)` → `ValidationError`; a disallowed tool name → `ForbiddenError`; `definition.parameterSchema.parse` → `ZodError`). Before the stream opens (stateless JSON calls), the response can also include Zod `details` describing the model's arguments. | Open | No | See `KITH_AGENT_BACKEND_REMEDIATION_PROMPT.md`. The frontend maps these codes in-stream (15.2, row 28). |
-| B-2 | `chat.service.js` `runChatTurn` resolves `selected_*` targets before `runConversationTurn` checks for a replay. A retry of a saved selection turn whose target has since changed or been deleted gets a 404/409 instead of the saved reply. | Open | No | See the remediation prompt. The frontend shows the "item changed" message (15.1, row 22). |
+| B-1 | Invalid tool input from the model surfaced as `VALIDATION_FAILED`, `FORBIDDEN` or `INTERNAL_ERROR`. | Fixed | No | It now returns `AGENT_INVALID_TOOL_CALL` (15.2). |
+| B-2 | A retry of a saved selection turn whose target had changed returned an error instead of the saved reply. | Fixed | No | A replay no longer re-checks the selection. |
 
 ### 20.2 Frontend prerequisites (phase 0)
 
