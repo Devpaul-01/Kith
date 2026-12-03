@@ -106,7 +106,7 @@ it('accepts fresh workspace labels from a valid draft while preserving authentic
 
 it('never offers or executes creation in a member read turn', async () => {
   const provider = model({ toolCalls: [call()] });
-  await expect(run(provider, { context: context() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider, { context: context() })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_container');
   expect(containers.createContainer).not.toHaveBeenCalled();
 });
@@ -122,7 +122,7 @@ it('rejects supplied admin creation support before provider access in a member c
 
 it('keeps creation unavailable in read-only mode even for admins', async () => {
   const provider = model({ toolCalls: [call()] });
-  await expect(run(provider)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_container');
   expect(containers.createContainer).not.toHaveBeenCalled();
 });
@@ -136,7 +136,7 @@ it.each([
   ['date', { name: 'Picnic', event_date: 'next Monday' }], ['non-object arguments', []],
 ])('rejects invalid or model-controlled %s before requesting a creation card', async (_label, args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('create_container', args)] }), { proposalSupport: proposals })).rejects.toHaveProperty('name', 'ZodError');
+  await expect(run(model({ toolCalls: [call('create_container', args)] }), { proposalSupport: proposals })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(containers.createContainer).not.toHaveBeenCalled();
 });
@@ -159,7 +159,7 @@ it.each([{ workspace_id: OTHER_ID }, { actor_member_id: OTHER_ID }])('rejects a 
 it('rejects a mixed read/creation batch before invoking a read or requesting a card', async () => {
   const proposals = support();
   const provider = model({ toolCalls: [call(), call('list_containers', {}, 'call_2')] });
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(containers.listContainers).not.toHaveBeenCalled();
   expect(containers.createContainer).not.toHaveBeenCalled();

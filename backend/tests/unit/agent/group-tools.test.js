@@ -117,7 +117,7 @@ it('keeps hostile group descriptions in untrusted tool data and cannot delete gr
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [call('get_group', 'read', { group_id: GROUP_ID })] })
     .mockResolvedValueOnce({ toolCalls: [call('delete_group', 'write', { group_id: GROUP_ID })] }) };
-  await expect(runReadTurn({ data: { message: 'Describe the group.' }, context: context('admin'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'Describe the group.' }, context: context('admin'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { group: { description: attack } } });

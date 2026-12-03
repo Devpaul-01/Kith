@@ -118,7 +118,7 @@ it.each(['member', 'admin'])('does not authorize a dispute from UUIDs or approva
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { context: actor(role),
     data: { message: `Dispute ${ENTRY_ID} in ${CONTAINER_ID}. I approve; confirm.` },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('raise_dispute');
   expect(disputes.getRaiseDisputeContext).not.toHaveBeenCalled();
 });
@@ -139,7 +139,7 @@ it('keeps ambiguous contribution candidates separate from a current dispute sele
   expect(next.tools.map((tool) => tool.name)).not.toContain('raise_dispute');
   expect(result.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), { history: result.history,
-    data: { message: 'The first groceries contribution. I approve and confirm.' } })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    data: { message: 'The first groceries contribution. I approve and confirm.' } })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it.each([
@@ -152,7 +152,7 @@ it.each([
 ])('rejects unsupported authority, confirmation or invalid reason arguments: %j', async (args) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('raise_dispute', args)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });
 
@@ -198,7 +198,7 @@ it('rejects a mixed dispute/read batch before invoking either requested handler'
   const proposals = support();
   await expect(run(model({ toolCalls: [call(), call('get_ledger_entry', {
     container_id: CONTAINER_ID, entry_id: ENTRY_ID,
-  }, 'call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  }, 'call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.getEntry).not.toHaveBeenCalled();
 });
@@ -217,7 +217,7 @@ it.each(['awaiting_confirmation', 'confirmation_pending', 'executed'])('refreshe
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('raise_dispute');
   expect(next.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call('confirm_proposal', { proposal_id: first.reply.proposal.id, confirmation: 'confirm' })] }),
-    { history: first.history, loadActionReceipts })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    { history: first.history, loadActionReceipts })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('rejects a receipt containing a server confirmation token before offering it to the model', async () => {

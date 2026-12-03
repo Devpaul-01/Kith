@@ -216,7 +216,7 @@ describe('task resolution and untrusted content in the read loop', () => {
     const provider = { chat: jest.fn()
       .mockResolvedValueOnce({ toolCalls: [call('get_task', 'detail', getArgs)] })
       .mockResolvedValueOnce({ toolCalls: [call(name, 'write', getArgs)] }) };
-    await expect(runReadTurn({ data: { message: 'Show this task.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Show this task.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
     expect(JSON.parse(messages.at(-1).content)).toEqual({ kind: 'untrusted_tool_result', data: { task: { ...task, title: attack, completion_note: attack } } });

@@ -337,7 +337,7 @@ describe('HTTP Tier 2 proposal flow', () => {
   it('rejects a model attempt to change the selected contact', async () => {
     fetchSpy.mockResolvedValueOnce(completion([toolCall('delete_contact', { contact_id: OTHER_ID })]));
     const response = await chatContact(undefined, { propose: false });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(502);
     expect(db.builder.delete).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
   });
@@ -381,7 +381,7 @@ describe('HTTP Tier 2 proposal flow', () => {
   it('rejects target overrides from the model', async () => {
     fetchSpy.mockResolvedValueOnce(completion([toolCall('mark_notification_read', { notification_id: OTHER_ID })]));
     const res = await chat(undefined, { propose: false });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(502);
     expect(db.builder.update).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
   });
@@ -389,7 +389,7 @@ describe('HTTP Tier 2 proposal flow', () => {
   it('rejects mixed read/proposal batches before calling either handler', async () => {
     fetchSpy.mockResolvedValueOnce(completion([toolCall(), { ...toolCall('get_dashboard'), id: 'call_2' }]));
     const res = await chat(undefined, { propose: false });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(502);
     expect(db.builder.update).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
   });

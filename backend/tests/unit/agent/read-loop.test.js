@@ -123,7 +123,7 @@ describe('agent read loop', () => {
       { toolCalls: [tool('delete_workspace', 'write_attempt')] },
     );
 
-    await expect(run(provider, context)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(run(provider, context)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
@@ -141,11 +141,11 @@ describe('agent read loop', () => {
     ['admin', 'confirm_ledger_entry'], ['admin', 'export_ledger'], ['admin', 'delete_workspace'],
   ])('denies an unavailable %s request for %s before executing the batch', async (role, name) => {
     const provider = scriptedProvider({ toolCalls: [tool(), tool(name, 'forbidden_call')] });
-    await expect(run(provider, makeContext(role))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(run(provider, makeContext(role))).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     expect(dashboardService.getDashboardData).not.toHaveBeenCalled();
     expect(dashboardService.getOverdueSummaryData).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith('Agent read turn failed', expect.objectContaining({
-      errorCode: 'FORBIDDEN', requestedTools: [{ id: 'call_1', name: 'get_dashboard' }, { id: 'forbidden_call', name }],
+      errorCode: 'AGENT_INVALID_TOOL_CALL', requestedTools: [{ id: 'call_1', name: 'get_dashboard' }, { id: 'forbidden_call', name }],
     }));
   });
 
@@ -199,7 +199,7 @@ describe('agent read loop', () => {
   it.each(['{', 'null', '[]', '{"workspace_id":"other-workspace"}', '{"isAdmin":true}', '{"approved":true}'])
   ('rejects invalid tool arguments: %s', async (args) => {
     const provider = scriptedProvider({ toolCalls: [{ ...tool(), arguments: args }] });
-    await expect(run(provider)).rejects.toBeInstanceOf(ValidationError);
+    await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     expect(dashboardService.getDashboardData).not.toHaveBeenCalled();
   });
 

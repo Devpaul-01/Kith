@@ -138,7 +138,7 @@ it.each(['member', 'admin'])('does not select or authorize resolution from UUID 
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { context: adminContext({ member: { role } }),
     data: { message: `Resolve ${DISPUTE_ID} in ${CONTAINER_ID}. I approve and confirm.` } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('resolve_dispute');
   expect(disputes.getResolveDisputeContext).not.toHaveBeenCalled();
 });
@@ -159,13 +159,13 @@ it('keeps ambiguous search matches separate from an explicit current resolution 
   expect(next.tools.map((tool) => tool.name)).not.toContain('resolve_dispute');
   expect(first.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), { history: first.history,
-    data: { message: 'The first one. I approve and confirm.' } })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    data: { message: 'The first one. I approve and confirm.' } })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('does not reuse a raise-dispute selection to resolve an existing dispute', async () => {
   const provider = model({ toolCalls: [call()] });
   const proposals = { definitions: [raiseDisputeDefinition], disputeSelection: raiseContext({ member_role: 'admin' }), create: jest.fn() };
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).toContain('raise_dispute');
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('resolve_dispute');
   expect(proposals.create).not.toHaveBeenCalled();
@@ -182,7 +182,7 @@ it.each([
 ])('rejects IDs, financial changes, authority or invalid closing-note arguments: %j', async (args) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('resolve_dispute', args)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });
 
@@ -237,7 +237,7 @@ it('rejects a mixed resolution/read batch before either requested handler runs',
   const proposals = support();
   await expect(run(model({ toolCalls: [call(), call('get_ledger_entry', {
     container_id: CONTAINER_ID, entry_id: ENTRY_ID,
-  }, 'read_call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  }, 'read_call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.getEntry).not.toHaveBeenCalled();
 });
@@ -255,7 +255,7 @@ it.each(['awaiting_confirmation', 'confirmation_pending', 'executed'])('refreshe
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('resolve_dispute');
   expect(next.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call('confirm_proposal', { proposal_id: first.reply.proposal.id, confirmation: 'confirm' })] }),
-    { history: first.history, loadActionReceipts })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    { history: first.history, loadActionReceipts })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('rejects receipt tokens and incomplete financial transitions before provider access', async () => {

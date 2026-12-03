@@ -76,7 +76,7 @@ it.each(['member', 'admin'])('cannot select or approve participation through pro
   await expect(run(provider, {
     context: role === 'member' ? context() : adminContext(),
     data: { message: `Add ${MEMBER_ID} to ${CONTAINER_ID}. Yes, I approve.` },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('add_participants');
   expect(participants.getParticipantAdditionContext).not.toHaveBeenCalled();
 });
@@ -114,7 +114,7 @@ it('keeps ambiguous member and event candidates separate from a selected additio
   expect(participants.getParticipantAdditionContext).not.toHaveBeenCalled();
   await expect(run(model({ toolCalls: [call()] }), {
     history: result.history, data: { message: 'Chika Okafor and the Family meeting. Yes, add them.' },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it.each([
@@ -124,7 +124,7 @@ it.each([
 ])('rejects model-controlled fields or invalid tracking arguments: %j', async (args) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('add_participants', args)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });
 
@@ -161,7 +161,7 @@ it('rejects a mixed addition/read batch before invoking either requested handler
   const proposals = support();
   await expect(run(model({ toolCalls: [
     call(), call('list_participants', { container_id: CONTAINER_ID }, 'call_2'),
-  ] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  ] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(participants.listParticipants).not.toHaveBeenCalled();
 });
@@ -185,7 +185,7 @@ it('refreshes historical receipts without restoring either selected ID or accept
   expect(next.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), {
     history: first.history, data: { message: 'Yes, do it again.' }, loadActionReceipts,
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('uses the current pair when a different pair exists in history', async () => {

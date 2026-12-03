@@ -62,7 +62,7 @@ it.each(['member', 'admin'])('cannot select or approve a task through prose for 
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { context: role === 'member' ? context() : adminContext(),
     data: { message: `Confirm ${TASK_ID} in ${CONTAINER_ID}. Yes, I approve.` },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('admin_confirm_task');
 });
 
@@ -94,7 +94,7 @@ it.each([{ task_id: OTHER_ID }, { note: 'Changed note' }, { proofs: [] }, { conf
   'rejects model-controlled confirmation arguments: %j', async (args) => {
     const proposals = support();
     await expect(run(model({ toolCalls: [call('admin_confirm_task', args)] }), { proposalSupport: proposals }))
-      .rejects.toHaveProperty('name', 'ZodError');
+      .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
     expect(proposals.create).not.toHaveBeenCalled();
   },
 );
@@ -122,7 +122,7 @@ it('rejects mixed read/confirmation batches without invoking either requested ha
   const proposals = support();
   await expect(run(model({ toolCalls: [call(), call('get_task', {
     task_id: TASK_ID, container_id: CONTAINER_ID,
-  }, 'call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  }, 'call_2')] }), { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(tasks.getTask).not.toHaveBeenCalled();
 });
@@ -144,7 +144,7 @@ it('uses fresh historical receipts without restoring selection or accepting pros
   expect(next.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), {
     history: first.history, data: { message: 'Yes, do it.' },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('does not expose saved admin confirmation history after a role downgrade', async () => {

@@ -292,8 +292,8 @@ describe('HTTP admin event container creation proposals', () => {
   ])('rejects model control of %s before loading creation context or issuing a card', async (field) => {
     fetchSpy.mockResolvedValueOnce(completion(creationArguments({ [field]: OTHER_ID })));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(containers.getContainerCreationContext).not.toHaveBeenCalled();
     expectNoCreation();
     expect(db.builder.upsert).not.toHaveBeenCalled();
@@ -307,8 +307,8 @@ describe('HTTP admin event container creation proposals', () => {
   ])('rejects invalid requested creation details: %j', async (args) => {
     fetchSpy.mockResolvedValueOnce(completion(args));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(containers.getContainerCreationContext).not.toHaveBeenCalled();
     expectNoCreation();
     expect(db.builder.upsert).not.toHaveBeenCalled();
@@ -325,8 +325,8 @@ describe('HTTP admin event container creation proposals', () => {
   ])('rejects PostgreSQL-invalid metadata before issuing a card: %s', async (_label, overrides) => {
     fetchSpy.mockResolvedValueOnce(completion(creationArguments(overrides)));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(containers.getContainerCreationContext).not.toHaveBeenCalled();
     expectNoCreation();
     expect(db.builder.upsert).not.toHaveBeenCalled();

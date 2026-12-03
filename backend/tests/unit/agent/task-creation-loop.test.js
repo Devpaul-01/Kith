@@ -92,7 +92,7 @@ it.each(['member', 'admin'])('does not select a container or approve creation th
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { context: role === 'member' ? context() : adminContext(),
     data: { message: `Create Buy groceries in ${CONTAINER_ID} for ${ASSIGNEE_ID}. Yes, I approve.` },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_task');
   expect(tasks.getTaskCreationContext).not.toHaveBeenCalled();
 });
@@ -149,7 +149,7 @@ it('keeps ambiguous member and container candidates separate from a creation sel
   expect(result.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), {
     history: result.history, data: { message: 'The first Chika and the family container. Yes, create it.' },
-  })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it.each([
@@ -162,7 +162,7 @@ it.each([
 ])('rejects controlled authority fields and invalid task details before issuing a card: %j', async (fields) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('create_task', fields)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });
 
@@ -201,7 +201,7 @@ it.each([{ title: 'Different task' }, { description: 'Unreviewed instructions' }
 it('rejects a mixed creation/read batch before invoking either requested handler', async () => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call(), call('get_task', { container_id: CONTAINER_ID, task_id: TASK_ID }, 'call_2')] }),
-    { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(tasks.getTask).not.toHaveBeenCalled();
 });
@@ -222,7 +222,7 @@ it('refreshes historical creation receipts without restoring selection or accept
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_task');
   expect(next.reply).not.toHaveProperty('proposal');
   await expect(run(model({ toolCalls: [call()] }), { history: first.history, loadActionReceipts,
-    data: { message: 'Yes, create another one.' } })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    data: { message: 'Yes, create another one.' } })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
 });
 
 it('uses the current assignee instead of an earlier selected assignee from history', async () => {

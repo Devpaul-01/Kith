@@ -135,7 +135,7 @@ it('keeps hostile inviter names untrusted and cannot create an invite', async ()
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [call('list_invites', 'read')] })
     .mockResolvedValueOnce({ toolCalls: [call('create_invite', 'write')] }) };
-  await expect(runReadTurn({ data: { message: 'List invites.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'List invites.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { invites: [{ created_by_name: attack }] } });

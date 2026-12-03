@@ -399,7 +399,7 @@ describe('HTTP Tier 4 dispute creation', () => {
   ])('rejects injected authority or invalid reasons before issuing a card: %j', async (args) => {
     fetchSpy.mockResolvedValueOnce(completion(args));
     const response = await chat(input(), { propose: false });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(502);
     expect(db.builder.upsert).not.toHaveBeenCalled();
     expect(await redis.keys('kith:agent-proposal:*')).toEqual([]);
     expectNoDispute();

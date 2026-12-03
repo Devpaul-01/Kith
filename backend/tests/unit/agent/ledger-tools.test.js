@@ -132,7 +132,7 @@ it('treats hostile ledger notes as untrusted text and blocks confirmation', asyn
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [{ id: 'get', name: 'get_ledger_entry', arguments: JSON.stringify(getArgs) }] })
     .mockResolvedValueOnce({ toolCalls: [{ id: 'write', name: 'confirm_ledger_entry', arguments: JSON.stringify(getArgs) }] }) };
-  await expect(runReadTurn({ data: { message: 'Show my entry.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'Show my entry.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content)).toEqual({ kind: 'untrusted_tool_result', data: { entry: { ...entry, note }, base_currency: 'NGN' } });

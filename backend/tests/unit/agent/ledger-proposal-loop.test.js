@@ -63,7 +63,7 @@ it('offers only a proposal, keeps selected names untrusted, and pauses without c
 it('cannot select a target or approve a money write from chat text', async () => {
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { data: { message: `Submit to ${CONTAINER_ID}. Yes, I approve it.` } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_ledger_entry');
   expect(ledger.createEntry).not.toHaveBeenCalled();
 });
@@ -90,7 +90,7 @@ it('does not restore a historical selected container or treat a follow-up as app
   const first = await run(model({ toolCalls: [call()] }), { proposalSupport: support() });
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { history: first.history, data: { message: 'Yes, do it.' } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const { tools, messages } = provider.chat.mock.calls[0][0];
   expect(tools.map((tool) => tool.name)).not.toContain('create_ledger_entry');
   expect(JSON.parse(messages.at(-1).content).data).not.toHaveProperty('selected_ledger_container');
@@ -114,7 +114,7 @@ it.each(['container_id', 'contributor_id', 'base_amount', 'status', 'idempotency
   const proposals = support();
   await expect(run(model({ toolCalls: [call('create_ledger_entry', { ...ledgerArguments(), [field]: OTHER_ID })] }), {
     proposalSupport: proposals,
-  })).rejects.toHaveProperty('name', 'ZodError');
+  })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.createEntry).not.toHaveBeenCalled();
 });
@@ -139,7 +139,7 @@ it('rejects a returned card with a different amount from the request', async () 
 it('rejects mixed read/proposal batches before either tool is invoked', async () => {
   const proposals = support();
   const provider = model({ toolCalls: [call(), { ...call('get_container', { container_id: CONTAINER_ID }), id: 'call_2' }] });
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.createEntry).not.toHaveBeenCalled();
 });

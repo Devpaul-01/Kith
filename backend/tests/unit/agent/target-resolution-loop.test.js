@@ -138,20 +138,20 @@ describe('guardrails', () => {
     ['a one-character query', { purpose: 'update_task', query: 'a' }],
   ])('rejects %s without searching', async (_label, args) => {
     const proposalSupport = support(async () => ({}));
-    await expect(run(model({ toolCalls: [call(args)] }), proposalSupport)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(run(model({ toolCalls: [call(args)] }), proposalSupport)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     expect(proposalSupport.resolveTarget).not.toHaveBeenCalled();
   });
 
   it('requires the request to stand alone', async () => {
     const proposalSupport = support(async () => ({}));
     const reply = { toolCalls: [call({ purpose: 'update_task', query: 'tent' }), call({}, 'call_2', 'get_my_context')] };
-    await expect(run(model(reply), proposalSupport)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(run(model(reply), proposalSupport)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     expect(proposalSupport.resolveTarget).not.toHaveBeenCalled();
   });
 
   it('refuses the tool when targets cannot be resolved', async () => {
     await expect(run(model({ toolCalls: [call({ purpose: 'update_task', query: 'tent' })] }), { definitions: [markAllNotificationsReadDefinition], create: jest.fn() }))
-      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+      .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   });
 
   it.each([

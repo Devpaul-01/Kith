@@ -166,6 +166,31 @@ function toolResultMessage(call, result) {
 }
 
 /**
+ * A call the model shaped wrongly (a tool it was not offered, arguments that
+ * are not JSON or do not match the schema) is the assistant's failure, so it
+ * must not reach the user as a validation or permission error. Argument values
+ * can hold private text: only the tool name and schema issue paths are logged.
+ */
+function invalidToolCall(trace, tool, issues = []) {
+  logger.warn('Agent produced an invalid tool call', {
+    requestId: trace.requestId, tool, issuePaths: issues.map((issue) => issue.path.join('.')),
+  });
+  return new AppError('The assistant produced an invalid request. Please try again.', 502, 'AGENT_INVALID_TOOL_CALL');
+}
+
+function parseToolArguments(trace, call, schema) {
+  let args;
+  try {
+    args = JSON.parse(call.arguments);
+  } catch {
+    throw invalidToolCall(trace, call.name);
+  }
+  const parsed = schema.safeParse(args);
+  if (!parsed.success) throw invalidToolCall(trace, call.name, parsed.error.issues);
+  return { args, parsed: parsed.data };
+}
+
+/**
  * Run a read-only turn. data contains client text; context and any history
  * come from server code. No history or roles are accepted in client data.
  *
@@ -460,10 +485,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       }
       trace.requestedTools = reply.toolCalls.map(({ id, name }) => ({ id, name }));
       const requestedProposal = reply.toolCalls.find((call) => knownProposalDefinitions.has(call.name));
-      if (requestedProposal && !allowedNames.has(requestedProposal.name)) throw new ForbiddenError('The requested agent tool is not available');
-      if (requestedProposal && reply.toolCalls.length !== 1) {
-        throw new ValidationError('A proposal must be requested on its own');
-      }
+      if (requestedProposal && !allowedNames.has(requestedProposal.name)) throw invalidToolCall(trace, requestedProposal.name);
+      if (requestedProposal && reply.toolCalls.length !== 1) throw invalidToolCall(trace, requestedProposal.name);
       if (trace.modelCalls === READ_TURN_LIMITS.modelCalls) {
         throw new AppError('The agent reached its step limit. Please narrow the request.', 422, 'AGENT_STEP_LIMIT');
       }
@@ -473,14 +496,12 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
 
       const targetCall = reply.toolCalls.find((call) => call.name === TARGET_TOOL_NAME);
       if (targetCall) {
-        if (!allowedNames.has(TARGET_TOOL_NAME)) throw new ForbiddenError('The requested agent tool is not available');
-        if (reply.toolCalls.length !== 1) throw new ValidationError('Target selection must be requested on its own');
+        if (!allowedNames.has(TARGET_TOOL_NAME) || reply.toolCalls.length !== 1) throw invalidToolCall(trace, TARGET_TOOL_NAME);
         if (seenIds.has(targetCall.id)) {
           throw new AppError('The agent provider reused a tool call ID.', 502, 'AGENT_INVALID_RESPONSE');
         }
         seenIds.add(targetCall.id);
-        let targetArgs;
-        try { targetArgs = selectTargetArgsSchema.parse(JSON.parse(targetCall.arguments)); } catch { throw new ValidationError('Invalid agent tool arguments'); }
+        const { parsed: targetArgs } = parseToolArguments(trace, targetCall, selectTargetArgsSchema);
         append(assistantToolMessage(reply.toolCalls, reply.text));
         if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
         assertNotCancelled(signal);
@@ -528,19 +549,16 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         continue;
       }
 
-      // Validate the entire batch's identities before invoking any service.
+      // Validate the entire batch's identities and arguments before invoking any service.
       const calls = reply.toolCalls.map((call) => {
-        if (!allowedNames.has(call.name)) throw new ForbiddenError('The requested agent tool is not available');
+        if (!allowedNames.has(call.name)) throw invalidToolCall(trace, call.name);
         if (seenIds.has(call.id)) {
           throw new AppError('The agent provider reused a tool call ID.', 502, 'AGENT_INVALID_RESPONSE');
         }
         seenIds.add(call.id);
-        let args;
-        try {
-          args = JSON.parse(call.arguments);
-        } catch {
-          throw new ValidationError('Invalid agent tool arguments');
-        }
+        const definition = available.find((tool) => tool.name === call.name);
+        // Services receive the arguments as sent and apply their own parsing.
+        const { args } = parseToolArguments(trace, call, definition.parameterSchema);
         return { ...call, args };
       });
 
@@ -549,8 +567,6 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (requestedProposal) {
         assertNotCancelled(signal);
         const call = calls[0];
-        const definition = knownProposalDefinitions.get(call.name);
-        definition.parameterSchema.parse(call.args);
         const proposal = proposalSchema.parse(await step('proposal', call.name,
           () => proposalSupport.create({ name: call.name, args: call.args, turnId: trace.turnId, selection: boundSelections.get(call.name) })));
         if (proposal.tool !== call.name) throw new ValidationError('Proposal tool mismatch');

@@ -141,7 +141,7 @@ it('keeps hostile relationship text untrusted and cannot change a member role', 
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [call('get_member', 'read', { member_id: TARGET_ID })] })
     .mockResolvedValueOnce({ toolCalls: [call('update_member', 'write', { member_id: TARGET_ID, role: 'admin' })] }) };
-  await expect(runReadTurn({ data: { message: 'Describe this member.' }, context: context('admin'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'Describe this member.' }, context: context('admin'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content).data.member.relationship_to_head).toBe(attack);

@@ -76,7 +76,7 @@ it('binds trimmed names and explicit nullable defaults to the returned card', as
 
 it.each([context, adminContext])('keeps creation unavailable without proposal support', async (makeContext) => {
   const provider = model({ toolCalls: [call()] });
-  await expect(run(provider, { context: makeContext() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider, { context: makeContext() })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('create_member');
   expect(members.createMember).not.toHaveBeenCalled();
 });
@@ -101,7 +101,7 @@ it.each([
 ])('rejects %s before requesting a member creation card', async (_label, args) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('create_member', args)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(members.createMember).not.toHaveBeenCalled();
 });
@@ -126,7 +126,7 @@ it.each([{ workspace_id: OTHER_ID }, { actor_member_id: OTHER_ID }])('rejects a 
 it('rejects a combined search and creation batch before either callback runs', async () => {
   const proposals = support();
   const provider = model({ toolCalls: [call(), call('find_member', { query: 'Chika' }, 'call_2')] });
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(search.findMembers).not.toHaveBeenCalled();
   expect(members.createMember).not.toHaveBeenCalled();

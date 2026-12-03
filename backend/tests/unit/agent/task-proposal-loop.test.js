@@ -58,7 +58,7 @@ it('offers the selected task tool, keeps task text untrusted, and pauses at the 
 it('does not offer task writes for task IDs or approval words in chat text', async () => {
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { data: { message: `Yes, approve and complete task ${TASK_ID} in ${CONTAINER_ID}.` } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('update_task');
   expect(tasks.updateTask).not.toHaveBeenCalled();
 });
@@ -85,7 +85,7 @@ it('does not restore a historical task selection or approve a historical card on
   const first = await run(model({ toolCalls: [call()] }), { proposalSupport: support() });
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { history: first.history, data: { message: 'Yes, do it.' } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const { messages, tools } = provider.chat.mock.calls[0][0];
   expect(tools.map((tool) => tool.name)).not.toContain('update_task');
   expect(JSON.parse(messages.at(-1).content).data).not.toHaveProperty('selected_task');
@@ -108,7 +108,7 @@ it('rejects model-supplied target IDs before requesting a proposal', async () =>
   const proposals = support();
   await expect(run(model({ toolCalls: [call('update_task', { status: 'completed', task_id: OTHER_ID })] }), {
     proposalSupport: proposals,
-  })).rejects.toHaveProperty('name', 'ZodError');
+  })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(tasks.updateTask).not.toHaveBeenCalled();
 });
@@ -135,7 +135,7 @@ it('rejects a returned proposal with different changes from the requested argume
 it('rejects mixed read/proposal batches before reading or proposing', async () => {
   const proposals = support();
   const provider = model({ toolCalls: [call(), { ...call('get_task', { container_id: CONTAINER_ID, task_id: TASK_ID }), id: 'call_2' }] });
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(tasks.getTask).not.toHaveBeenCalled();
   expect(tasks.updateTask).not.toHaveBeenCalled();

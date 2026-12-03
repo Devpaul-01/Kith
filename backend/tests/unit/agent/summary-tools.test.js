@@ -138,7 +138,7 @@ describe('name resolution followed by a summary in the read loop', () => {
     const provider = { chat: jest.fn()
       .mockResolvedValueOnce({ toolCalls: [call('get_container_summary', 'summary', args)] })
       .mockResolvedValueOnce({ toolCalls: [call('delete_container', 'write', args)] }) };
-    await expect(runReadTurn({ data: { message: 'Summarize this container.' }, context: context('admin'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Summarize this container.' }, context: context('admin'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter(({ role }) => role === 'system')).toHaveLength(1);
     expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { container: { name: attack } } });

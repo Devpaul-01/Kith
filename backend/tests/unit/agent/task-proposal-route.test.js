@@ -147,8 +147,8 @@ describe('HTTP self task progress proposals', () => {
   it.each(['task_id', 'container_id'])('rejects model injection of %s into progress arguments', async (field) => {
     fetchSpy.mockResolvedValueOnce(completion({ ...changes, [field]: OTHER_ID }));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(db.builder.update).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
     expect(await redis.keys('kith:agent-proposal:*')).toEqual([]);

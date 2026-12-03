@@ -239,7 +239,7 @@ describe('HTTP admin member creation proposals', () => {
   it.each([{ role: 'admin' }, { proxy_managed_by: OTHER_ID }, { user_id: OTHER_ID }])('rejects model-controlled authority fields before creating a card: %j', async (fields) => {
     fetchSpy.mockResolvedValueOnce(completion({ ...creationArguments(), ...fields }));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(502);
     expectNoCreation();
     expect(members.getMemberCreationContext).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();

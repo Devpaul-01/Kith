@@ -254,7 +254,7 @@ describe('HTTP single-member participant addition', () => {
   it.each([{ workspace_member_id: OTHER_ID }, { participants: [MEMBER_ID] }, { target_amount: '1000' }, { money_enabled: 'true' }])(
     'rejects injected model arguments before issuing a card: %j', async (args) => {
       fetchSpy.mockResolvedValueOnce(completion(args));
-      expect((await chat(input(), { propose: false })).status).toBe(400);
+      expect((await chat(input(), { propose: false })).status).toBe(502);
       expect(db.builder.upsert).not.toHaveBeenCalled();
       expect(await redis.keys('kith:agent-proposal:*')).toEqual([]);
       expectNoAddition();

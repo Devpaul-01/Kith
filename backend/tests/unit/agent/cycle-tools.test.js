@@ -161,7 +161,7 @@ describe('cycle resolution in the read loop', () => {
     const provider = { chat: jest.fn()
       .mockResolvedValueOnce({ toolCalls: [call('find_container', 'find', { query: 'Rent' })] })
       .mockResolvedValueOnce({ toolCalls: [call('override_cycle', 'write', args)] }) };
-    await expect(runReadTurn({ data: { message: 'Show the Rent billing cycles.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Show the Rent billing cycles.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
     expect(JSON.parse(messages.at(-1).content).data.candidates[0].name).toBe(attack);

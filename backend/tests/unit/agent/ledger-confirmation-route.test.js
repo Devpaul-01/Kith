@@ -228,8 +228,8 @@ describe('HTTP admin ledger confirmation proposals', () => {
   it.each(['entry_id', 'container_id', 'contributor_id', 'confirmed_by', 'confirmed_at', 'amount', 'force'])('rejects model control of %s before making a card', async (field) => {
     fetchSpy.mockResolvedValueOnce(completion({ [field]: OTHER_ID }));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expectNoLedgerExecution();
     expect(db.builder.upsert).not.toHaveBeenCalled();
     expect(await redis.keys('kith:agent-proposal:*')).toEqual([]);

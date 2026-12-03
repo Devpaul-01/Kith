@@ -140,7 +140,7 @@ it('keeps hostile participant labels untrusted and cannot change a target', asyn
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [call('list_participants', 'read', { container_id: CONTAINER_ID })] })
     .mockResolvedValueOnce({ toolCalls: [call('set_target', 'write', { participant_id: PARTICIPANT_ID, amount: 0 })] }) };
-  await expect(runReadTurn({ data: { message: 'List participants.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'List participants.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { participants: [{ role: attack }] } });

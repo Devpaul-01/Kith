@@ -100,7 +100,7 @@ describe('engagement reads in the agent loop', () => {
 
   it('rejects a non-admin model request before any member service call', async () => {
     const provider = { chat: jest.fn().mockResolvedValue({ toolCalls: [call()] }) };
-    await expect(runReadTurn({ data: { message: 'Show member engagement.' }, context: context('member'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Show member engagement.' }, context: context('member'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain(NAME);
     expect(memberService.getMemberEngagement).not.toHaveBeenCalled();
   });
@@ -120,7 +120,7 @@ describe('engagement reads in the agent loop', () => {
       .mockResolvedValueOnce({ toolCalls: [call()] })
       .mockResolvedValueOnce({ toolCalls: [call('delete_workspace', 'write')] }) };
 
-    await expect(runReadTurn({ data: { message: 'Show member engagement.' }, context: context(), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Show member engagement.' }, context: context(), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter(({ role }) => role === 'system')).toHaveLength(1);
     expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: [{ display_name: attack }] });

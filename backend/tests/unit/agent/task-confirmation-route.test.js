@@ -196,7 +196,7 @@ describe('HTTP admin task confirmation', () => {
 
   it.each([{ task_id: OTHER_ID }, { proofs: [] }])('rejects injected model arguments before creating a card: %j', async (args) => {
     fetchSpy.mockResolvedValueOnce(completion(args));
-    expect((await chat(input(), { propose: false })).status).toBe(400);
+    expect((await chat(input(), { propose: false })).status).toBe(502);
     expect(db.builder.upsert).not.toHaveBeenCalled();
     expect(tasks.adminConfirmTask).not.toHaveBeenCalled();
   });

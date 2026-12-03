@@ -86,7 +86,7 @@ describe.each([
     const model = provider({ toolCalls: [call(toolName, { query: 'Shopping' })] }, {
       toolCalls: [{ ...call(forbiddenTool, detailArgs), id: 'call_2' }],
     });
-    await expect(run(model, { context: context(role) })).rejects.toHaveProperty('code', 'FORBIDDEN');
+    await expect(run(model, { context: context(role) })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
     const { messages, tools } = model.chat.mock.calls[1][0];
     expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
     expect(messages[0].content).not.toContain(attack);
@@ -114,7 +114,7 @@ it('allows member group search without offering or executing admin group details
   const model = provider({ toolCalls: [call('find_group', { query: 'Cousins' })] }, {
     toolCalls: [{ ...call('get_group', { group_id: SECOND_ID }), id: 'call_2' }],
   });
-  await expect(run(model)).rejects.toHaveProperty('code', 'FORBIDDEN');
+  await expect(run(model)).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(model.chat.mock.calls[0][0].tools.map((tool) => tool.name)).toContain('find_group');
   expect(model.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('get_group');
   expect(groups.getGroup).not.toHaveBeenCalled();

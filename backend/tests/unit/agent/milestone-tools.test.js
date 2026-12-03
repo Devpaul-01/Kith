@@ -127,7 +127,7 @@ it('keeps hostile timeline titles untrusted and cannot create a milestone', asyn
   const provider = { chat: jest.fn()
     .mockResolvedValueOnce({ toolCalls: [call('get_timeline', 'read')] })
     .mockResolvedValueOnce({ toolCalls: [call('create_milestone', 'write', { title: 'Injected' })] }) };
-  await expect(runReadTurn({ data: { message: 'Show timeline.' }, context: context('admin'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+  await expect(runReadTurn({ data: { message: 'Show timeline.' }, context: context('admin'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const messages = provider.chat.mock.calls[1][0].messages;
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(JSON.parse(messages.at(-1).content)).toMatchObject({ kind: 'untrusted_tool_result', data: { items: [{ title: attack }] } });

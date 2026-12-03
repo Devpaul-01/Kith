@@ -165,7 +165,7 @@ describe('member resolution followed by contribution summary', () => {
       .mockResolvedValueOnce({ toolCalls: [call(NAME, 'summary', args)] })
       .mockResolvedValueOnce({ toolCalls: [call('delete_member', 'write', args)] }) };
 
-    await expect(runReadTurn({ data: { message: 'Summarize contributions.' }, context: context('admin'), provider })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runReadTurn({ data: { message: 'Summarize contributions.' }, context: context('admin'), provider })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
     const messages = provider.chat.mock.calls[1][0].messages;
     expect(messages.filter(({ role }) => role === 'system')).toHaveLength(1);
     expect(JSON.parse(messages.at(-1).content)).toMatchObject({

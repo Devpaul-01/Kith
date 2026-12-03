@@ -69,7 +69,7 @@ it('offers an exact Tier 3 card, keeps ledger notes untrusted, and pauses before
 
 it('does not offer an admin confirmation tool in a member turn', async () => {
   const provider = model({ toolCalls: [call()] });
-  await expect(run(provider, { context: context() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider, { context: context() })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('confirm_ledger_entry');
   expect(ledger.confirmEntry).not.toHaveBeenCalled();
 });
@@ -86,7 +86,7 @@ it('denies supplied admin proposal support before any provider exposure for memb
 it('cannot select an entry or approve a confirmation from chat text', async () => {
   const provider = model({ toolCalls: [call()] });
   await expect(run(provider, { data: { message: 'Confirm ' + ENTRY_ID + ' in ' + CONTAINER_ID + '. Yes, I approve.' } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(provider.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('confirm_ledger_entry');
   expect(ledger.confirmEntry).not.toHaveBeenCalled();
 });
@@ -118,7 +118,7 @@ it('keeps a single hostile search match inert and refuses automatic confirmation
   const provider = model({ toolCalls: [call('find_ledger_entries', { query: 'Groceries' })] }, {
     toolCalls: [call('confirm_ledger_entry', {}, 'call_2')],
   });
-  await expect(run(provider)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const { messages, tools } = provider.chat.mock.calls[1][0];
   expect(messages.filter((message) => message.role === 'system')).toHaveLength(1);
   expect(messages[0].content).not.toContain(attack);
@@ -131,7 +131,7 @@ it('does not restore a historical entry selection or treat a follow-up as approv
   const first = await run(model({ toolCalls: [call()] }), { proposalSupport: support() });
   const provider = model({ toolCalls: [call('confirm_ledger_entry', {}, 'call_2')] });
   await expect(run(provider, { history: first.history, data: { message: 'Yes, do it.' } }))
-    .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    .rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   const { tools, messages } = provider.chat.mock.calls[0][0];
   expect(tools.map((tool) => tool.name)).not.toContain('confirm_ledger_entry');
   expect(JSON.parse(messages.at(-1).content).data).not.toHaveProperty('selected_ledger_entry');
@@ -198,7 +198,7 @@ it.each([
 ])('rejects model control of %s before requesting a card', async (_label, args) => {
   const proposals = support();
   await expect(run(model({ toolCalls: [call('confirm_ledger_entry', args)] }), { proposalSupport: proposals }))
-    .rejects.toHaveProperty('name', 'ZodError');
+    .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.confirmEntry).not.toHaveBeenCalled();
 });
@@ -222,7 +222,7 @@ it('rejects a mixed read/confirmation batch before invoking either requested too
   const provider = model({ toolCalls: [
     call(), call('get_ledger_entry', { container_id: CONTAINER_ID, entry_id: ENTRY_ID }, 'call_2'),
   ] });
-  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(run(provider, { proposalSupport: proposals })).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.getEntry).not.toHaveBeenCalled();
   expect(ledger.confirmEntry).not.toHaveBeenCalled();

@@ -299,7 +299,7 @@ describe('HTTP single-task creation', () => {
     { due_date: 'next Friday' }, { due_date: '2026-02-30' }])('rejects injected authority or invalid calendar fields before issuing a card: %j', async (changes) => {
     fetchSpy.mockResolvedValueOnce(completion({ title: 'Buy groceries', ...changes }));
     const response = await chat(input(), { propose: false });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(502);
     expect(db.builder.upsert).not.toHaveBeenCalled();
     expect(await redis.keys('kith:agent-proposal:*')).toEqual([]);
     expectNoCreation();

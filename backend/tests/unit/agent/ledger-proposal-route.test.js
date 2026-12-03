@@ -229,8 +229,8 @@ describe('HTTP self contribution proposals', () => {
   ])('rejects model override of server-controlled %s', async (field, value) => {
     fetchSpy.mockResolvedValueOnce(completion({ ...ledgerArguments(), [field]: value }));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(createSpy).not.toHaveBeenCalled();
     expect(db.builder.insert).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
@@ -240,7 +240,7 @@ describe('HTTP self contribution proposals', () => {
   it.each([5000, '5000.001'])('rejects an amount that cannot be submitted exactly: %j', async (amount) => {
     fetchSpy.mockResolvedValueOnce(completion({ ...ledgerArguments(), amount }));
     const response = await chat(undefined, { propose: false });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(502);
     expect(createSpy).not.toHaveBeenCalled();
     expect(db.builder.insert).not.toHaveBeenCalled();
     expect(db.builder.upsert).not.toHaveBeenCalled();
