@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { RouteError } from '@/components/pwa/RouteError';
 import { ProtectedRoute } from './ProtectedRoute';
 import { LandingRoute } from './LandingRoute';
 import { ProfileGuard } from './ProfileGuard';
@@ -81,6 +82,11 @@ const ActivitiesPage = lazy(() => import('@/pages/activities/ActivitiesPage'));
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'));
 
 export const router = createBrowserRouter([
+  // One pathless wrapper so every route shares a friendly error screen (offline / outdated
+  // chunk / unexpected error) instead of React Router's default stack-trace page.
+  {
+    errorElement: <RouteError />,
+    children: [
   // ── 1. LANDING PAGE (public, no layout) ──
   {
     path: '/',
@@ -164,4 +170,6 @@ export const router = createBrowserRouter([
 
   // ── 5. FALLBACK ──
   { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
 ]);
