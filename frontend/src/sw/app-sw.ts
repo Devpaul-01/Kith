@@ -115,7 +115,12 @@ async function storeShell(response: Response): Promise<void> {
 }
 
 async function cacheFirst(request: Request): Promise<Response> {
-  const hit = await caches.match(request);
+  // ignoreVary: static hosts often send `Vary: Origin`, and module scripts
+  // (<script type="module" crossorigin>) carry an Origin header that the
+  // precache request did not. Cache.match would then refuse to match and the
+  // app shell would fail to load offline. These files are content-hashed, so
+  // there is only ever one representation per URL.
+  const hit = await caches.match(request, { ignoreVary: true });
   if (hit) return hit;
 
   const response = await fetch(request);

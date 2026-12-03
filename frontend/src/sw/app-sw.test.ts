@@ -15,7 +15,13 @@ const keyOf = (r: any) => { const u = new URL(typeof r === 'string' ? r : r.url,
 
 class FakeCache {
   store = new Map<string, Response>();
-  async match(r: any) { return this.store.get(keyOf(r))?.clone(); }
+  // Like the real Cache.match, refuses a stored `Vary: Origin` response when the request carries an
+  // Origin header (module scripts do) unless ignoreVary is set.
+  async match(r: any, opts?: { ignoreVary?: boolean }) {
+    const res = this.store.get(keyOf(r));
+    if (res && !opts?.ignoreVary && /origin/i.test(res.headers.get('vary') || '') && typeof r !== 'string' && r.headers?.has?.('origin')) return undefined;
+    return res?.clone();
+  }
   async put(r: any, res: Response) { this.store.set(keyOf(r), res); }
   async addAll(urls: string[]) { for (const u of urls) { const res = await netFetch(new Request(ORIGIN + u)); if (!res.ok) throw new Error('addAll failed ' + u); this.store.set(keyOf(u), res); } }
   async keys() { return [...this.store.keys()].map((k) => ({ url: ORIGIN + k })); }
@@ -26,7 +32,7 @@ const fakeCaches = {
   open: async (n: string) => { if (!cacheMap.has(n)) cacheMap.set(n, new FakeCache()); return cacheMap.get(n)!; },
   keys: async () => [...cacheMap.keys()],
   delete: async (n: string) => cacheMap.delete(n),
-  match: async (r: any) => { for (const c of cacheMap.values()) { const m = await c.match(r); if (m) return m; } return undefined; },
+  match: async (r: any, opts?: { ignoreVary?: boolean }) => { for (const c of cacheMap.values()) { const m = await c.match(r, opts); if (m) return m; } return undefined; },
 };
 const allCachedKeys = () => [...cacheMap.values()].flatMap((c) => [...c.store.keys()]);
 
@@ -240,6 +246,18 @@ describe('app-sw — static assets', () => {
     expect(runtime).toHaveLength(80);
     expect(runtime).not.toContain('/assets/chunk-0.js');
     expect(runtime).toContain('/assets/chunk-84.js');
+  });
+
+  it('REGRESSION: serves a precached asset even when the host sends `Vary: Origin` and the request carries Origin (module scripts)', async () => {
+    // Real bug found by the browser e2e: Cache.match refused the precached copy, so the shell failed to load offline.
+    netFetch.mockImplementation(async () => basic('export{}', { status: 200, headers: { Vary: 'Origin', 'Content-Type': 'text/javascript' } }));
+    await dispatchLifecycle('install');
+    netFetch.mockClear();
+
+    const { response } = await doFetch(req('/assets/index-abc.js', { headers: { origin: ORIGIN } }));
+
+    expect(await response!.text()).toBe('export{}');
+    expect(netFetch).not.toHaveBeenCalled(); // served from the precache, not the (offline) network
   });
 
   it('serves precached files (manifest) from cache', async () => {
