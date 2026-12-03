@@ -21,7 +21,8 @@ export default defineConfig({
     // playwright.config.ts), not vitest tests — vitest's default include
     // pattern (**/*.spec.ts) would otherwise pick them up and fail trying
     // to execute Playwright's test.describe() outside the Playwright
-    // runner.
-    exclude: ['node_modules', 'dist', 'e2e'],
+    // runner. e2e-pwa/ (npm run test:e2e:pwa) and its build output dist-e2e/
+    // are Playwright territory for the same reason.
+    exclude: ['node_modules', 'dist', 'dist-e2e', 'e2e', 'e2e-pwa'],
   },
 });
