@@ -60,7 +60,7 @@ function ownerOf(context) {
  * client_turn_id replays the saved reply without calling the model again.
  */
 async function runConversationTurn({
-  context, conversationId, clientTurnId, message, selectionInput, runTurn, onEvent, signal, store = conversationStore,
+  context, conversationId, clientTurnId, message, selectionInput, resolveSelections, runTurn, onEvent, signal, store = conversationStore,
 } = {}) {
   assertAgentContext(context);
   assertNotCancelled(signal);
@@ -124,6 +124,15 @@ async function runConversationTurn({
       else logger.warn('Agent conversation model history reset', { ...trace, reason: 'invalid' });
     } else if (admission.model_history.length > 0) {
       logger.info('Agent conversation model history reset', { ...trace, reason: 'role_changed' });
+    }
+
+    // Only a turn that will actually run checks its selections. This happens
+    // before turn_started, so a failure is still an ordinary pre-stream error,
+    // and the lease is released below.
+    if (resolveSelections) {
+      assertNotCancelled(signal);
+      await resolveSelections();
+      assertNotCancelled(signal);
     }
 
     const turnId = randomUUID();
