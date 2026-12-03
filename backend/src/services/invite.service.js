@@ -4,12 +4,14 @@
 // uniform-200-response-shape pattern for previewInvite.
 
 const { supabaseAdmin }  = require('../config/supabase');
-const { AppError, NotFoundError, ConflictError, BusinessRuleError } = require('../utils/errors');
+const { z } = require('zod');
+const { AppError, NotFoundError, ConflictError, BusinessRuleError, ForbiddenError, ValidationError } = require('../utils/errors');
 const { generateToken }  = require('../utils/crypto');
 const notification       = require('./notification.service');
 const audit              = require('./audit.service');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { inviteRevocationContextSchema } = require('../validators/invite.validator');
 
 async function createInvite({ workspaceId, actorMemberId, actorCtx }) {
   const token     = generateToken(24);
@@ -170,4 +172,106 @@ async function revokeInvite({ workspaceId, inviteId }) {
   if (!data) throw new NotFoundError('Invite not found');
 }
 
-module.exports = { createInvite, previewInvite, acceptInvite, listInvites, revokeInvite };
+// ── Agent revoke_invite (reviewed, admin-only) ────────────────────────────
+// The ordinary revokeInvite above is unchanged. The reviewed path never selects the
+// invite token, only removes an UNUSED invite, and deletes with one conditional
+// statement so a concurrent acceptance can never be erased.
+const INVITE_REVIEW_COLUMNS = 'id, workspace_id, created_by, created_at, expires_at, used_at';
+const inviteUnavailable = () => new AppError('Invites are unavailable. Please try again.', 503, 'INVITES_UNAVAILABLE');
+const inviteIndeterminate = () => new AppError('The invite revocation could not be verified.', 503, 'INVITE_REVOCATION_INDETERMINATE');
+const uuidSchema = z.string().uuid();
+const inviteCallerSchema = z.object({ workspaceId: uuidSchema, inviteId: uuidSchema, callerId: uuidSchema, userId: uuidSchema }).strict();
+const inviteRowSchema = z.object({
+  id: uuidSchema, workspace_id: uuidSchema, created_by: uuidSchema, created_at: z.string().datetime({ offset: true }),
+  expires_at: z.string().datetime({ offset: true }), used_at: z.string().datetime({ offset: true }).nullable(),
+}).strip();
+const inviteActorRowSchema = z.object({
+  id: uuidSchema, workspace_id: uuidSchema, user_id: uuidSchema, role: z.string(), is_active: z.boolean(), is_proxy: z.boolean(),
+}).strip();
+const inviteCreatorRowSchema = z.object({ id: uuidSchema, workspace_id: uuidSchema, display_name: z.string().min(1).max(100) }).strip();
+const reviewedRevocationSchema = z.object({ userId: uuidSchema, expected: inviteRevocationContextSchema }).strict();
+
+async function readInviteRow(operation) {
+  let response;
+  try { response = await operation(); } catch { throw inviteUnavailable(); }
+  if (!response || response.error) throw inviteUnavailable();
+  return response.data ?? null;
+}
+
+/** Fresh admin-scoped context for revoking one unused invite (never reads the token). */
+async function getInviteRevocationContext({ workspaceId, inviteId, callerId, userId }) {
+  if (!inviteCallerSchema.safeParse({ workspaceId, inviteId, callerId, userId }).success) {
+    throw new ValidationError('Invalid invite revocation context');
+  }
+  const actorRaw = await readInviteRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active admin membership required');
+  const actor = inviteActorRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw inviteUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || actor.data.role !== 'admin' || !actor.data.is_active || actor.data.is_proxy) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+
+  const inviteRaw = await readInviteRow(() => supabaseAdmin.from('invite_links').select(INVITE_REVIEW_COLUMNS)
+    .eq('id', inviteId).eq('workspace_id', workspaceId).maybeSingle());
+  if (!inviteRaw) throw new NotFoundError('Invite not found');
+  const invite = inviteRowSchema.safeParse(inviteRaw);
+  if (!invite.success || invite.data.id !== inviteId || invite.data.workspace_id !== workspaceId) throw inviteUnavailable();
+  if (invite.data.used_at !== null) {
+    throw new BusinessRuleError('A used invite records who joined and cannot be revoked by this tool');
+  }
+
+  const creatorRaw = await readInviteRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, display_name').eq('id', invite.data.created_by).eq('workspace_id', workspaceId).maybeSingle());
+  const creator = creatorRaw ? inviteCreatorRowSchema.safeParse(creatorRaw) : null;
+  if (creator && (!creator.success || creator.data.id !== invite.data.created_by || creator.data.workspace_id !== workspaceId)) {
+    throw inviteUnavailable();
+  }
+  return inviteRevocationContextSchema.parse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: actor.data.role, invite_id: invite.data.id,
+    created_by: invite.data.created_by, created_by_name: creator ? creator.data.display_name : null,
+    created_at: invite.data.created_at, expires_at: invite.data.expires_at,
+    status: Date.parse(invite.data.expires_at) < Date.now() ? 'expired' : 'available',
+  });
+}
+
+/** Revokes the reviewed unused invite with one conditional delete; uncertain outcomes are never replayed. */
+async function revokeReviewedInvite({ workspaceId, inviteId, actorMemberId, reviewedRevocation }) {
+  const reviewed = reviewedRevocationSchema.safeParse(reviewedRevocation);
+  if (!reviewed.success || !inviteCallerSchema.safeParse({ workspaceId, inviteId, callerId: actorMemberId,
+    userId: reviewed.data?.userId }).success) throw new ValidationError('Invalid reviewed invite revocation');
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.invite_id !== inviteId || expected.actor_member_id !== actorMemberId) {
+    throw new ForbiddenError('Invite revocation must use the reviewed workspace, invite and admin');
+  }
+  let current;
+  try {
+    current = await getInviteRevocationContext({ workspaceId, inviteId, callerId: actorMemberId, userId: reviewed.data.userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed invite is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) throw new ConflictError('The invite changed since review');
+
+  let response;
+  try {
+    response = await supabaseAdmin.from('invite_links').delete()
+      .eq('id', inviteId).eq('workspace_id', workspaceId).eq('created_by', expected.created_by)
+      .eq('expires_at', expected.expires_at).is('used_at', null).select(INVITE_REVIEW_COLUMNS);
+  } catch { throw inviteIndeterminate(); }
+  if (response.error) throw inviteUnavailable();
+  if (!Array.isArray(response.data)) throw inviteIndeterminate();
+  if (response.data.length === 0) throw new ConflictError('The invite changed or was used since review');
+  const row = inviteRowSchema.safeParse(response.data[0]);
+  if (response.data.length !== 1 || !row.success || row.data.id !== inviteId || row.data.workspace_id !== workspaceId
+      || row.data.created_by !== expected.created_by || row.data.expires_at !== expected.expires_at
+      || row.data.used_at !== null) throw inviteIndeterminate();
+  return { invite: row.data };
+}
+
+module.exports = { createInvite, previewInvite, acceptInvite, listInvites, revokeInvite, getInviteRevocationContext, revokeReviewedInvite };

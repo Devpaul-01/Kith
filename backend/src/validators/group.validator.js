@@ -164,7 +164,33 @@ function groupMembersResultMatches(proposal, result) {
     && parsed.data.added_count + parsed.data.already_in_group_count === proposal.after.member_ids.length;
 }
 
+// ── delete_group ──────────────────────────────────────────────────────────
+// Deleting a group removes the group and its membership rows (database cascade).
+// Member accounts, containers and participants are untouched. The membership count
+// is the count at review: a member added a moment later is removed with the group.
+const groupDeletionPlanSchema = z.object({
+  group_id: uuid, workspace_id: uuid, name: z.string().min(1).max(80), memberships_at_review: z.number().int().min(0),
+  deleted: z.literal(true),
+}).strict();
+const groupDeletionResultSchema = groupDeletionPlanSchema;
+function groupDeletionPlan(selection) {
+  const selected = groupContextSchema.parse(selection);
+  return groupDeletionPlanSchema.parse({
+    group_id: selected.group_id, workspace_id: selected.workspace_id, name: selected.name,
+    memberships_at_review: selected.member_count, deleted: true,
+  });
+}
+function groupDeletionParametersFromSelection(selection) {
+  return groupTargetSchema.parse({ group_id: groupContextSchema.parse(selection).group_id });
+}
+function groupDeletionResultMatches(proposal, result) {
+  const parsed = groupDeletionResultSchema.safeParse(result);
+  return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(proposal.after);
+}
+
 module.exports = {
+  groupDeletionPlanSchema, groupDeletionResultSchema, groupDeletionPlan, groupDeletionParametersFromSelection,
+  groupDeletionResultMatches,
   GROUP_MEMBER_LIMIT, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema,
   createGroupArgumentsSchema, updateGroupArgumentsSchema, addGroupMembersArgumentsSchema,
   groupMemberSchema, groupCreationContextSchema, groupContextSchema, groupMembersContextSchema,
