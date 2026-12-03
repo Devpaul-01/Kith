@@ -42,7 +42,7 @@ export function ProfilePreferences({ user }: ProfilePreferencesProps) {
 
   const updateEmailDigest = useMutation({
     mutationFn: (email_digest_enabled: boolean) => authService.updateProfile({ email_digest_enabled }),
-    onSuccess: (data: any) => {
+    onSuccess: (data: any, email_digest_enabled) => {
       setDbUser(data.user, memberships);
       showToast.success(email_digest_enabled ? 'Email digest enabled' : 'Email digest disabled');
     },
