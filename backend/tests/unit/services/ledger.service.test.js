@@ -79,6 +79,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // idempotency lookup: no match
       mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null }); // participant lookup
       mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null }); // member lookup
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // recent-duplicate lookup
       mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-new' }, error: null }); // insert
 
       const result = await ledgerService.createEntry({
@@ -90,6 +91,39 @@ describe('services/ledger.service', () => {
 
       expect(result.idempotent).toBe(false);
       expect(result.entry.id).toBe('entry-new');
+    });
+
+    it('2b. a new key for a recent identical contribution -> ConflictError, no insert', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // idempotency lookup
+      mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-earlier' }, error: null }); // recent duplicate
+
+      await expect(ledgerService.createEntry({
+        workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
+        data: { ...baseEntryData, contributor_id: CALLER_ID },
+        isAdmin: true, callerId: CALLER_ID, force: false, idempotencyKey: 'idem-key-3',
+        actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
+      })).rejects.toMatchObject({ statusCode: 409, details: { existing_entry_id: 'entry-earlier' } });
+
+      expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'insert')).toHaveLength(0);
+    });
+
+    it('2c. force=true with a key skips the duplicate lookup and inserts', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // idempotency lookup
+      mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-forced' }, error: null }); // insert
+
+      const result = await ledgerService.createEntry({
+        workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
+        data: { ...baseEntryData, contributor_id: CALLER_ID },
+        isAdmin: true, callerId: CALLER_ID, force: true, idempotencyKey: 'idem-key-4',
+        actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
+      });
+
+      expect(result.entry.id).toBe('entry-forced');
+      expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'gte')).toHaveLength(0);
     });
 
     it('3. IDEMPOTENCY_ENABLED=false override: key accepted but ignored, no idempotency lookup performed', async () => {

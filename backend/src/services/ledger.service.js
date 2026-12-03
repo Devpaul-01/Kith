@@ -24,6 +24,7 @@ const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status'
 // Defaults to enabled now that the schema confirms the idempotency_key
 // column + unique constraint already exist in production.
 const IDEMPOTENCY_ENABLED = process.env.IDEMPOTENCY_ENABLED !== 'false';
+const DUPLICATE_WINDOW_MS = 10 * 60 * 1000; // matches p_dup_window below
 if (!IDEMPOTENCY_ENABLED) {
   logger.warn('Ledger idempotency-key checking is explicitly DISABLED via IDEMPOTENCY_ENABLED=false.');
 }
@@ -311,6 +312,30 @@ function verifySelfLedgerEntry({ entry, workspaceId, containerId, callerId, data
   }
 }
 
+/**
+ * A keyed insert bypasses create_ledger_entry_checked, which is where the
+ * "possible duplicate" warning comes from. The key stops one submission being
+ * recorded twice; this keeps the warning for a second, separate submission.
+ */
+async function assertNoRecentDuplicate({ containerId, contributorId, amount }) {
+  const { data: duplicate, error } = await supabaseAdmin
+    .from('ledger_entries')
+    .select('id')
+    .eq('container_id', containerId)
+    .eq('contributor_id', contributorId)
+    .eq('original_amount', amount)
+    .gte('recorded_at', new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (duplicate) throw duplicateContribution(duplicate.id);
+}
+
+const duplicateContribution = (existingEntryId) => new ConflictError(
+  'Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.',
+  { existing_entry_id: existingEntryId },
+);
+
 async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx, selfSubmission }) {
   if (selfSubmission !== undefined) {
     const options = selfSubmissionSchema.safeParse(selfSubmission);
@@ -406,6 +431,7 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
     // (scripts/experiments/m2-idempotency-race.js — 9/9 runs, 0
     // violations) and is unchanged by this fix.
     if (selfSubmission) await assertSelfSubmissionCurrent({ workspaceId, containerId, callerId, isAdmin, selfSubmission });
+    else if (!force) await assertNoRecentDuplicate({ containerId, contributorId, amount: data.original_amount });
     const insert = () => supabaseAdmin
       .from('ledger_entries')
       .insert({
@@ -485,7 +511,7 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
     if (rpcErr) throw new Error(rpcErr.message);
 
     if (rpcResult.duplicate) {
-      throw new ConflictError('Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.', { existing_entry_id: rpcResult.existing_entry_id });
+      throw duplicateContribution(rpcResult.existing_entry_id);
     }
     entry = rpcResult.entry;
   }

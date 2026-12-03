@@ -180,6 +180,16 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
   };
 
   // ── Mutations ─────────────────────────────────────────────────────────────
+  const closeAdd = () => {
+    submission.current = null;
+    setShowAdd(false);
+    createForm.reset({ original_currency: baseCurrency ?? 'USD' });
+  };
+
+  // One idempotency key per submission: resending the same details after a
+  // dropped connection cannot record the contribution twice. Edited details,
+  // or reopening the form, start a new submission.
+  const submission = useRef<{ details: string; key: string } | null>(null);
 
   const createMutation = useMutation({
     mutationFn: ({ payload, force }: { payload: CreateForm; force?: boolean }) => {
@@ -206,9 +216,14 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             is_crypto: false,
           };
 
-      return ledgerService.create(workspaceId, containerId!, requestPayload, force);
+      const details = JSON.stringify([containerId, requestPayload]);
+      if (submission.current?.details !== details) {
+        submission.current = { details, key: crypto.randomUUID() };
+      }
+      return ledgerService.create(workspaceId, containerId!, requestPayload, force, submission.current.key);
     },
     onSuccess: () => {
+      submission.current = null;
       invalidate();
       showToast.success(
         isAdmin ? 'Contribution confirmed' : 'Submitted — awaiting admin confirmation',
@@ -610,7 +625,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       {/* ── Add Contribution ── */}
       <Modal
         open={showAdd}
-        onClose={() => { setShowAdd(false); createForm.reset({ original_currency: baseCurrency ?? 'USD' }); }}
+        onClose={closeAdd}
         title="Record Contribution"
       >
         <form
@@ -688,7 +703,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
               variant="secondary" 
               fullWidth 
               type="button"
-              onClick={() => { setShowAdd(false); createForm.reset({ original_currency: baseCurrency ?? 'USD' }); }}
+              onClick={closeAdd}
             >
               Cancel
             </Button>

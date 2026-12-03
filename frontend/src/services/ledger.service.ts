@@ -4,9 +4,13 @@ export const ledgerService = {
   list: (w: string, c: string, p?: Record<string, unknown>) =>
     api.get(`/v1/workspaces/${w}/containers/${c}/ledger`, { params: p }).then(r => r.data),
 
-  create: (w: string, c: string, p: Record<string, unknown>, force?: boolean) =>
+  create: (w: string, c: string, p: Record<string, unknown>, force?: boolean, idempotencyKey?: string) =>
     api
-      .post(`/v1/workspaces/${w}/containers/${c}/ledger${force ? '?force=true' : ''}`, p)
+      .post(
+        `/v1/workspaces/${w}/containers/${c}/ledger${force ? '?force=true' : ''}`,
+        p,
+        idempotencyKey ? { headers: { 'X-Idempotency-Key': idempotencyKey } } : undefined,
+      )
       .then(r => r.data),
 
   update: (w: string, c: string, e: string, p: Record<string, unknown>) =>

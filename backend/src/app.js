@@ -42,7 +42,7 @@ app.use(cors({
   origin:         process.env.FRONTEND_URL,
   credentials:    true,
   methods:        ['GET','POST','PATCH','PUT','DELETE','OPTIONS'],
-  allowedHeaders: ['Content-Type','Authorization','X-Request-Id'],
+  allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Idempotency-Key'],
   // Browsers hide non-safelisted response headers from cross-origin scripts.
   // The client needs these for back-off and for support/debug correlation.
   exposedHeaders: ['Retry-After','X-Request-Id'],
