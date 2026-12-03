@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
-const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema } = require('./proposal.validator');
+const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
   modelCalls: 6,
@@ -37,6 +37,9 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_ledger_correction: correctionTargetSchema.optional(),
   selected_ledger_deletion: deletionTargetSchema.optional(),
   selected_ledger_proof: proofDeletionTargetSchema.optional(),
+  selected_group_creation: groupCreationTargetSchema.optional(),
+  selected_group: groupTargetSchema.optional(),
+  selected_group_members: groupMembersTargetSchema.optional(),
   selected_dispute_note: disputeNoteTargetSchema.optional(),
   selected_container_archive: containerArchiveTargetSchema.optional(),
   selected_task_reassignment: taskReassignTargetSchema.optional(),

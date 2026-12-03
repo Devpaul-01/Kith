@@ -60,6 +60,15 @@ const {
   proofDeletionResultSchema, proofDeletionContextMatches, proofDeletionParametersFromSelection, proofDeletionPlan,
   proofDeletionResultMatches,
 } = require('../../validators/ledger-proof-deletion.validator');
+const {
+  GROUP_MEMBER_LIMIT, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema,
+  createGroupArgumentsSchema, updateGroupArgumentsSchema, addGroupMembersArgumentsSchema,
+  groupCreationContextSchema, groupContextSchema, groupMembersContextSchema, groupCreationPlanSchema,
+  groupCreationResultSchema, groupCreationParameters, groupCreationPlan, groupCreationContextMatches,
+  groupCreationResultMatches, groupUpdateParametersSchema, groupUpdatePlanSchema, groupUpdateResultSchema,
+  groupUpdatePlan, groupUpdateResultMatches, groupMembersPlanSchema, groupMembersResultSchema,
+  groupMembersParameters, groupMembersContextMatches, groupMembersPlan, groupMembersResultMatches,
+} = require('../../validators/group.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
@@ -650,6 +659,31 @@ const deleteProofProposalSchema = z.object({
   before: proofDeletionContextSchema, after: proofDeletionPlanSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const CREATE_GROUP_SUMMARY = 'Create a new group with the selected initial members.';
+const UPDATE_GROUP_SUMMARY = 'Update the selected group\'s name or description.';
+const ADD_GROUP_MEMBERS_SUMMARY = 'Add the selected members to the selected group. Members already in the group are reported, not added again.';
+const createGroupParametersSchema = z.object({
+  name: z.string().min(1).max(80), description: z.string().max(300).nullable(),
+  member_ids: z.array(z.string().uuid()).max(GROUP_MEMBER_LIMIT),
+}).strict();
+const addGroupMembersParametersSchema = z.object({
+  group_id: z.string().uuid(), member_ids: z.array(z.string().uuid()).min(1).max(GROUP_MEMBER_LIMIT),
+}).strict();
+const createGroupProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('create_group'), tier: z.literal(3), summary: z.literal(CREATE_GROUP_SUMMARY),
+  parameters: createGroupParametersSchema, before: groupCreationContextSchema, after: groupCreationPlanSchema,
+  expires_at: z.string().datetime(),
+}).strict();
+const updateGroupProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('update_group'), tier: z.literal(3), summary: z.literal(UPDATE_GROUP_SUMMARY),
+  parameters: groupUpdateParametersSchema, before: groupContextSchema, after: groupUpdatePlanSchema,
+  expires_at: z.string().datetime(),
+}).strict();
+const addGroupMembersProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('add_group_members'), tier: z.literal(3), summary: z.literal(ADD_GROUP_MEMBERS_SUMMARY),
+  parameters: addGroupMembersParametersSchema, before: groupMembersContextSchema, after: groupMembersPlanSchema,
+  expires_at: z.string().datetime(),
+}).strict();
 const addDisputeNoteProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_dispute_note'), tier: z.literal(2),
   summary: z.literal(DISPUTE_NOTE_SUMMARY), parameters: disputeNoteParametersSchema,
@@ -718,6 +752,9 @@ const proposalSchema = z.union([
   addCorrectionProposalSchema,
   deleteLedgerEntryProposalSchema,
   deleteProofProposalSchema,
+  createGroupProposalSchema,
+  updateGroupProposalSchema,
+  addGroupMembersProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   reassignTaskProposalSchema,
@@ -819,6 +856,28 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(proofDeletionPlan(value.before)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Proof removal mismatch' });
   }
+  if (value.tool === 'create_group'
+      && (!groupCreationContextMatches(value.before)
+        || JSON.stringify(value.parameters.member_ids) !== JSON.stringify(value.before.members.map((member) => member.id))
+        || JSON.stringify(value.after) !== JSON.stringify(groupCreationPlan(value.before, value.parameters)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group creation mismatch' });
+  }
+  if (value.tool === 'update_group') {
+    const plan = (() => { try { return groupUpdatePlan(value.before, value.parameters); } catch { return null; } })();
+    const changes = value.parameters.name !== undefined || value.parameters.description !== undefined;
+    const real = (value.parameters.name === undefined || value.parameters.name !== value.before.name)
+      && (value.parameters.description === undefined || value.parameters.description !== value.before.description);
+    if (value.parameters.group_id !== value.before.group_id || !changes || !real || !plan
+        || JSON.stringify(value.after) !== JSON.stringify(plan)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group update mismatch' });
+    }
+  }
+  if (value.tool === 'add_group_members'
+      && (!groupMembersContextMatches(value.before)
+        || JSON.stringify(value.parameters) !== JSON.stringify(groupMembersParameters(value.before))
+        || JSON.stringify(value.after) !== JSON.stringify(groupMembersPlan(value.before)))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group member addition mismatch' });
+  }
   if (value.tool === 'add_dispute_note'
       && (value.parameters.dispute_id !== value.before.dispute.dispute_id
         || (value.before.member_role !== 'admin' && value.before.dispute.raised_by !== value.before.actor_member_id)
@@ -889,6 +948,9 @@ const proposalResultSchema = z.union([
   correctionStateSchema,
   deletionResultSchema,
   proofDeletionResultSchema,
+  groupCreationResultSchema,
+  groupUpdateResultSchema,
+  groupMembersResultSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   taskReassignResultSchema,
@@ -982,6 +1044,15 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'delete_ledger_entry'
       && !deletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger deletion result mismatch' });
+  } else if (record.proposal.tool === 'create_group'
+      && (!groupCreationResultMatches(record.proposal, record.result) || record.result.group_id !== record.proposal.id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group creation result mismatch' });
+  } else if (record.proposal.tool === 'update_group'
+      && (!groupUpdateResultMatches(record.proposal, record.result) || record.result.group_id !== record.proposal.parameters.group_id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group update result mismatch' });
+  } else if (record.proposal.tool === 'add_group_members'
+      && (!groupMembersResultMatches(record.proposal, record.result))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group member addition result mismatch' });
   } else if (record.proposal.tool === 'delete_proof'
       && !proofDeletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Proof removal result mismatch' });
@@ -1063,6 +1134,9 @@ const proofDeletionStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('delete_proof'),
   container_id: z.string().uuid(), entry_id: z.string().uuid(), proof_index: z.number().int().min(0).max(9),
 }).strict();
+const groupCreationStatusFields = z.object({ ...commonStatusFields, tool: z.literal('create_group'), group_id: z.string().uuid() }).strict();
+const groupUpdateStatusFields = z.object({ ...commonStatusFields, tool: z.literal('update_group'), group_id: z.string().uuid() }).strict();
+const groupMembersStatusFields = z.object({ ...commonStatusFields, tool: z.literal('add_group_members'), group_id: z.string().uuid() }).strict();
 const disputeNoteStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_dispute_note'), dispute_id: z.string().uuid(),
 }).strict();
@@ -1180,6 +1254,18 @@ const proposalStatusSchema = z.union([
   }).refine((value) => value.entry_id === value.result.entry_id && value.container_id === value.result.container_id
       && value.proof_index === value.result.removed_proof_index,
   'Proof removal receipt target mismatch')),
+  ...incompleteStatuses.map((status) => groupCreationStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => groupCreationStatusFields.extend({
+    status: z.literal(status), result: groupCreationResultSchema,
+  }).refine((value) => value.group_id === value.result.group_id, 'Group creation receipt target mismatch')),
+  ...incompleteStatuses.map((status) => groupUpdateStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => groupUpdateStatusFields.extend({
+    status: z.literal(status), result: groupUpdateResultSchema,
+  }).refine((value) => value.group_id === value.result.group_id, 'Group update receipt target mismatch')),
+  ...incompleteStatuses.map((status) => groupMembersStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => groupMembersStatusFields.extend({
+    status: z.literal(status), result: groupMembersResultSchema,
+  }).refine((value) => value.group_id === value.result.group_id, 'Group member addition receipt target mismatch')),
   ...incompleteStatuses.map((status) => containerCreationStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => containerCreationStatusFields.extend({
     status: z.literal(status), result: containerCreationResultSchema,
@@ -1224,6 +1310,14 @@ module.exports = {
   proofDeletionTargetSchema, proofDeletionArgumentsSchema, proofDeletionContextSchema, proofDeletionPlanSchema,
   proofDeletionResultSchema, proofDeletionContextMatches, proofDeletionParametersFromSelection, proofDeletionPlan,
   proofDeletionResultMatches, DELETE_PROOF_SUMMARY,
+  GROUP_MEMBER_LIMIT, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema,
+  createGroupArgumentsSchema, updateGroupArgumentsSchema, addGroupMembersArgumentsSchema,
+  groupCreationContextSchema, groupContextSchema, groupMembersContextSchema, groupCreationParameters,
+  groupCreationContextMatches, groupUpdateParametersSchema, groupMembersParameters, groupMembersContextMatches,
+  groupCreationPlan, groupUpdatePlan, groupMembersPlan,
+  CREATE_GROUP_SUMMARY, UPDATE_GROUP_SUMMARY, ADD_GROUP_MEMBERS_SUMMARY,
+  groupCreationResultSchema, groupUpdateResultSchema, groupMembersResultSchema,
+  groupCreationResultMatches, groupUpdateResultMatches, groupMembersResultMatches,
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
   resolveDisputeArgumentsSchema, resolveDisputeParametersSchema, resolveDisputeAfterSchema, resolveDisputeResultSchema,
   resolveDisputeParametersFromArgs, resolveDisputeAfter, resolveDisputeResultMatches, DISPUTE_RESOLVE_SUMMARY,
