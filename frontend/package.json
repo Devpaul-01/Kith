@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "test:e2e:pwa": "playwright test -c playwright.pwa.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
