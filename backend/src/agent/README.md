@@ -93,6 +93,11 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+`selected_invite` and `selected_group_deletion` enable the admin-only Tier 4 tools
+`revoke_invite` (removes one unused invite; the token is never read or shown) and
+`delete_group` (removes a group and its memberships; membership count at review),
+each via a conditional delete after typed confirmation.
+
 `selected_group_creation`, `selected_group` and `selected_group_members` enable the
 admin-only Tier 3 tools `create_group`, `update_group` and `add_group_members`: exact
 bounded member sets, invalid members rejected (not skipped), already-members reported

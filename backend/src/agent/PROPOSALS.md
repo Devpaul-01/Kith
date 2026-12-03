@@ -1009,6 +1009,44 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Invite revocation and group deletion
+
+Two admin-only Tier 4 tools take no model arguments; each target comes only from
+the client's explicit selection in the same request, and each executes only after
+a separate authenticated typed `confirm` request.
+
+**`revoke_invite`** (`selected_invite: { invite_id }`). Removes one **unused**
+invite link so it can no longer be used to join. The invite token is a bearer
+secret: the reviewed path never selects it, and the card, model context, stored
+result, receipts and audits never contain it. A used invite records who joined
+and is never removed here. The card shows who created the invite, when, when it
+expires and whether it is still `available` or `expired`. Execution is one
+conditional DELETE that also requires `used_at IS NULL`, the reviewed creator and
+the reviewed expiry, so an invite accepted in the window is never erased. The
+ordinary revoke has no native audit event; the agent's `agent.action_*` audits
+(target `invite_link`) record it. **`create_invite` is not built** (see below).
+
+**`delete_group`** (`selected_group_deletion: { group_id }`). Permanently deletes
+one group and its membership rows (database cascade); members, containers and
+participants are untouched. The card shows the group name and the membership
+count **at review**, because a member added a moment later is removed with the
+group (not one transaction with the count). The DELETE is conditioned on the
+reviewed `updated_at`, the returned row is verified, and `group.deleted` is
+audited with the reviewed count.
+
+Both treat an uncertain outcome (lost connection, unexpected row) as
+indeterminate and never replay it. Residual: neither delete is atomic with the
+final read; a competing writer in that window needs an RPC to close.
+
+### `create_invite` is blocked
+
+The invite URL/token must appear only in the one authenticated execution
+response. Today the orchestrator builds that response from the stored result, so
+any token placed in a result would also persist in the proposal record and
+surface in status, receipts and history. Delivering it safely needs a one-time
+response channel in the shared orchestrator (`proposal.service.js`), which is
+outside this slice's files and an interface change that needs a decision.
+
 ## Groups
 
 Three admin-only Tier 3 tools manage groups. Each target comes only from the
