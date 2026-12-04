@@ -93,6 +93,11 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+`selected_ledger_on_behalf` enables the admin-only Tier 4 `record_contribution_for_member`:
+a base-currency contribution recorded for another member of an active event container,
+confirmed immediately (stated on the card), proxy members only by their manager, with a
+proxy action record; typed confirmation executes it with a stable idempotency key.
+
 `selected_invite` and `selected_group_deletion` enable the admin-only Tier 4 tools
 `revoke_invite` (removes one unused invite; the token is never read or shown) and
 `delete_group` (removes a group and its memberships; membership count at review),

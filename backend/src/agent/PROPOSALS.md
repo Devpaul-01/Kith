@@ -1009,6 +1009,41 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Contributions recorded for another member
+
+`record_contribution_for_member` is an admin-only Tier 4 tool enabled by the
+current `selected_ledger_on_behalf` (`{ container_id, contributor_id }`). It is a
+**separate tool** from the Tier 2 self-contribution `create_ledger_entry` because
+the orchestrator takes the tier (and so the secondary-confirmation requirement)
+from the tool definition, and one name cannot be both tiers.
+
+Decisions made for the open scope question (conservative; each is a one-line
+relaxation if you want it broader):
+
+- **Admin only**, and never for the admin themselves: your own contribution keeps
+  the existing self flow, which stays pending for review.
+- **Regular members:** any admin may record for an active member.
+- **Proxy members:** only the proxy's **manager** (`proxy_managed_by`) may record,
+  stricter than the ordinary service (any admin) so a proxy's money is only
+  touched by the person responsible for them.
+- Active **event** containers with money tracking, an active participant with
+  money tracking enabled, workspace **base currency only**, no cycle, no crypto,
+  no expense, no force override.
+
+**Truthful status.** As in the ordinary service, an entry recorded by an admin for
+someone else is **confirmed immediately**; it does not wait for review. The card
+summary, the plan (`status: confirmed`, `confirmed_by` the admin) and the tool
+description all say so. The model supplies only amount, currency, optional payment
+method and note.
+
+The entry is created with the proposal's ID and the key `agent:<id>`, so a repeat
+finds the same row. For a proxy member the `proxy_actions` record is written
+**before** the entry and removed again if the entry insert fails definitively (the
+ordinary service ignores that insert's result). A lost connection on the entry is
+indeterminate and never replayed; a replay requires the proxy action to exist.
+Execution audits `ledger.confirmed`. Residual: eligibility is read just before the
+insert without locking; closing that needs an RPC.
+
 ## Invite revocation and group deletion
 
 Two admin-only Tier 4 tools take no model arguments; each target comes only from
