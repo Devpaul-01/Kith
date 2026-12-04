@@ -15,6 +15,10 @@ const {
   reviewedParticipantBatchSchema, participantBatchId, participantBatchRowSchema, participantBatchRowState,
   PARTICIPANT_BATCH_MAX,
 } = require('../validators/participant-batch.validator');
+const {
+  PARTICIPANT_UPDATE_FIELDS, participantUpdateCallerSchema, participantUpdateContextSchema, participantUpdateReadRowSchema,
+  participantUpdateChangesSchema, participantUpdateRowSchema, participantUpdateResultSchema, participantUpdateAfter,
+} = require('../validators/participant-update.validator');
 const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
@@ -538,6 +542,152 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
   return { added, skipped };
 }
 
+const PARTICIPANT_UPDATE_MEMBER_JOIN = 'workspace_members!container_participants_workspace_member_id_fkey!inner(display_name, is_proxy, role, is_active, workspace_id, deleted_at)';
+const participantUpdateUnavailable = () => new AppError('Participant update is unavailable. Please try again.', 503, 'PARTICIPANT_UPDATE_UNAVAILABLE');
+const OPEN_TASK_STATUSES = Object.freeze(['pending', 'in_progress', 'overdue']);
+
+async function readUpdate(operation) {
+  let response;
+  try { response = await operation(); } catch { throw participantUpdateUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+      || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+    throw participantUpdateUnavailable();
+  }
+  return response.data;
+}
+async function readUpdateCount(operation) {
+  let response;
+  try { response = await operation(); } catch { throw participantUpdateUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Number.isSafeInteger(response.count) || response.count < 0) {
+    throw participantUpdateUnavailable();
+  }
+  return response.count;
+}
+
+/**
+ * Fresh eligibility and the exact current row for one explicitly selected participant. It also
+ * freezes the counts that gate disabling a tracking flag, so the card shows what the change affects.
+ */
+async function getParticipantUpdateContext({ workspaceId, containerId, participantId, callerId, userId }) {
+  if (!participantUpdateCallerSchema.safeParse({ workspaceId, containerId, participantId, callerId, userId }).success) {
+    throw new ValidationError('Invalid participant update context');
+  }
+  const actor = await readUpdate(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const container = await readUpdate(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw participantUpdateUnavailable();
+  if (!['event', 'recurring'].includes(container.container_type) || container.status !== 'active') {
+    throw new BusinessRuleError('Participant updates require an active event or recurring container');
+  }
+  const raw = await readUpdate(() => supabaseAdmin.from('container_participants')
+    .select(`id, container_id, workspace_member_id, role, notes, money_enabled, tasks_enabled, exclude_from_public, added_at, ${PARTICIPANT_UPDATE_MEMBER_JOIN}`)
+    .eq('id', participantId).eq('container_id', containerId).maybeSingle());
+  if (raw === null) throw new NotFoundError('Participant not found');
+  const row = participantUpdateReadRowSchema.safeParse(raw);
+  const member = raw.workspace_members;
+  if (!row.success || row.data.id !== participantId || row.data.container_id !== containerId || !member || typeof member !== 'object'
+      || Array.isArray(member) || member.workspace_id !== workspaceId || typeof member.is_proxy !== 'boolean'
+      || !['member', 'admin'].includes(member.role) || typeof member.display_name !== 'string') throw participantUpdateUnavailable();
+  if (member.is_active !== true || member.deleted_at !== null) {
+    throw new BusinessRuleError('The participant must have an active workspace membership');
+  }
+  const paidEntries = await readUpdateCount(() => supabaseAdmin.from('ledger_entries').select('id', { count: 'exact', head: true })
+    .eq('container_id', containerId).eq('contributor_id', row.data.workspace_member_id).in('status', PAID_STATUSES));
+  const openTasks = await readUpdateCount(() => supabaseAdmin.from('container_tasks').select('id', { count: 'exact', head: true })
+    .eq('container_id', containerId).eq('assigned_to', row.data.workspace_member_id).is('deleted_at', null).in('status', OPEN_TASK_STATUSES));
+  const context = participantUpdateContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container_id: containerId, container_name: container.name, container_type: container.container_type,
+    container_status: container.status, enable_money: container.enable_money, enable_tasks: container.enable_tasks,
+    container_updated_at: container.updated_at,
+    participant: { participant_id: row.data.id, workspace_member_id: row.data.workspace_member_id, display_name: member.display_name,
+      selected_member_role: member.role, selected_member_proxy: member.is_proxy, money_enabled: row.data.money_enabled,
+      tasks_enabled: row.data.tasks_enabled, role: row.data.role, notes: row.data.notes,
+      exclude_from_public: row.data.exclude_from_public, added_at: row.data.added_at },
+    open_task_count: openTasks, paid_entry_count: paidEntries,
+  });
+  if (!context.success) throw participantUpdateUnavailable();
+  return context.data;
+}
+
+/**
+ * Applies exactly the reviewed tracking/label changes to exactly the reviewed participant row. The
+ * table has no version column, so the write is compare-and-set on every reviewed column value; zero
+ * matched rows prove nothing was written. Any error, unverifiable result or failed audit after the
+ * write is uncertain and is never retried.
+ */
+async function updateReviewedParticipant({ workspaceId, containerId, participantId, expected, changes, actorCtx, proposalId }) {
+  const reviewed = participantUpdateContextSchema.safeParse(expected);
+  const requested = participantUpdateChangesSchema.safeParse(changes);
+  const invalid = () => new ValidationError('Valid reviewed participant update details are required');
+  if (!reviewed.success || !requested.success || reviewed.data.workspace_id !== workspaceId || reviewed.data.container_id !== containerId
+      || reviewed.data.participant.participant_id !== participantId || actorCtx?.actorMemberId !== reviewed.data.actor_member_id
+      || actorCtx?.workspaceId !== workspaceId || !actorCtx?.actorUserId || typeof proposalId !== 'string') throw invalid();
+  let state;
+  try {
+    state = participantUpdateAfter(reviewed.data, { container_id: containerId, participant_id: participantId, ...requested.data });
+  } catch (err) {
+    if (err.code === 'BUSINESS_RULE_VIOLATION') throw err;
+    throw invalid();
+  }
+  const planned = participantUpdateChangesSchema.parse(Object.fromEntries(PARTICIPANT_UPDATE_FIELDS
+    .filter((field) => requested.data[field] !== undefined).map((field) => [field, requested.data[field]])));
+  if (JSON.stringify(planned) !== JSON.stringify(requested.data)) throw invalid();
+
+  let current;
+  try {
+    current = await getParticipantUpdateContext({ workspaceId, containerId, participantId,
+      callerId: reviewed.data.actor_member_id, userId: actorCtx.actorUserId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed participant is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(reviewed.data)) throw new ConflictError('The participant changed since review');
+
+  const before = reviewed.data.participant;
+  const changedFields = PARTICIPANT_UPDATE_FIELDS.filter((field) => planned[field] !== undefined);
+  let response;
+  try {
+    let query = supabaseAdmin.from('container_participants').update(planned)
+      .eq('id', participantId).eq('container_id', containerId).eq('workspace_member_id', before.workspace_member_id)
+      .eq('money_enabled', before.money_enabled).eq('tasks_enabled', before.tasks_enabled)
+      .eq('exclude_from_public', before.exclude_from_public);
+    query = before.role === null ? query.is('role', null) : query.eq('role', before.role);
+    query = before.notes === null ? query.is('notes', null) : query.eq('notes', before.notes);
+    response = await query
+      .select('id, container_id, workspace_member_id, money_enabled, tasks_enabled, role, notes, exclude_from_public').maybeSingle();
+  } catch { throw participantUpdateUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The participant changed and can no longer be updated');
+  }
+  const row = participantUpdateRowSchema.safeParse(response && response.error === null ? response.data : undefined);
+  const result = row.success ? participantUpdateResultSchema.safeParse({
+    participant_id: row.data.id, container_id: row.data.container_id, workspace_member_id: row.data.workspace_member_id,
+    money_enabled: row.data.money_enabled, tasks_enabled: row.data.tasks_enabled, role: row.data.role, notes: row.data.notes,
+    exclude_from_public: row.data.exclude_from_public }) : null;
+  if (!result || !result.success || JSON.stringify(result.data) !== JSON.stringify(state)) throw participantUpdateUnavailable();
+
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_PARTICIPANT_UPDATED, targetType: 'container',
+      targetId: containerId, required: true,
+      metadata: { participant_id: participantId, workspace_member_id: before.workspace_member_id, fields: changedFields,
+        agent_initiated: true, proposal_id: proposalId } });
+  } catch { throw participantUpdateUnavailable(); }
+  return result.data;
+}
+
 async function updateParticipant({ containerId, participantId, data }) {
   const allowed  = ['money_enabled','tasks_enabled','role','notes','exclude_from_public'];
   const updates  = {};
@@ -700,4 +850,4 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   return override;
 }
 
-module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
+module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
