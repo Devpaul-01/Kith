@@ -17,6 +17,11 @@ const {
   containerArchiveTargetSchema, containerArchiveContextSchema, containerArchiveResultSchema,
 } = require('../../validators/container-archive.validator');
 const {
+  participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
+  participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
+  participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
+} = require('../../validators/participant-batch.validator');
+const {
   memberUpdateTargetSchema, memberUpdateContextSchema, memberUpdateArgumentsSchema,
   memberUpdateParametersSchema, memberUpdateAfterSchema, memberUpdateResultSchema,
   memberUpdateParametersFromArgs, memberUpdateAfter, memberUpdateResultMatches, MEMBER_UPDATE_SUMMARY,
@@ -796,6 +801,11 @@ const addParticipantProposalSchema = z.object({
   before: participantAdditionContextSchema, after: participantAdditionAfterSchema,
   expires_at: z.string().datetime(),
 }).strict();
+const addParticipantsBatchProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('add_participants_batch'), tier: z.literal(3),
+  summary: z.literal(PARTICIPANT_BATCH_SUMMARY), parameters: participantBatchParametersSchema,
+  before: participantBatchContextSchema, after: participantBatchAfterSchema, expires_at: z.string().datetime(),
+}).strict();
 const createSelfLedgerProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('create_ledger_entry'), tier: z.literal(2),
   summary: z.literal(SELF_LEDGER_SUMMARY), parameters: selfLedgerParametersSchema,
@@ -855,6 +865,7 @@ const proposalSchema = z.union([
   archiveContainerProposalSchema,
   updateContainerProposalSchema,
   updateMemberProposalSchema,
+  addParticipantsBatchProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1043,6 +1054,14 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(participantAdditionAfter(value.before, value.parameters, value.id)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant addition mismatch' });
   }
+  if (value.tool === 'add_participants_batch') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container_id
+        && JSON.stringify(value.after) === JSON.stringify(participantBatchAfter(value.before, value.parameters, value.id));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch addition mismatch' });
+  }
   if (value.tool === 'create_ledger_entry') {
     if (value.parameters.container_id !== value.before.container_id
         || value.parameters.contributor_id !== value.before.contributor_id
@@ -1103,6 +1122,7 @@ const proposalResultSchema = z.union([
   memberUpdateResultSchema,
   taskReassignResultSchema,
   participantAdditionRowSchema,
+  participantBatchResultSchema,
   selfLedgerResultSchema,
   ledgerConfirmationResultSchema,
   containerCreationResultSchema,
@@ -1231,6 +1251,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'update_member'
       && !memberUpdateResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member update result mismatch' });
+  } else if (record.proposal.tool === 'add_participants_batch'
+      && !participantBatchResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch result mismatch' });
   } else if (record.proposal.tool === 'add_participants'
       && !participantAdditionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant addition result mismatch' });
@@ -1335,6 +1358,10 @@ const participantAdditionStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants'),
   participant_id: z.string().uuid(), container_id: z.string().uuid(), workspace_member_id: z.string().uuid(),
 }).strict();
+const participantBatchStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('add_participants_batch'), container_id: z.string().uuid(),
+  participant_ids: z.array(z.string().uuid()).min(1).max(10), workspace_member_ids: z.array(z.string().uuid()).min(1).max(10),
+}).strict();
 const selfLedgerStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('create_ledger_entry'),
   container_id: z.string().uuid(), contributor_id: z.string().uuid(),
@@ -1420,6 +1447,15 @@ const proposalStatusSchema = z.union([
   }).refine((value) => value.participant_id === value.proposal_id && value.participant_id === value.result.participant_id
       && value.container_id === value.result.container_id && value.workspace_member_id === value.result.workspace_member_id,
   'Participant addition receipt target mismatch')),
+  ...incompleteStatuses.map((status) => participantBatchStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => participantBatchStatusFields.extend({
+    status: z.literal(status), result: participantBatchResultSchema,
+  }).refine((value) => value.participant_ids.every((id, index) => id === value.result.participants[index]?.participant_id)
+      && value.workspace_member_ids.every((id, index) => id === value.result.participants[index]?.workspace_member_id)
+      && value.participant_ids.length === value.result.participants.length
+      && value.workspace_member_ids.length === value.result.participants.length
+      && value.result.participants.every((row) => row.container_id === value.container_id),
+  'Participant batch receipt target mismatch')),
   ...incompleteStatuses.map((status) => selfLedgerStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => selfLedgerStatusFields.extend({ status: z.literal(status), result: selfLedgerResultSchema })),
   ...incompleteStatuses.map((status) => ledgerConfirmationStatusFields.extend({ status: z.literal(status) })),
@@ -1517,6 +1553,9 @@ module.exports = {
   memberUpdateTargetSchema, memberUpdateContextSchema, memberUpdateArgumentsSchema,
   memberUpdateParametersSchema, memberUpdateAfterSchema, memberUpdateResultSchema,
   memberUpdateParametersFromArgs, memberUpdateAfter, memberUpdateResultMatches, MEMBER_UPDATE_SUMMARY,
+  participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
+  participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
+  participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
