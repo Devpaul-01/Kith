@@ -12,19 +12,23 @@ import {
   X,
   Building2,
   Activity,  // ← Add this import for Activities
+  MessagesSquare,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useUIStore } from '@/store/uiStore';
+import { useAgentTurnStore } from '@/store/agentTurnStore';
 
 export function Sidebar() {
   const isAdmin = useIsAdmin();
   const { workspace } = useWorkspace();
   const { sidebarOpen, setSidebarOpen } = useUIStore();
+  const replying = useAgentTurnStore((s) => s.live !== null);
 
   const links = [
     { to: '/app/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+    { to: '/app/assistant', label: 'Assistant', Icon: MessagesSquare },
     { to: '/app/containers', label: 'Events & Pools', Icon: Box },
     { to: '/app/members', label: 'Members', Icon: Users },
     { to: '/app/timeline', label: 'Timeline', Icon: Clock },
@@ -60,6 +64,7 @@ export function Sidebar() {
             ki<span className="text-primary">th</span>
           </span>
           <button 
+            aria-label="Close menu"
             className="lg:hidden p-1 rounded-lg hover:bg-slate-100" 
             onClick={() => setSidebarOpen(false)}
           >
@@ -83,6 +88,7 @@ export function Sidebar() {
             <NavLink
               key={to}
               to={to}
+              data-testid={to === '/app/assistant' ? 'assistant-nav' : undefined}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
@@ -93,6 +99,11 @@ export function Sidebar() {
             >
               <Icon size={18} />
               {label}
+              {replying && to === '/app/assistant' && (
+                <span className="ml-auto h-2 w-2 rounded-full bg-accent" data-testid="assistant-replying-dot">
+                  <span className="sr-only">Assistant is replying</span>
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>

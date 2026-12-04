@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { authService } from '@/services/auth.service';
 import { useAuthStore } from '@/store/authStore';
+import { clearClientSession } from '@/lib/logout';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
@@ -56,7 +57,7 @@ const schema = z.object({
 type Form = z.infer<typeof schema>;
 
 export default function ProfileSettingsPage() {
-  const { dbUser, setDbUser, memberships, clear } = useAuthStore();
+  const { dbUser, setDbUser, memberships } = useAuthStore();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const { uploadFile, uploading } = useFileUpload();
@@ -84,12 +85,8 @@ export default function ProfileSettingsPage() {
 
   const logoutMutation = useMutation({
     mutationFn: () => authService.logout(),
-    onSuccess: () => {
-      clear();
-      navigate('/login');
-    },
-    onError: () => {
-      clear();
+    onSettled: () => {
+      clearClientSession();
       navigate('/login');
     },
   });

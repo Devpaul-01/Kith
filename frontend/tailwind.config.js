@@ -11,6 +11,9 @@ export default {
         success:  '#22C55E', warning:'#F59E0B', danger:'#EF4444', accent:'#7C3AED',
       },
       fontFamily: { sans: ['Plus Jakarta Sans','system-ui','sans-serif'] },
+      // The assistant's activity dot while a reply is being worked on.
+      keyframes: { activity: { '0%, 100%': { opacity: '0.4' }, '50%': { opacity: '1' } } },
+      animation: { activity: 'activity 1.2s ease-in-out infinite' },
       boxShadow: {
         card: '0 1px 3px 0 rgb(0 0 0/0.07),0 1px 2px -1px rgb(0 0 0/0.07)',
         'card-hover': '0 4px 12px 0 rgb(0 0 0/0.10)',

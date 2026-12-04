@@ -69,6 +69,9 @@ const TimelinePage = lazy(() => import('@/pages/timeline/TimelinePage'));
 // ── Notifications ──
 const NotificationsPage = lazy(() => import('@/pages/notifications/NotificationsPage'));
 
+// ── Assistant ──
+const AssistantPage = lazy(() => import('@/pages/assistant/AssistantPage'));
+
 // ── Settings ──
 const ProfileSettingsPage = lazy(() => import('@/pages/settings/ProfileSettingsPage'));
 const WorkspaceSettingsPage = lazy(() => import('@/pages/settings/WorkspaceSettingsPage'));
@@ -129,6 +132,8 @@ export const router = createBrowserRouter([
                 element: <AppLayout />,
                 children: [
                   { path: '/app/dashboard', element: S(DashboardPage) },
+                  // One element for both, so moving to a saved conversation keeps the page mounted.
+                  { path: '/app/assistant/:conversationId?', element: S(AssistantPage) },
                   { path: '/app/containers', element: S(ContainerListPage) },
                   { path: '/app/containers/:id', element: S(ContainerDetailPage) },
                   { path: '/app/activities', element: S(ActivitiesPage) },

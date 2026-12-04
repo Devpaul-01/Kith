@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '@/services/auth.service';
-import { useAuthStore } from '@/store/authStore';
+import { clearClientSession } from '@/lib/logout';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -27,7 +27,6 @@ type Form = z.infer<typeof schema>;
 
 export function AccountSecurity() {
   const navigate = useNavigate();
-  const { clear } = useAuthStore();
 
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
@@ -46,7 +45,7 @@ export function AccountSecurity() {
   const logoutAllMutation = useMutation({
     mutationFn: () => authService.logoutAllDevices(),
     onSuccess: () => {
-      clear();
+      clearClientSession();
       navigate('/login');
       showToast.success('Logged out of all devices');
     },

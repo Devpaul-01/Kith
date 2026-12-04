@@ -17,12 +17,11 @@ interface AuthState {
   setSession: (access_token: string, expires_in?: number) => void;  // No refresh_token param
   setDbUser: (u: User | null, m: Membership[]) => void;
   clear: () => void;
-  refreshAccessToken: () => Promise<string | null>;  // New method
 }
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       session: null,
       dbUser: null,
       memberships: [],
@@ -34,27 +33,6 @@ export const useAuthStore = create<AuthState>()(
         set({ dbUser, memberships }),
       
       clear: () => set({ session: null, dbUser: null, memberships: [] }),
-      
-      // ✅ New method to refresh access token using cookie
-      refreshAccessToken: async () => {
-        try {
-          const response = await fetch('/v1/auth/refresh', {
-            method: 'POST',
-            credentials: 'include', // Important: sends cookies
-          });
-          
-          if (!response.ok) throw new Error('Refresh failed');
-          
-          const data = await response.json();
-          const { access_token, expires_in } = data;
-          
-          set({ session: { access_token, expires_in } });
-          return access_token;
-        } catch (error) {
-          get().clear();
-          return null;
-        }
-      },
     }),
     {
       name: 'kith-auth',

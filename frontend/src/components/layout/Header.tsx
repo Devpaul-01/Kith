@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { InviteModal } from '@/components/workspace/InviteModal';
 import { GlobalSearchModal } from './GlobalSearchModal';
-import { useAuthStore } from '@/store/authStore';
+import { clearClientSession } from '@/lib/logout';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { authService } from '@/services/auth.service';
@@ -22,8 +22,6 @@ export function Header() {
   const user = useDbUser();
   const nav = useNavigate();
   const isAdmin = useIsAdmin();
-  const { clear: clearAuth } = useAuthStore();
-  const { clear: clearWorkspace } = useWorkspaceStore();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   
@@ -32,15 +30,9 @@ export function Header() {
   // Logout mutation
   const logoutMutation = useMutation({
     mutationFn: () => authService.logout(),
-    onSuccess: () => {
-      clearAuth();
-      clearWorkspace();
-      nav('/login');
-    },
-    onError: () => {
-      // Even if logout fails, clear local state
-      clearAuth();
-      clearWorkspace();
+    // Local state is cleared whether or not the server call succeeds.
+    onSettled: () => {
+      clearClientSession();
       nav('/login');
     },
   });

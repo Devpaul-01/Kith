@@ -32,4 +32,7 @@ group: (w: string, g: string) => ['workspaces', w, 'groups', g] as const,
   notifications:()=>['notifications'] as const,
   notificationCount:()=>['notifications','count'] as const,
   publicContainer:(t:string)=>['public','containers',t] as const,
+  agentConversations:(w:string)=>['workspaces',w,'agent','conversations'] as const,
+  agentConversation:(w:string,id:string)=>['workspaces',w,'agent','conversations',id] as const,
+  agentProposal:(w:string,id:string)=>['workspaces',w,'agent','proposals',id] as const,
 };

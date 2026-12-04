@@ -1,0 +1,111 @@
+import { format, isToday, isYesterday } from 'date-fns';
+import { Fragment, useEffect } from 'react';
+import { Button } from '@/components/ui/Button';
+import { SELECTION_MESSAGE } from '@/constants/agent';
+import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { conversationKey, useAgentTurnStore } from '@/store/agentTurnStore';
+import type { DisplayMessage, LocalTurn, SelectionCandidate } from '@/types/agent';
+import { AssistantMessage } from './AssistantMessage';
+import { JumpToLatest } from './JumpToLatest';
+import { LiveTurn, draftText } from './LiveTurn';
+import { MessageTime } from './MessageTime';
+import { unsavedTurn } from './mergeTurn';
+import { TurnProblem } from './TurnProblem';
+import { UserMessage } from './UserMessage';
+
+export function dayLabel(date: Date): string {
+  if (isToday(date)) return 'Today';
+  if (isYesterday(date)) return 'Yesterday';
+  return format(date, 'd MMM yyyy');
+}
+
+function DaySeparator({ date }: { date: Date }) {
+  return <p className="text-center text-xs text-text-secondary">{dayLabel(date)}</p>;
+}
+
+export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadingOlder, onLoadOlder, busy, onReload }: {
+  workspaceId: string; conversationId: string | null; rows: DisplayMessage[];
+  hasOlder: boolean; loadingOlder: boolean; onLoadOlder: () => void; busy: boolean; onReload: () => void;
+}) {
+  const key = conversationKey(conversationId);
+  const live = useAgentTurnStore((s) => (s.live && conversationKey(s.live.requestedConversationId) === key ? s.live : null));
+  const streaming = useAgentTurnStore((s) => s.live !== null);
+  const problem = useAgentTurnStore((s) => s.problems[key]);
+  const stepHistory = useAgentTurnStore((s) => s.stepHistory);
+  const local: LocalTurn | null = unsavedTurn(rows, live ?? problem);
+
+  // The saved reply arrived (an interrupted turn had in fact committed).
+  useEffect(() => {
+    if (problem?.turnId && rows.some((row) => row.turn_id === problem.turnId)) useAgentTurnStore.getState().discard(key);
+  }, [rows, problem, key]);
+
+  const last = rows[rows.length - 1];
+  const { scroller, content, onScroll, showJump, jump, holdPosition } = useStickToBottom({
+    firstKey: rows[0]?.id ?? '',
+    version: [rows.length, last?.id, local?.clientTurnId, local?.status, local?.steps.length, local ? draftText(local).length : 0].join('|'),
+    forceKey: live?.clientTurnId ?? '',
+  });
+
+  // A card can be answered only while it is the newest reply and nothing is in flight.
+  const answerable = last?.role === 'assistant' && !streaming && !local?.selection ? last.id : null;
+
+  const choose = (message: DisplayMessage) => (candidate: SelectionCandidate) => {
+    const request = message.selection_request;
+    if (!request) return;
+    void useAgentTurnStore.getState().send({
+      workspaceId, conversationId, message: SELECTION_MESSAGE,
+      selection: {
+        field: request.selected_field, payload: candidate.selection,
+        title: candidate.title, subtitle: candidate.subtitle,
+      },
+    });
+  };
+
+  let day = '';
+  const separator = (date: Date) => {
+    const next = date.toDateString();
+    if (next === day) return null;
+    day = next;
+    return <DaySeparator date={date} />;
+  };
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={scroller} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="off" tabIndex={0}
+        className="h-full overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
+        data-testid="assistant-messages">
+        <div ref={content} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6">
+          {hasOlder && (
+            <div className="flex justify-center">
+              <Button variant="secondary" size="sm" loading={loadingOlder} onClick={() => { holdPosition(); onLoadOlder(); }}>
+                Load earlier messages
+              </Button>
+            </div>
+          )}
+          {rows.map((message) => (
+            <Fragment key={message.id}>
+              {separator(new Date(message.created_at))}
+              {message.role === 'user' ? (
+                <MessageTime at={message.created_at}>
+                  {(describedBy) => (
+                    <UserMessage text={message.text} selection={message.selection} describedBy={describedBy} />
+                  )}
+                </MessageTime>
+              ) : (
+                <div className="!mt-2">
+                  <AssistantMessage message={message} steps={stepHistory[message.turn_id]}
+                    interactive={message.id === answerable} onChoose={choose(message)} />
+                </div>
+              )}
+            </Fragment>
+          ))}
+          {local && separator(new Date(local.startedAt))}
+          {local && (live
+            ? <LiveTurn turn={local} />
+            : <TurnProblem turn={local} busy={busy} onReload={onReload} />)}
+        </div>
+      </div>
+      <JumpToLatest visible={showJump} onClick={jump} />
+    </div>
+  );
+}
