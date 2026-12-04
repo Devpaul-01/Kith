@@ -34,6 +34,7 @@ const { selectTaskReassignment, reassignTaskDefinition } = require('./task-reass
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { selectParticipantAddition, addParticipantsDefinition } = require('./participant-addition-proposal.service');
+const { selectParticipantBatch, addParticipantsBatchDefinition } = require('./participant-batch-proposal.service');
 const { createProposal, getProposalReceipts } = require('./proposal.service');
 const { resolveTarget } = require('./target-resolution.service');
 const { extractProposalReferences } = require('./proposal-history.service');
@@ -79,6 +80,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     const participantAdditionSelection = input.data.selected_participant_addition === undefined ? undefined
       : await selectParticipantAddition({ context: actorContext,
         containerId: input.data.selected_participant_addition.container_id, memberId: input.data.selected_participant_addition.member_id });
+  const participantBatchSelection = input.data.selected_participant_additions === undefined ? undefined
+    : await selectParticipantBatch({ context: actorContext,
+      containerId: input.data.selected_participant_additions.container_id, memberIds: input.data.selected_participant_additions.member_ids });
   // A cycle is only meaningful together with its container selection.
   if (input.data.selected_cycle_id !== undefined && input.data.selected_container_id === undefined) {
     throw new ValidationError('A selected cycle requires a selected container');
@@ -143,6 +147,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         ...(taskConfirmationSelection ? [adminConfirmTaskDefinition] : []),
         ...(taskCreationSelection ? [createTaskDefinition] : []),
         ...(participantAdditionSelection ? [addParticipantsDefinition] : []),
+      ...(participantBatchSelection ? [addParticipantsBatchDefinition] : []),
         ...(ledgerSelection ? [createLedgerEntryDefinition] : []),
         ...(ledgerEntrySelection ? [confirmLedgerEntryDefinition] : []),
       ...(correctionSelection ? [addCorrectionDefinition] : []),
@@ -170,6 +175,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(taskConfirmationSelection ? { taskConfirmationSelection } : {}),
       ...(taskCreationSelection ? { taskCreationSelection } : {}),
       ...(participantAdditionSelection ? { participantAdditionSelection } : {}),
+    ...(participantBatchSelection ? { participantBatchSelection } : {}),
       ...(ledgerSelection ? { ledgerSelection } : {}),
       ...(ledgerEntrySelection ? { ledgerEntrySelection } : {}),
     ...(correctionSelection ? { correctionSelection } : {}),
@@ -213,6 +219,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
           : name === adminConfirmTaskDefinition.name ? taskConfirmationSelection
           : name === createTaskDefinition.name ? taskCreationSelection
           : name === addParticipantsDefinition.name ? participantAdditionSelection
+        : name === addParticipantsBatchDefinition.name ? participantBatchSelection
           : name === deleteContactDefinition.name ? contactSelection : selection,
         args, turnId, actorCtx, signal,
         ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name].includes(name)
