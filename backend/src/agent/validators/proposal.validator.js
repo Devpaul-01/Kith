@@ -17,6 +17,11 @@ const {
   containerArchiveTargetSchema, containerArchiveContextSchema, containerArchiveResultSchema,
 } = require('../../validators/container-archive.validator');
 const {
+  participantUpdateTargetSchema, participantUpdateContextSchema, participantUpdateArgumentsSchema,
+  participantUpdateParametersSchema, participantUpdateAfterSchema, participantUpdateResultSchema,
+  participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
+} = require('../../validators/participant-update.validator');
+const {
   participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
   participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
@@ -801,6 +806,11 @@ const addParticipantProposalSchema = z.object({
   before: participantAdditionContextSchema, after: participantAdditionAfterSchema,
   expires_at: z.string().datetime(),
 }).strict();
+const updateParticipantProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('update_participant'), tier: z.literal(3),
+  summary: z.literal(PARTICIPANT_UPDATE_SUMMARY), parameters: participantUpdateParametersSchema,
+  before: participantUpdateContextSchema, after: participantUpdateAfterSchema, expires_at: z.string().datetime(),
+}).strict();
 const addParticipantsBatchProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_participants_batch'), tier: z.literal(3),
   summary: z.literal(PARTICIPANT_BATCH_SUMMARY), parameters: participantBatchParametersSchema,
@@ -866,6 +876,7 @@ const proposalSchema = z.union([
   updateContainerProposalSchema,
   updateMemberProposalSchema,
   addParticipantsBatchProposalSchema,
+  updateParticipantProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1054,6 +1065,15 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(participantAdditionAfter(value.before, value.parameters, value.id)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant addition mismatch' });
   }
+  if (value.tool === 'update_participant') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container_id
+        && value.parameters.participant_id === value.before.participant.participant_id
+        && JSON.stringify(value.after) === JSON.stringify(participantUpdateAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant update mismatch' });
+  }
   if (value.tool === 'add_participants_batch') {
     let consistent = false;
     try {
@@ -1123,6 +1143,7 @@ const proposalResultSchema = z.union([
   taskReassignResultSchema,
   participantAdditionRowSchema,
   participantBatchResultSchema,
+  participantUpdateResultSchema,
   selfLedgerResultSchema,
   ledgerConfirmationResultSchema,
   containerCreationResultSchema,
@@ -1251,6 +1272,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'update_member'
       && !memberUpdateResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member update result mismatch' });
+  } else if (record.proposal.tool === 'update_participant'
+      && !participantUpdateResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant update result mismatch' });
   } else if (record.proposal.tool === 'add_participants_batch'
       && !participantBatchResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch result mismatch' });
@@ -1358,6 +1382,9 @@ const participantAdditionStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants'),
   participant_id: z.string().uuid(), container_id: z.string().uuid(), workspace_member_id: z.string().uuid(),
 }).strict();
+const participantUpdateStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('update_participant'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
+}).strict();
 const participantBatchStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants_batch'), container_id: z.string().uuid(),
   participant_ids: z.array(z.string().uuid()).min(1).max(10), workspace_member_ids: z.array(z.string().uuid()).min(1).max(10),
@@ -1447,6 +1474,11 @@ const proposalStatusSchema = z.union([
   }).refine((value) => value.participant_id === value.proposal_id && value.participant_id === value.result.participant_id
       && value.container_id === value.result.container_id && value.workspace_member_id === value.result.workspace_member_id,
   'Participant addition receipt target mismatch')),
+  ...incompleteStatuses.map((status) => participantUpdateStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => participantUpdateStatusFields.extend({
+    status: z.literal(status), result: participantUpdateResultSchema,
+  }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
+  'Participant update receipt target mismatch')),
   ...incompleteStatuses.map((status) => participantBatchStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => participantBatchStatusFields.extend({
     status: z.literal(status), result: participantBatchResultSchema,
@@ -1556,6 +1588,9 @@ module.exports = {
   participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
   participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
+  participantUpdateTargetSchema, participantUpdateContextSchema, participantUpdateArgumentsSchema,
+  participantUpdateParametersSchema, participantUpdateAfterSchema, participantUpdateResultSchema,
+  participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
