@@ -17,6 +17,7 @@ const {
 const { correctionSourceSchema, correctionContextSchema, correctionDataSchema } = require('../validators/ledger-correction.validator');
 const { deletionContextSchema } = require('../validators/ledger-deletion.validator');
 const { proofDeletionContextSchema } = require('../validators/ledger-proof-deletion.validator');
+const { onBehalfContextSchema, onBehalfParametersSchema } = require('../validators/ledger-on-behalf.validator');
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
@@ -1615,6 +1616,215 @@ async function deleteReviewedProof({ workspaceId, containerId, entryId, actorMem
   return { entry: response.data[0] };
 }
 
+// ── Agent record_contribution_for_member (reviewed, admin-only, Tier 4) ───
+// The ordinary createEntry above is unchanged. This reviewed path lets an admin record
+// a base-currency contribution for ANOTHER member of an active event container. As in
+// createEntry an admin-recorded entry is CONFIRMED immediately. For a proxy member the
+// acting admin must be that proxy's manager and a proxy_actions record is written
+// (createEntry ignores that insert's result; here it is checked and compensated).
+const ON_BEHALF_COLUMNS = 'id, workspace_id, container_id, cycle_id, entry_type, contributor_id, original_amount, original_currency, base_amount, payment_method, note, is_crypto, status, recorded_by, recorded_at, confirmed_at, confirmed_by, idempotency_key';
+const onBehalfUnavailable = () => new AppError('Recording contributions is unavailable. Please try again.', 503, 'ON_BEHALF_UNAVAILABLE');
+const onBehalfIndeterminate = () => new AppError('The recorded contribution could not be verified.', 503, 'ON_BEHALF_INDETERMINATE');
+const readOnBehalfRow = (operation) => readSelfLedgerRow(operation, onBehalfUnavailable);
+const onBehalfCallerSchema = selfLedgerCallerSchema.extend({ contributorId: z.string().uuid() });
+const onBehalfContributorRowSchema = z.object({
+  id: z.string().uuid(), workspace_id: z.string().uuid(), role: z.enum(['member', 'admin']), is_active: z.boolean(),
+  is_proxy: z.boolean(), proxy_managed_by: z.string().uuid().nullable(), display_name: z.string().min(1).max(100),
+}).strip();
+const onBehalfEntryRowSchema = z.object({
+  id: z.string().uuid(), workspace_id: z.string().uuid(), container_id: z.string().uuid(), cycle_id: z.string().uuid().nullable(),
+  entry_type: z.string(), contributor_id: z.string().uuid().nullable(), original_amount: z.union([z.string(), z.number()]),
+  original_currency: z.string(), base_amount: z.union([z.string(), z.number()]), payment_method: z.string().nullable(),
+  note: z.string().nullable(), is_crypto: z.boolean(), status: z.string(), recorded_by: z.string().uuid().nullable(),
+  recorded_at: z.string().datetime({ offset: true }), confirmed_at: z.string().datetime({ offset: true }).nullable(),
+  confirmed_by: z.string().uuid().nullable(), idempotency_key: z.string().nullable(),
+}).strip();
+const reviewedOnBehalfSchema = z.object({ userId: z.string().uuid(), expected: onBehalfContextSchema }).strict();
+const onBehalfKeySchema = correctionKeySchema;
+
+/** Fresh admin-scoped eligibility for recording a contribution for another member. */
+async function getOnBehalfContext({ workspaceId, containerId, contributorId, callerId, userId }) {
+  if (!onBehalfCallerSchema.safeParse({ workspaceId, containerId, contributorId, callerId, userId, isAdmin: true }).success) {
+    throw new ValidationError('Invalid contribution context');
+  }
+  if (contributorId === callerId) {
+    throw new BusinessRuleError('Record your own contribution through the normal self contribution flow');
+  }
+  const workspaceRaw = await readOnBehalfRow(() => supabaseAdmin.from('workspaces')
+    .select('id, base_currency').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!workspaceRaw) throw new NotFoundError('Workspace not found');
+  const workspace = selfLedgerWorkspaceRowSchema.safeParse(workspaceRaw);
+  if (!workspace.success || workspace.data.id !== workspaceId) throw onBehalfUnavailable();
+
+  const actorRaw = await readOnBehalfRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active admin membership required');
+  const actor = selfLedgerMemberRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw onBehalfUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || actor.data.role !== 'admin' || !actor.data.is_active || actor.data.is_proxy) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+
+  const containerRaw = await readOnBehalfRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, updated_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!containerRaw) throw new NotFoundError('Container not found');
+  const container = selfLedgerContainerRowSchema.safeParse(containerRaw);
+  if (!container.success || container.data.id !== containerId || container.data.workspace_id !== workspaceId) {
+    throw onBehalfUnavailable();
+  }
+  if (container.data.container_type !== 'event' || container.data.status !== 'active' || !container.data.enable_money) {
+    throw new BusinessRuleError('Recording for a member requires an active event container with money tracking enabled');
+  }
+
+  const contributorRaw = await readOnBehalfRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, role, is_active, is_proxy, proxy_managed_by, display_name')
+    .eq('id', contributorId).eq('workspace_id', workspaceId).eq('is_active', true).is('deleted_at', null).maybeSingle());
+  if (!contributorRaw) throw new BusinessRuleError('The contributor must be an active member of this workspace');
+  const contributor = onBehalfContributorRowSchema.safeParse(contributorRaw);
+  if (!contributor.success || contributor.data.id !== contributorId || contributor.data.workspace_id !== workspaceId) {
+    throw onBehalfUnavailable();
+  }
+  if (contributor.data.is_proxy && contributor.data.proxy_managed_by !== callerId) {
+    throw new ForbiddenError('Only the proxy member\'s manager can record contributions for them');
+  }
+
+  const participantRaw = await readOnBehalfRow(() => supabaseAdmin.from('container_participants')
+    .select('id, container_id, workspace_member_id, money_enabled')
+    .eq('container_id', containerId).eq('workspace_member_id', contributorId).maybeSingle());
+  if (!participantRaw) throw new BusinessRuleError('The contributor must participate in this container');
+  const participant = selfLedgerParticipantRowSchema.safeParse(participantRaw);
+  if (!participant.success || participant.data.container_id !== containerId
+      || participant.data.workspace_member_id !== contributorId) throw onBehalfUnavailable();
+  if (!participant.data.money_enabled) throw new BusinessRuleError('Money tracking must be enabled for the contributor');
+
+  return onBehalfContextSchema.parse({
+    workspace_id: workspaceId, base_currency: workspace.data.base_currency, container_id: containerId,
+    container_name: container.data.name, container_type: container.data.container_type,
+    container_status: container.data.status, enable_money: container.data.enable_money,
+    container_updated_at: container.data.updated_at, actor_member_id: callerId, member_role: actor.data.role,
+    contributor_id: contributorId, contributor_display_name: contributor.data.display_name,
+    contributor_role: contributor.data.role, contributor_is_proxy: contributor.data.is_proxy,
+    proxy_managed_by: contributor.data.is_proxy ? contributor.data.proxy_managed_by : null,
+    participant_id: participant.data.id, money_enabled: participant.data.money_enabled,
+  });
+}
+
+function verifyOnBehalfRow({ entry, expected, data, actorMemberId, idempotencyKey, entryId, inserted }) {
+  const parsed = onBehalfEntryRowSchema.safeParse(entry);
+  const matches = parsed.success
+    && entry.id === entryId && entry.workspace_id === expected.workspace_id && entry.container_id === expected.container_id
+    && entry.contributor_id === expected.contributor_id && entry.entry_type === 'contribution'
+    && entry.original_currency === data.currency && normalizeSelfLedgerAmount(entry.original_amount) === data.amount
+    && normalizeSelfLedgerAmount(entry.base_amount) === data.amount && entry.payment_method === data.payment_method
+    && entry.note === data.note && entry.cycle_id === null && entry.is_crypto === false && entry.status === 'confirmed'
+    && entry.recorded_by === actorMemberId && entry.confirmed_by === actorMemberId && entry.confirmed_at !== null
+    && entry.idempotency_key === idempotencyKey;
+  if (!matches) {
+    if (inserted) throw onBehalfIndeterminate();
+    throw new ConflictError('The contribution key belongs to a different or changed entry');
+  }
+}
+
+/** Records one confirmed contribution for the reviewed member (and the proxy audit record). */
+async function createReviewedOnBehalfEntry({
+  workspaceId, containerId, entryId, actorMemberId, actorCtx, reviewedOnBehalf, data,
+}) {
+  const reviewed = reviewedOnBehalfSchema.safeParse(reviewedOnBehalf);
+  const request = onBehalfParametersSchema.safeParse(data);
+  const idempotencyKey = `agent:${entryId}`;
+  if (!reviewed.success || !request.success || !onBehalfKeySchema.safeParse(idempotencyKey).success
+      || !onBehalfCallerSchema.safeParse({ workspaceId, containerId, contributorId: reviewed.data?.expected.contributor_id,
+        callerId: actorMemberId, userId: reviewed.data?.userId, isAdmin: true }).success) {
+    throw new ValidationError('Invalid reviewed contribution');
+  }
+  const expected = reviewed.data.expected;
+  const params = request.data;
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId || expected.actor_member_id !== actorMemberId
+      || params.container_id !== containerId || params.contributor_id !== expected.contributor_id) {
+    throw new ForbiddenError('The contribution must use the reviewed workspace, container, member and admin');
+  }
+  if (params.currency !== expected.base_currency) throw new ValidationError('Only the workspace base currency is supported');
+  const verify = { expected, data: params, actorMemberId, idempotencyKey, entryId };
+
+  // A replay returns the real stored entry; a proxy action must exist for a proxy member.
+  const existing = await readOnBehalfRow(() => supabaseAdmin.from('ledger_entries').select(ON_BEHALF_COLUMNS)
+    .eq('id', entryId).maybeSingle());
+  if (existing) {
+    verifyOnBehalfRow({ entry: existing, ...verify, inserted: false });
+    if (expected.contributor_is_proxy) {
+      const action = await readOnBehalfRow(() => supabaseAdmin.from('proxy_actions').select('id')
+        .eq('target_id', entryId).eq('proxy_member_id', expected.contributor_id).maybeSingle());
+      if (!action) throw onBehalfIndeterminate();
+    }
+    return { entry: existing, idempotent: true };
+  }
+
+  let current;
+  try {
+    current = await getOnBehalfContext({ workspaceId, containerId, contributorId: expected.contributor_id,
+      callerId: actorMemberId, userId: reviewed.data.userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed contribution is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ConflictError('The member, container or eligibility changed since review');
+  }
+
+  let proxyActionId = null;
+  if (expected.contributor_is_proxy) {
+    const action = await selfLedgerOperation(() => supabaseAdmin.from('proxy_actions').insert({
+      workspace_id: workspaceId, proxy_member_id: expected.contributor_id, managed_by_id: actorMemberId,
+      action_type: 'ledger_entry', target_id: entryId, action_details: { amount: params.amount, currency: params.currency },
+    }).select('id').single(), onBehalfIndeterminate);
+    if (action.error !== null || !z.object({ id: z.string().uuid() }).safeParse(action.data).success) throw onBehalfUnavailable();
+    proxyActionId = action.data.id;
+  }
+
+  const now = new Date().toISOString();
+  let response;
+  try {
+    response = await supabaseAdmin.from('ledger_entries').insert({
+      id: entryId, workspace_id: workspaceId, container_id: containerId, cycle_id: null, entry_type: 'contribution',
+      contributor_id: expected.contributor_id, original_amount: params.amount, original_currency: params.currency,
+      base_amount: params.amount, payment_method: params.payment_method, note: params.note, is_crypto: false,
+      idempotency_key: idempotencyKey, status: 'confirmed', recorded_by: actorMemberId, confirmed_at: now,
+      confirmed_by: actorMemberId,
+    }).select(ON_BEHALF_COLUMNS).single();
+  } catch {
+    throw onBehalfIndeterminate(); // May have committed: never replayed, no compensation guess.
+  }
+  if (response.error !== null) {
+    if (response.error?.code === '23505') {
+      const winner = await readOnBehalfRow(() => supabaseAdmin.from('ledger_entries').select(ON_BEHALF_COLUMNS)
+        .eq('id', entryId).maybeSingle());
+      if (!winner) throw onBehalfIndeterminate();
+      verifyOnBehalfRow({ entry: winner, ...verify, inserted: false });
+      return { entry: winner, idempotent: true };
+    }
+    // A definite failure: remove the proxy action recorded moments ago.
+    if (proxyActionId) {
+      let cleaned = false;
+      try {
+        const removal = await supabaseAdmin.from('proxy_actions').delete().eq('id', proxyActionId).eq('target_id', entryId);
+        cleaned = !removal.error;
+      } catch { cleaned = false; }
+      if (!cleaned) throw onBehalfIndeterminate();
+    }
+    throw onBehalfUnavailable();
+  }
+  verifyOnBehalfRow({ entry: response.data, ...verify, inserted: true });
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CONFIRMED, targetType: 'ledger_entry', targetId: entryId });
+  return { entry: response.data, idempotent: false };
+}
+
 async function getProofUrl({ containerId, entryId, fileIndex, isAdmin, callerId }) {
   const { data: entry } = await supabaseAdmin.from('ledger_entries').select('contributor_id, proofs').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Entry not found');
@@ -1692,6 +1902,8 @@ module.exports = {
   deleteReviewedEntry,
   getProofDeletionContext,
   deleteReviewedProof,
+  getOnBehalfContext,
+  createReviewedOnBehalfEntry,
   getProofUrl,
   deleteProof,
   exportLedger,
