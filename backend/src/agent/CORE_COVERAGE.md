@@ -49,7 +49,8 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `confirm_ledger_entry` | 3 | Pending or proof-uploaded base-currency contribution (path-free proof projection, digest-bound) in an event or an open recurring cycle, active non-proxy participant | Expenses/corrections, foreign currency/crypto, proxies; atomic proof/cycle protection needs an RPC decision |
 | `create_container` | 3 | Event metadata/date/tracking flags; recurring pool with explicit cadence/start/end and optional base-currency budget (carry-forward fixed off, start today or later) | Participants/targets/overrides in later tools |
 | `create_member` | 3 | Unlinked ordinary member or proxy managed by requesting admin; fixed member role | Supported non-auth metadata only |
-| `add_participants` | 3 | One active non-proxy member in an active event | Bounded exact sets, recurring, approved proxy/target cases |
+| `add_participants` | 3 | One active non-proxy member in an active event | Targets via `set_target` (Step 5) |
+| `add_participants_batch` | 3 | Exact set of 1-10 selected members (proxies allowed) in an active event or recurring container; per-member flags, role label, notes | Initial targets via `set_target` (Step 5) |
 | `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Separate reassignment/batch tools; proxy eligibility decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
 | `record_contribution_for_member` | 4 | Admin records a base-currency contribution for another member of an active event container; confirmed immediately (stated on the card); proxy only by its manager with a proxy action record; typed confirmation; stable key | Recurring/cycle on-behalf, expenses, foreign currency; proxy scope relaxation to any admin; RPC for atomic entry+proxy audit |
@@ -81,6 +82,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 `archive_container` (reviewed compare-and-set, no schema change).
 - [x] Tier 3 `update_container` (reviewed compare-and-set, no schema change; tracking is enable-only, base-currency budgets only).
 - [x] Tier 3 `update_member` (metadata only; reviewed compare-and-set; `member.updated` audit plus profile history rows).
+- [x] Tier 3 `add_participants_batch` (exact multi-member sets, recurring, proxies, role labels/notes; no targets).
 - [ ] Tier 3 membership: `update_participant`.
 - [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change).
 - [ ] Tier 3 tasks: `bulk_create_tasks`.

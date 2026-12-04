@@ -1526,6 +1526,47 @@ resolved by `select_target` (automatically only on an exact display name).
   row, so unrelated writes between review and approval make the card stale rather
   than risk overwriting a newer version.
 
+## Batch participant additions
+
+`add_participants_batch` is a Tier 3 admin proposal that adds up to 10 explicitly
+selected members to one active container (event or recurring pool). It is a
+separate tool beside `add_participants`, whose single-member card is unchanged.
+The container and members come only from
+`selected_participant_additions: { container_id, member_ids: [1..10 distinct] }`;
+the model supplies one `participants` entry per selected member and nothing else.
+
+- **Per-member input:** `workspace_member_id`, optional `money_enabled` and
+  `tasks_enabled` (default false; each needs the container feature on), optional
+  `role` (a free-text display label, 80 characters) and `notes` (500). Targets,
+  amounts and due dates are not available; use a separate approved target tool.
+  `exclude_from_public` is not settable and is always false.
+- **A participant role label never changes workspace authority.** It is stored on
+  `container_participants.role` only. The card shows each member's existing
+  workspace role beside the label.
+- **Exact coverage:** the entries must cover the selected members exactly once.
+  Omitted, extra, substituted or duplicated members are rejected. Rows are stored
+  in the reviewed selection order whatever order the model used.
+- **Eligibility:** active, non-deleted members of the workspace (proxies and
+  admins included) and an active, non-deleted event or recurring container. If any
+  selected member already participates, the whole selection is rejected rather
+  than silently skipped.
+- **Card:** `before` is the container and member snapshot with versions; `after`
+  lists every new row with a participant ID derived from the proposal ID and the
+  member ID, the adder, `exclude_from_public: false` and `added_at: "on_approval"`.
+  The record-size guard checks the worst-case stored receipt (the card is held
+  three times: parameters, after and result), so a 10-member card with long names,
+  roles and notes can be refused as too large.
+- **Revalidation:** the container, workspace, actor and every member snapshot are
+  re-read in the same order at approval; any difference, or a member that now
+  participates, is `AGENT_PROPOSAL_STALE`.
+- **Execution:** `addReviewedParticipantBatch` re-reads eligibility, then does one
+  multi-row insert (`ignoreDuplicates`) with a shared `added_at`. Zero rows written
+  is a definite conflict. A partial write (a concurrent insert between the check
+  and the write) is audited for the rows written and left indeterminate, never
+  repaired or retried. Every returned row is compared with the plan, then a
+  required `container.participants_added` audit follows; failure at that point is
+  indeterminate. No targets are created and no schema change is needed.
+
 ## Container updates
 
 `update_container` is a Tier 3 admin proposal that changes settings on one
