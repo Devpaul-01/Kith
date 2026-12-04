@@ -311,8 +311,9 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
       type:          'contribution_submitted',
       workspaceId,
       recipientIds:  (admins || []).map((a) => a.id),
-      referenceType: 'ledger_entry',
-      referenceId:   entry.id,
+      // Points at the container: an entry id alone can't be turned into a page URL.
+      referenceType: 'container',
+      referenceId:   containerId,
       variables: {
         actor:     actorDisplayName,
         amount:    `${data.original_amount} ${data.original_currency}`,
@@ -474,7 +475,7 @@ async function confirmProof({ workspaceId, containerId, entryId, isAdmin, caller
 
   if (newStatus === 'proof_uploaded') {
     const { data: admins } = await supabaseAdmin.from('workspace_members').select('id').eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true);
-    await notification.send({ type: 'contribution_submitted', workspaceId, recipientIds: (admins || []).map((a) => a.id), referenceType: 'ledger_entry', referenceId: entryId, variables: { actor: actorDisplayName, amount: '', container: containerId } });
+    await notification.send({ type: 'contribution_submitted', workspaceId, recipientIds: (admins || []).map((a) => a.id), referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, amount: '', container: containerId } });
   }
 
   return updated;
@@ -494,7 +495,7 @@ async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, 
 
   if (error) throw new Error(error.message);
 
-  await notification.send({ type: 'contribution_confirmed', workspaceId, recipientIds: [entry.contributor_id], referenceType: 'ledger_entry', referenceId: entryId, variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: containerId } });
+  await notification.send({ type: 'contribution_confirmed', workspaceId, recipientIds: [entry.contributor_id], referenceType: 'container', referenceId: containerId, variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: containerId } });
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CONFIRMED, targetType: 'ledger_entry', targetId: entryId });
 
   return updated;

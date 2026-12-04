@@ -86,7 +86,7 @@ describe('services/task.service', () => {
       const updateCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
       expect(updateCall.args[0]).toHaveProperty('completed_at');
       expect(updateCall.args[0].completed_by).toBe('caller-1');
-      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_completed' }));
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_completed', referenceType: 'container', referenceId: CONTAINER_ID }));
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'task.completed' }));
     });
 
@@ -96,7 +96,7 @@ describe('services/task.service', () => {
 
       await taskService.updateTask({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, taskId: TASK_ID, data: { assigned_to: 'new-assignee' }, isAdmin: true, callerId: 'admin-1', actorDisplayName: 'Admin', actorCtx: ACTOR_CTX });
 
-      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_assigned', recipientIds: ['new-assignee'] }));
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_assigned', recipientIds: ['new-assignee'], referenceType: 'container', referenceId: CONTAINER_ID }));
     });
 
     it('task not found -> NotFoundError', async () => {
@@ -142,7 +142,7 @@ describe('services/task.service', () => {
 
       await taskService.reassignTask({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, taskId: TASK_ID, assignedTo: 'm2', actorDisplayName: 'Admin' });
 
-      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ recipientIds: ['m2'] }));
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ recipientIds: ['m2'], referenceType: 'container', referenceId: CONTAINER_ID }));
     });
   });
 
@@ -189,8 +189,28 @@ describe('services/task.service', () => {
 
       await taskService.adminConfirmTask({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, taskId: TASK_ID, note: 'nice work', actorMemberId: 'admin-1', actorDisplayName: 'Admin', actorCtx: ACTOR_CTX });
 
-      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_confirmed', recipientIds: ['m1'] }));
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_confirmed', recipientIds: ['m1'], referenceType: 'container', referenceId: CONTAINER_ID }));
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'task.confirmed' }));
+    });
+  });
+
+  describe('task assignment notifications point at the container', () => {
+    it('createTask with an assignee', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null });          // participant check
+      mockSupabaseInstance.mockNextResponse({ data: { id: TASK_ID, title: 'X' }, error: null }); // insert
+
+      await taskService.createTask({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { title: 'X', assigned_to: 'm2' }, actorMemberId: 'admin-1', actorDisplayName: 'Admin', actorCtx: ACTOR_CTX });
+
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_assigned', recipientIds: ['m2'], referenceType: 'container', referenceId: CONTAINER_ID }));
+    });
+
+    it('bulkCreateTasks with an assignee', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 't9' }, error: null });
+
+      await taskService.bulkCreateTasks({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, tasks: [{ title: 'A', assigned_to: 'm2' }], actorMemberId: 'admin-1', actorDisplayName: 'Admin' });
+
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_assigned', recipientIds: ['m2'], referenceType: 'container', referenceId: CONTAINER_ID }));
     });
   });
 

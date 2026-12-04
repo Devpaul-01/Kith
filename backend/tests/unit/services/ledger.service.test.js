@@ -313,9 +313,11 @@ describe('services/ledger.service', () => {
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
       });
 
+      // Points at the container: an entry id cannot be turned into a page URL on its own
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
         type: 'contribution_submitted',
         recipientIds: ['admin-1'],
+        referenceType: 'container', referenceId: CONTAINER_ID,
       }));
     });
 
@@ -666,10 +668,20 @@ describe('services/ledger.service', () => {
       });
 
       expect(result.status).toBe('proof_uploaded');
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_submitted', recipientIds: ['admin-1'], referenceType: 'container', referenceId: CONTAINER_ID }));
     });
   });
 
   describe('confirmEntry', () => {
+    it('notifies the contributor, pointing at the container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1', original_amount: 50, original_currency: 'USD' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed' }, error: null });
+
+      await ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_confirmed', recipientIds: ['m1'], referenceType: 'container', referenceId: CONTAINER_ID }));
+    });
+
     it('only pending/proof_uploaded entries can be confirmed', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'disputed' }, error: null });
 

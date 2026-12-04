@@ -84,7 +84,7 @@ async function createTask({ workspaceId, containerId, data, actorMemberId, actor
   if (error) throw new Error(error.message);
 
   if (data.assigned_to) {
-    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [data.assigned_to], referenceType: 'task', referenceId: task.id, variables: { actor: actorDisplayName, task_title: data.title } });
+    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [data.assigned_to], referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: data.title } });
   }
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.TASK_CREATED, targetType: 'task', targetId: task.id, metadata: { title: task.title } });
@@ -130,12 +130,12 @@ async function updateTask({ workspaceId, containerId, taskId, data, isAdmin, cal
 
   if (updates.status === 'completed') {
     const { data: admins } = await supabaseAdmin.from('workspace_members').select('id').eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true);
-    await notification.send({ type: 'task_completed', workspaceId, recipientIds: (admins || []).map((a) => a.id), referenceType: 'task', referenceId: taskId, variables: { actor: actorDisplayName, task_title: task.title } });
+    await notification.send({ type: 'task_completed', workspaceId, recipientIds: (admins || []).map((a) => a.id), referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: task.title } });
     await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.TASK_COMPLETED, targetType: 'task', targetId: taskId, metadata: { title: task.title } });
   }
 
   if (isAdmin && data.assigned_to && data.assigned_to !== task.assigned_to) {
-    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [data.assigned_to], referenceType: 'task', referenceId: taskId, variables: { actor: actorDisplayName, task_title: task.title } });
+    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [data.assigned_to], referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: task.title } });
   }
 
   return updated;
@@ -159,7 +159,7 @@ async function reassignTask({ workspaceId, containerId, taskId, assignedTo, acto
   if (error) throw new Error(error.message);
 
   if (assignedTo) {
-    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [assignedTo], referenceType: 'task', referenceId: taskId, variables: { actor: actorDisplayName, task_title: prev.title } });
+    await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [assignedTo], referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: prev.title } });
   }
 
   return task;
@@ -195,7 +195,7 @@ async function adminConfirmTask({ workspaceId, containerId, taskId, note, actorM
   if (error) throw new Error(error.message);
 
   if (task.assigned_to) {
-    await notification.send({ type: 'task_confirmed', workspaceId, recipientIds: [task.assigned_to], referenceType: 'task', referenceId: taskId, variables: { actor: actorDisplayName, task_title: task.title } });
+    await notification.send({ type: 'task_confirmed', workspaceId, recipientIds: [task.assigned_to], referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: task.title } });
   }
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.TASK_CONFIRMED, targetType: 'task', targetId: taskId, metadata: { title: task.title } });
@@ -220,7 +220,7 @@ async function bulkCreateTasks({ workspaceId, containerId, tasks, actorMemberId,
       if (error) throw new Error(error.message);
       created.push(task);
       if (t.assigned_to) {
-        await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [t.assigned_to], referenceType: 'task', referenceId: task.id, variables: { actor: actorDisplayName, task_title: t.title } });
+        await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [t.assigned_to], referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, task_title: t.title } });
       }
     } catch (err) {
       failed.push({ index, error: err.message });

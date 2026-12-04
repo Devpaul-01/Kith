@@ -51,6 +51,18 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
     expect(call.recipientIds).toEqual(['admin-1']);
   });
 
+  it('points the notification at the task\'s container (a task id alone cannot be turned into a page URL)', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: 'member-1' }], error: null });
+    mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
+
+    await runTaskOverdueCheck();
+
+    expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'task_overdue', referenceType: 'container', referenceId: 'c1', dedupKey: 'task-overdue:t1:2026-07-21',
+    }));
+  });
+
   it('notifies assignee AND a distinct admin separately when they differ', async () => {
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: 'member-1' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });

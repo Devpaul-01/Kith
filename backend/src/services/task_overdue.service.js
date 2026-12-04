@@ -42,8 +42,9 @@ async function runTaskOverdueCheck() {
         type:          'task_overdue',
         workspaceId:   container.workspace_id,
         recipientIds:  recipients,
-        referenceType: 'task',
-        referenceId:   task.id,
+        // Points at the container: a task id alone can't be turned into a page URL.
+        referenceType: 'container',
+        referenceId:   task.container_id,
         variables:     { task_title: task.title, due_date: task.due_date || 'N/A' },
         dedupKey:      `task-overdue:${task.id}:${today}`,
       });
