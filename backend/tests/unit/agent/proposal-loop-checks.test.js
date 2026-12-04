@@ -8,6 +8,8 @@ const { archiveContainerDefinition } = require('../../../src/agent/services/cont
 const { updateContainerDefinition } = require('../../../src/agent/services/container-update-proposal.service');
 const { updateMemberDefinition } = require('../../../src/agent/services/member-update-proposal.service');
 const { addParticipantsBatchDefinition } = require('../../../src/agent/services/participant-batch-proposal.service');
+const { updateParticipantDefinition } = require('../../../src/agent/services/participant-update-proposal.service');
+const { participantUpdateParametersFromArgs, participantUpdateAfter } = require('../../../src/validators/participant-update.validator');
 const { participantBatchParametersFromArgs, participantBatchAfter } = require('../../../src/validators/participant-batch.validator');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
@@ -231,5 +233,49 @@ describe('add_participants_batch', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, addParticipantsBatchDefinition], create: jest.fn(), participantBatchSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_participant_additions).toEqual(before);
+  });
+});
+
+describe('update_participant', () => {
+  const PARTICIPANT_ID = '55555555-5555-4555-8555-555555555555';
+  const T = '2026-11-26T10:00:00.123456+00:00';
+  const selection = (changes = {}, participant = {}) => ({ workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin',
+    container_id: CONTAINER_ID, container_name: 'Wedding', container_type: 'event', container_status: 'active', enable_money: true,
+    enable_tasks: true, container_updated_at: T,
+    participant: { participant_id: PARTICIPANT_ID, workspace_member_id: OTHER_ID, display_name: 'Chika', selected_member_role: 'member',
+      selected_member_proxy: false, money_enabled: false, tasks_enabled: false, role: null, notes: null, exclude_from_public: false,
+      added_at: T, ...participant },
+    open_task_count: 0, paid_entry_count: 0, ...changes });
+  const args = { money_enabled: true, role: 'Host' };
+  const participantCard = (before, request = args) => {
+    const parameters = participantUpdateParametersFromArgs(before, request);
+    return { id: randomUUID(), tool: 'update_participant', tier: 3, summary: 'Update the selected participant.', parameters, before,
+      after: participantUpdateAfter(before, parameters), expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = participantCard(before);
+    const { reply } = await run(card, updateParticipantDefinition, args, { participantUpdateSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another container', () => participantCard(selection({ container_id: OTHER_ID }))],
+    ['another participant', () => participantCard(selection({}, { participant_id: OTHER_ID }))],
+    ['a different version', () => participantCard(selection({ container_updated_at: '2026-11-26T10:30:00.000000+00:00' }))],
+    ['a different change than requested', (before) => participantCard(before, { money_enabled: true, role: 'Boss' })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), updateParticipantDefinition, args, { participantUpdateSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Update them' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateParticipantDefinition], create: jest.fn(), participantUpdateSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_participant_update).toEqual(before);
   });
 });
