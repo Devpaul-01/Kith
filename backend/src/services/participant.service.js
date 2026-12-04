@@ -10,6 +10,11 @@ const {
   participantAdditionCallerSchema, reviewedParticipantAdditionSchema,
   buildParticipantAdditionState, participantAdditionState,
 } = require('../validators/participant-addition.validator');
+const {
+  participantBatchCallerSchema, participantBatchContextSchema, participantBatchRowDataSchema,
+  reviewedParticipantBatchSchema, participantBatchId, participantBatchRowSchema, participantBatchRowState,
+  PARTICIPANT_BATCH_MAX,
+} = require('../validators/participant-batch.validator');
 const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
@@ -279,6 +284,121 @@ async function addReviewedParticipant({ workspaceId, containerId, participants, 
       metadata: { added_count: 1, skipped_already_present: 0, skipped_invalid_member: 0 }, required: true });
   } catch { throw additionUnavailable(); }
   return { added: inserted, skipped_already_present: 0, skipped_invalid_member: 0 };
+}
+
+/** Fresh eligibility for an explicitly selected container and bounded exact member set. */
+async function getParticipantBatchContext({ workspaceId, containerId, memberIds, callerId, userId }) {
+  if (!participantBatchCallerSchema.safeParse({ workspaceId, containerId, memberIds, callerId, userId }).success) {
+    throw new ValidationError('Invalid participant addition context');
+  }
+  const workspace = await readAdditionRow(() => supabaseAdmin.from('workspaces')
+    .select('id, name, updated_at, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null) throw additionUnavailable();
+
+  const actor = await readAdditionRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Active workspace admin membership required');
+  }
+  const container = await readAdditionRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw additionUnavailable();
+  if (!['event', 'recurring'].includes(container.container_type) || container.status !== 'active') {
+    throw new BusinessRuleError('Participant addition requires an active event or recurring container');
+  }
+  const rows = await additionOperation(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, display_name, role, is_active, is_proxy, updated_at, deleted_at')
+    .eq('workspace_id', workspaceId).in('id', memberIds).eq('is_active', true).is('deleted_at', null));
+  if (!Array.isArray(rows)) throw additionUnavailable();
+  const byId = new Map(rows.map((row) => [row?.id, row]));
+  if (byId.size !== rows.length || rows.some((row) => !memberIds.includes(row?.id))) throw additionUnavailable();
+  if (memberIds.some((id) => !byId.has(id))) throw new NotFoundError('Member not found');
+  const members = memberIds.map((id) => {
+    const member = byId.get(id);
+    if (member.workspace_id !== workspaceId || member.deleted_at !== null || member.is_active !== true
+        || !['member', 'admin'].includes(member.role) || typeof member.is_proxy !== 'boolean') throw additionUnavailable();
+    return { workspace_member_id: id, display_name: member.display_name, selected_member_role: member.role,
+      selected_member_proxy: member.is_proxy, selected_member_updated_at: member.updated_at };
+  });
+  const existing = await additionOperation(() => supabaseAdmin.from('container_participants')
+    .select('id, container_id, workspace_member_id').eq('container_id', containerId).in('workspace_member_id', memberIds));
+  if (!Array.isArray(existing)) throw additionUnavailable();
+  if (existing.some((row) => row?.container_id !== containerId || !memberIds.includes(row?.workspace_member_id))) throw additionUnavailable();
+  if (existing.length > 0) throw new BusinessRuleError('A selected member already participates in this container');
+  const context = participantBatchContextSchema.safeParse({
+    workspace_id: workspaceId, workspace_name: workspace.name, workspace_updated_at: workspace.updated_at,
+    actor_member_id: callerId, member_role: actor.role,
+    container_id: containerId, container_name: container.name, container_type: container.container_type,
+    container_status: container.status, enable_money: container.enable_money, enable_tasks: container.enable_tasks,
+    container_updated_at: container.updated_at, members,
+  });
+  if (!context.success) throw additionUnavailable();
+  return context.data;
+}
+
+/**
+ * Adds exactly the reviewed participants with one multi-row insert. Roles and notes are display
+ * text only. Zero inserted rows prove nothing was written; a partial result (a member was added
+ * elsewhere in the race window) is audited for the rows that were written and left uncertain.
+ */
+async function addReviewedParticipantBatch({ workspaceId, containerId, participants, actorMemberId, actorCtx, reviewedAddition }) {
+  const reviewed = reviewedParticipantBatchSchema.safeParse(reviewedAddition);
+  const requested = participantBatchRowDataSchema.array().min(1).max(PARTICIPANT_BATCH_MAX).safeParse(participants);
+  if (!reviewed.success || !requested.success) throw new ValidationError('Reviewed participants without targets are required');
+  const { expected, proposalId, userId } = reviewed.data;
+  const memberIds = expected.members.map((member) => member.workspace_member_id);
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId || expected.actor_member_id !== actorMemberId
+      || JSON.stringify(requested.data.map((row) => row.workspace_member_id)) !== JSON.stringify(memberIds)) {
+    throw new ForbiddenError('Participant addition must use the reviewed workspace, members, container and admin');
+  }
+  if (requested.data.some((row) => (row.money_enabled && !expected.enable_money) || (row.tasks_enabled && !expected.enable_tasks))) {
+    throw new BusinessRuleError('Participant tracking must be enabled in the reviewed container');
+  }
+  let current;
+  try {
+    current = await getParticipantBatchContext({ workspaceId, containerId, memberIds, callerId: actorMemberId, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed participant addition is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) throw new ConflictError('Participant addition eligibility changed since review');
+
+  const planned = requested.data.map((row) => ({
+    participant_id: participantBatchId(proposalId, row.workspace_member_id), container_id: containerId, ...row,
+    exclude_from_public: false, added_by: actorMemberId,
+  }));
+  const addedAt = new Date().toISOString();
+  const inserted = await additionOperation(() => supabaseAdmin.from('container_participants')
+    .upsert(planned.map(({ participant_id: id, ...values }) => ({ id, ...values, added_at: addedAt })),
+      { onConflict: 'container_id,workspace_member_id', ignoreDuplicates: true })
+    .select());
+  if (!Array.isArray(inserted)) throw additionUnavailable();
+  // Only a confirmed empty result proves that duplicate-ignore made no change.
+  if (inserted.length === 0) throw new ConflictError('The selected members were added before this approval');
+
+  const auditAdded = (addedCount) => audit.log({ ...actorCtx, workspaceId, actorUserId: userId, actorMemberId,
+    action: AUDIT_ACTIONS.CONTAINER_PARTICIPANTS_ADDED, targetType: 'container', targetId: containerId,
+    metadata: { added_count: addedCount, skipped_already_present: planned.length - addedCount, skipped_invalid_member: 0 }, required: true });
+  if (inserted.length !== planned.length) {
+    try { await auditAdded(inserted.length); } catch { /* the outcome is already uncertain */ }
+    throw additionUnavailable();
+  }
+  const byId = new Map(inserted.map((row) => [row?.id, row]));
+  const rows = planned.map((plan) => participantBatchRowSchema.safeParse(participantBatchRowState(byId.get(plan.participant_id))));
+  if (byId.size !== planned.length || rows.some((row, index) => !row.success || Date.parse(row.data.added_at) !== Date.parse(addedAt)
+      || Object.keys(planned[index]).some((field) => !Object.is(row.data[field], planned[index][field])))) {
+    throw additionUnavailable();
+  }
+  try { await auditAdded(planned.length); } catch { throw additionUnavailable(); }
+  return { participants: rows.map((row) => row.data) };
 }
 
 async function addParticipants({ workspaceId, containerId, participants, actorMemberId, actorCtx, reviewedAddition }) {
@@ -580,4 +700,4 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   return override;
 }
 
-module.exports = { listParticipants, getParticipantAdditionContext, addParticipants, addParticipantsFromGroup, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
+module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
