@@ -7,6 +7,8 @@ const { markAllNotificationsReadDefinition } = require('../../../src/agent/servi
 const { archiveContainerDefinition } = require('../../../src/agent/services/container-archive-proposal.service');
 const { updateContainerDefinition } = require('../../../src/agent/services/container-update-proposal.service');
 const { updateMemberDefinition } = require('../../../src/agent/services/member-update-proposal.service');
+const { addParticipantsBatchDefinition } = require('../../../src/agent/services/participant-batch-proposal.service');
+const { participantBatchParametersFromArgs, participantBatchAfter } = require('../../../src/validators/participant-batch.validator');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
 const {
@@ -187,5 +189,47 @@ describe('update_member', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateMemberDefinition], create: jest.fn(), memberUpdateSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_member_update).toEqual(before);
+  });
+});
+
+describe('add_participants_batch', () => {
+  const A = '55555555-5555-4555-8555-555555555555';
+  const B = '66666666-6666-4666-8666-666666666666';
+  const T = '2026-11-26T10:00:00.123456+00:00';
+  const selection = (changes = {}) => ({ workspace_id: WORKSPACE_ID, workspace_name: 'Family', workspace_updated_at: T, actor_member_id: MEMBER_ID,
+    member_role: 'admin', container_id: CONTAINER_ID, container_name: 'Wedding', container_type: 'event', container_status: 'active',
+    enable_money: true, enable_tasks: true, container_updated_at: T,
+    members: [A, B].map((id) => ({ workspace_member_id: id, display_name: `M${id[0]}`, selected_member_role: 'member', selected_member_proxy: false, selected_member_updated_at: T })), ...changes });
+  const args = { participants: [{ workspace_member_id: A }, { workspace_member_id: B, role: 'Usher' }] };
+  const batchCard = (before, request = args) => {
+    const parameters = participantBatchParametersFromArgs(before, request);
+    const id = randomUUID();
+    return { id, tool: 'add_participants_batch', tier: 3, summary: 'Add the selected members to the selected container.', parameters, before,
+      after: participantBatchAfter(before, parameters, id), expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = batchCard(before);
+    const { reply } = await run(card, addParticipantsBatchDefinition, args, { participantBatchSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another container', () => batchCard(selection({ container_id: OTHER_ID }))],
+    ['a different version', () => batchCard(selection({ container_updated_at: '2026-11-26T10:30:00.000000+00:00' }))],
+    ['different roles than requested', (before) => batchCard(before, { participants: [{ workspace_member_id: A, role: 'Boss' }, { workspace_member_id: B }] })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), addParticipantsBatchDefinition, args, { participantBatchSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Add them' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, addParticipantsBatchDefinition], create: jest.fn(), participantBatchSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_participant_additions).toEqual(before);
   });
 });
