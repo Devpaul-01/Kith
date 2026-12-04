@@ -78,6 +78,10 @@ const {
   inviteRevocationResultSchema, inviteRevocationParametersFromSelection, inviteRevocationPlan,
   inviteRevocationContextMatches, inviteRevocationResultMatches,
 } = require('../../validators/invite.validator');
+const {
+  onBehalfTargetSchema, onBehalfArgumentsSchema, onBehalfContextSchema, onBehalfParametersSchema, onBehalfPlanSchema,
+  onBehalfResultSchema, onBehalfContextMatches, onBehalfParametersFromArgs, onBehalfPlan, onBehalfResultMatches,
+} = require('../../validators/ledger-on-behalf.validator');
 
 const MAX_BULK_NOTIFICATION_IDS = 100;
 const PROPOSAL_LIMITS = Object.freeze({
@@ -705,6 +709,12 @@ const deleteGroupProposalSchema = z.object({
   parameters: groupTargetSchema, before: groupContextSchema, after: groupDeletionPlanSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const RECORD_FOR_MEMBER_SUMMARY = 'Record a contribution for the selected member. Recorded by an admin, it is confirmed immediately rather than waiting for review.';
+const recordContributionForMemberProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('record_contribution_for_member'), tier: z.literal(4),
+  summary: z.literal(RECORD_FOR_MEMBER_SUMMARY), parameters: onBehalfParametersSchema, before: onBehalfContextSchema,
+  after: onBehalfPlanSchema, secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addDisputeNoteProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_dispute_note'), tier: z.literal(2),
   summary: z.literal(DISPUTE_NOTE_SUMMARY), parameters: disputeNoteParametersSchema,
@@ -778,6 +788,7 @@ const proposalSchema = z.union([
   addGroupMembersProposalSchema,
   revokeInviteProposalSchema,
   deleteGroupProposalSchema,
+  recordContributionForMemberProposalSchema,
   addDisputeNoteProposalSchema,
   archiveContainerProposalSchema,
   reassignTaskProposalSchema,
@@ -911,6 +922,15 @@ const proposalSchema = z.union([
         || JSON.stringify(value.after) !== JSON.stringify(groupDeletionPlan(value.before)))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Group deletion mismatch' });
   }
+  if (value.tool === 'record_contribution_for_member') {
+    const plan = (() => { try { return onBehalfPlan(value.before, value.parameters); } catch { return null; } })();
+    if (value.parameters.container_id !== value.before.container_id
+        || value.parameters.contributor_id !== value.before.contributor_id
+        || value.parameters.currency !== value.before.base_currency
+        || !onBehalfContextMatches(value.before) || !plan || JSON.stringify(value.after) !== JSON.stringify(plan)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'On-behalf contribution mismatch' });
+    }
+  }
   if (value.tool === 'add_dispute_note'
       && (value.parameters.dispute_id !== value.before.dispute.dispute_id
         || (value.before.member_role !== 'admin' && value.before.dispute.raised_by !== value.before.actor_member_id)
@@ -986,6 +1006,7 @@ const proposalResultSchema = z.union([
   groupMembersResultSchema,
   inviteRevocationResultSchema,
   groupDeletionResultSchema,
+  onBehalfResultSchema,
   disputeNoteResultSchema,
   containerArchiveResultSchema,
   taskReassignResultSchema,
@@ -1079,6 +1100,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'delete_ledger_entry'
       && !deletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Ledger deletion result mismatch' });
+  } else if (record.proposal.tool === 'record_contribution_for_member'
+      && (!onBehalfResultMatches(record.proposal, record.result) || record.result.entry_id !== record.proposal.id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'On-behalf contribution result mismatch' });
   } else if (record.proposal.tool === 'revoke_invite'
       && !inviteRevocationResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invite revocation result mismatch' });
@@ -1178,6 +1202,10 @@ const proofDeletionStatusFields = z.object({
 const groupCreationStatusFields = z.object({ ...commonStatusFields, tool: z.literal('create_group'), group_id: z.string().uuid() }).strict();
 const groupUpdateStatusFields = z.object({ ...commonStatusFields, tool: z.literal('update_group'), group_id: z.string().uuid() }).strict();
 const groupMembersStatusFields = z.object({ ...commonStatusFields, tool: z.literal('add_group_members'), group_id: z.string().uuid() }).strict();
+const onBehalfStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('record_contribution_for_member'),
+  container_id: z.string().uuid(), contributor_id: z.string().uuid(),
+}).strict();
 const inviteRevocationStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('revoke_invite'), invite_id: z.string().uuid(),
 }).strict();
@@ -1302,6 +1330,12 @@ const proposalStatusSchema = z.union([
       && value.proof_index === value.result.removed_proof_index,
   'Proof removal receipt target mismatch')),
   ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => onBehalfStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => onBehalfStatusFields.extend({
+    status: z.literal(status), result: onBehalfResultSchema,
+  }).refine((value) => value.container_id === value.result.container_id && value.contributor_id === value.result.contributor_id,
+  'On-behalf contribution receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
     .map((status) => inviteRevocationStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => inviteRevocationStatusFields.extend({
     status: z.literal(status), result: inviteRevocationResultSchema,
@@ -1380,6 +1414,9 @@ module.exports = {
   inviteTargetSchema, inviteRevocationArgumentsSchema, inviteRevocationContextSchema, inviteRevocationPlanSchema,
   inviteRevocationResultSchema, inviteRevocationParametersFromSelection, inviteRevocationPlan,
   inviteRevocationContextMatches, inviteRevocationResultMatches, REVOKE_INVITE_SUMMARY,
+  onBehalfTargetSchema, onBehalfArgumentsSchema, onBehalfContextSchema, onBehalfParametersSchema, onBehalfPlanSchema,
+  onBehalfResultSchema, onBehalfContextMatches, onBehalfParametersFromArgs, onBehalfPlan, onBehalfResultMatches,
+  RECORD_FOR_MEMBER_SUMMARY,
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
   resolveDisputeArgumentsSchema, resolveDisputeParametersSchema, resolveDisputeAfterSchema, resolveDisputeResultSchema,
   resolveDisputeParametersFromArgs, resolveDisputeAfter, resolveDisputeResultMatches, DISPUTE_RESOLVE_SUMMARY,
