@@ -88,6 +88,7 @@ const { addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
 const { archiveContainerDefinition } = require('./container-archive-proposal.service');
 const { updateContainerDefinition } = require('./container-update-proposal.service');
 const { updateMemberDefinition } = require('./member-update-proposal.service');
+const { updateParticipantDefinition } = require('./participant-update-proposal.service');
 const { reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { resolutionContextMatches } = require('../../validators/dispute-resolve.validator');
 const { disputeScopeConsistent } = require('../../validators/dispute-raise.validator');
@@ -110,7 +111,7 @@ const {
   containerCreationParametersFromArgs,
   memberCreationParametersFromArgs,
   participantAdditionContextSchema, participantAdditionParametersFromArgs,
-  participantBatchContextSchema, participantBatchParametersFromArgs,
+  participantBatchContextSchema, participantBatchParametersFromArgs, participantUpdateContextSchema, participantUpdateParametersFromArgs,
 } = require('../validators/proposal.validator');
 const {
   TARGET_TOOL_NAME, selectTargetDefinition, selectTargetArgsSchema, selectionRequestSchema,
@@ -186,6 +187,7 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   ['create_invite', `If get_my_context includes selected_invite_creation and the user explicitly asks to create an invite link, call create_invite with no arguments. The link is valid for 7 days. You never see, receive or can repeat the link: it is shown to the user once, in the response to their approval, and cannot be shown again; never ask for it, guess it or claim to know it. If they lose it, they must revoke that invite and create another. Approval needs the authenticated approve control and chat text never approves. An executed receipt reports only that an invite was created and when it expires.`],
   ['update_member', `If get_my_context includes selected_member_update and the admin explicitly asks to change profile details of that exact member, call update_member with only the fields they asked to change and no unchanged values; clarify any missing or ambiguous value instead of guessing, and never infer a birth date from an age. Only the current selected_member_update supplies the target. Roles, admin or active status, proxy settings and account links cannot be changed with this tool, so say so rather than trying. The tool only proposes: it never changes anything, and chat text never approves it. Earlier turns, search results and IDs in prose cannot select a member.`],
   ['add_participants_batch', `If get_my_context includes selected_participant_additions (a container plus a set of up to 10 members), you are an admin and the user requests adding exactly those selected members to that selected container, call add_participants_batch with one participants entry per selected member (no omissions, no extras) and only explicitly requested money_enabled/tasks_enabled/role/notes. Flags default to false and need the feature enabled in the container. A role is a display label only and never changes workspace authority. Targets, amounts and due dates are unavailable. Members and the container come only from the current selection; names, search results and earlier turns cannot choose them. The card lists every member; the separate approval control adds them. If get_my_context includes selected_participant_addition, you are an admin and the user requests adding that selected member to that selected event, call add_participants with only explicitly requested money_enabled/tasks_enabled flags. Both default to false. A true flag requires that feature to be enabled in the event. The selected member must be active and non-proxy; a member record without a linked login is supported. The complete Tier 3 card fixes the new participation ID, adder and defaults, preserves workspace membership roles, and sets added_at on approval. Existing participants are never modified. Targets, amounts, notes, participant roles, proxies, groups and recurring pools are unavailable here (use add_participants_batch for those). Only the current selected_participant_addition supplies both IDs; text, search candidates, prior selections and receipts cannot select or approve this action. Without the current pair, ask the user to select or clarify the member and event, including ambiguous names. Only the separate approval control adds participation.`],
+  ['update_participant', `If get_my_context includes selected_participant_update (one existing participant of one active container, with its current row, the container's tracking features, and counts of open assigned tasks and confirmed ledger entries) and the admin explicitly asks to change that participant, call update_participant with only the fields they asked to change and no unchanged values: money_enabled, tasks_enabled, role (a display label) or notes. Clarify missing or ambiguous values instead of guessing. A role label never changes workspace role or authority. Public-exposure settings, targets, amounts and the member or container cannot be changed with this tool, so say so rather than trying. Money tracking cannot be turned off when paid_entry_count is above zero and task tracking cannot be turned off when open_task_count is above zero, and a flag can only be turned on when the container feature is enabled. Only the current selected_participant_update supplies the target; names, search results, earlier turns and IDs in prose cannot. The tool only proposes: it never changes anything, and chat text never approves it.`],
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
@@ -388,6 +390,13 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
              || proposalSupport.participantAdditionSelection.actor_member_id !== context.member.id
              || proposalSupport.participantAdditionSelection.workspace_id !== context.workspace.id
              || proposalSupport.participantAdditionSelection.member_role !== context.member.role))
+         || (offeredProposalDefinitions.some((definition) => definition.name === updateParticipantDefinition.name)
+           && !participantUpdateContextSchema.safeParse(proposalSupport.participantUpdateSelection).success)
+         || (proposalSupport.participantUpdateSelection !== undefined
+           && (!participantUpdateContextSchema.safeParse(proposalSupport.participantUpdateSelection).success
+             || proposalSupport.participantUpdateSelection.actor_member_id !== context.member.id
+             || proposalSupport.participantUpdateSelection.workspace_id !== context.workspace.id
+             || proposalSupport.participantUpdateSelection.member_role !== context.member.role))
          || (offeredProposalDefinitions.some((definition) => definition.name === 'add_participants_batch')
            && !participantBatchContextSchema.safeParse(proposalSupport.participantBatchSelection).success)
          || (proposalSupport.participantBatchSelection !== undefined
@@ -529,6 +538,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (call.id === bootstrap.id && proposalSupport?.taskConfirmationSelection) result = { ...result, selected_task_confirmation: proposalSupport.taskConfirmationSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskCreationSelection) result = { ...result, selected_task_creation: proposalSupport.taskCreationSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantAdditionSelection) result = { ...result, selected_participant_addition: proposalSupport.participantAdditionSelection };
+      if (call.id === bootstrap.id && proposalSupport?.participantUpdateSelection) result = { ...result, selected_participant_update: proposalSupport.participantUpdateSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantBatchSelection) result = { ...result, selected_participant_additions: proposalSupport.participantBatchSelection };
       if (call.id === bootstrap.id && proposalSupport?.ledgerSelection) result = { ...result, selected_ledger_container: proposalSupport.ledgerSelection };
       if (call.id === bootstrap.id && proposalSupport?.ledgerEntrySelection) result = { ...result, selected_ledger_entry: proposalSupport.ledgerEntrySelection };
@@ -837,6 +847,14 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
             && (JSON.stringify(proposal.before) !== JSON.stringify(containerUpdateContextSchema.parse(proposalSupport.containerUpdateSelection))
               || proposal.parameters.container_id !== proposalSupport.containerUpdateSelection.container.container_id)) {
           throw new ValidationError('Proposal target or container update mismatch');
+        }
+        if (proposal.tool === updateParticipantDefinition.name) {
+          let matches = false;
+          try {
+            matches = JSON.stringify(proposal.before) === JSON.stringify(participantUpdateContextSchema.parse(proposalSupport.participantUpdateSelection))
+              && JSON.stringify(proposal.parameters) === JSON.stringify(participantUpdateParametersFromArgs(proposalSupport.participantUpdateSelection, call.args));
+          } catch { matches = false; }
+          if (!matches) throw new ValidationError('Proposal target or participant update mismatch');
         }
         if (proposal.tool === updateMemberDefinition.name
             && (JSON.stringify(proposal.before) !== JSON.stringify(memberUpdateContextSchema.parse(proposalSupport.memberUpdateSelection))
