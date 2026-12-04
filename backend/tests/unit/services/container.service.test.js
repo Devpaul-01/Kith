@@ -328,6 +328,55 @@ describe('services/container.service', () => {
     });
   });
 
+  describe('getPublicContainer — contributor status (public_show_names)', () => {
+    function seedPublic(ledger) {
+      mockSupabaseInstance.mockNextResponse({
+        data: { id: CONTAINER_ID, name: 'Party', budget_target: 1000, budget_currency: 'USD', public_show_names: true, workspaces: { name: 'Smiths' } },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: ledger, error: null });
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { workspace_member_id: 'm-full', workspace_members: { display_name: 'Ada' }, contributor_targets: [{ target_amount: 0.8, is_current: true }] },
+          { workspace_member_id: 'm-part', workspace_members: { display_name: 'Bola' }, contributor_targets: [{ target_amount: 100, is_current: true }] },
+          { workspace_member_id: 'm-none', workspace_members: { display_name: 'Chi' }, contributor_targets: [{ target_amount: 50, is_current: true }] },
+        ],
+        error: null,
+      });
+    }
+
+    it('REGRESSION: contributors are matched to their own payments (the ledger query never selected contributor_id, so everyone read as pending)', async () => {
+      seedPublic([
+        { contributor_id: 'm-full', base_amount: 0.7 },
+        { contributor_id: 'm-full', base_amount: 0.1 },
+        { contributor_id: 'm-part', base_amount: 40 },
+      ]);
+
+      const result = await containerService.getPublicContainer({ publicToken: 'tok' });
+
+      expect(result.contributors).toEqual([
+        { display_name: 'Ada', status: 'paid' },
+        { display_name: 'Bola', status: 'pending' },
+        { display_name: 'Chi', status: 'pending' },
+      ]);
+    });
+
+    it('asks the database for contributor_id alongside base_amount', async () => {
+      seedPublic([]);
+      await containerService.getPublicContainer({ publicToken: 'tok' });
+
+      const ledgerSelect = mockSupabaseInstance.getCalls().find((c) => c.method === 'select' && /base_amount/.test(String(c.args[0])));
+      expect(ledgerSelect.args[0]).toMatch(/contributor_id/);
+    });
+
+    it('does not expose contributor ids or amounts in the public response', async () => {
+      seedPublic([{ contributor_id: 'm-full', base_amount: 0.8 }]);
+      const result = await containerService.getPublicContainer({ publicToken: 'tok' });
+
+      for (const c of result.contributors) expect(Object.keys(c).sort()).toEqual(['display_name', 'status']);
+    });
+  });
+
   describe('getPublicContainer — exact totals', () => {
     it('REGRESSION (float drift): total_confirmed_base sums in cents', async () => {
       mockSupabaseInstance.mockNextResponse({

@@ -481,7 +481,7 @@ async function getPublicContainer({ publicToken }) {
   if (!container) throw new NotFoundError('Public page not found');
 
   const { data: ledger } = await supabaseAdmin
-    .from('ledger_entries').select('base_amount').eq('container_id', container.id).in('status', PAID_STATUSES);
+    .from('ledger_entries').select('base_amount, contributor_id').eq('container_id', container.id).in('status', PAID_STATUSES);
 
   const total       = sumMoney((ledger || []).map((le) => le.base_amount));
   const progressPct = container.budget_target ? Math.round((total / container.budget_target) * 100) : null;
