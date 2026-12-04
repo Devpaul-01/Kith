@@ -245,7 +245,7 @@ export interface Milestone {
   updated_at: string;
   deleted_at?: string;
 }
-export interface Notification{id:string;user_id:string;workspace_id?:string;type:string;title:string;body:string;is_read:boolean;reference_type?:'ledger_entry'|'task'|'dispute'|'container'|'workspace';reference_id?:string;created_at:string;}
+export interface Notification{id:string;user_id:string;workspace_id?:string;type:string;title:string;body:string;is_read:boolean;reference_type?:'ledger_entry'|'task'|'dispute'|'container'|'workspace'|'member'|'milestone';reference_id?:string;created_at:string;}
 export interface Invite{id:string;workspace_id:string;token:string;email?:string;role:'admin'|'member';invited_by_name:string;expires_at:string;accepted_at?:string;created_at:string;}
 
 // ── Cycle ─────────────────────────────────────────────────────────────────────
