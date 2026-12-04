@@ -27,7 +27,8 @@ export default function CreateWorkspacePage() {
   const { setWorkspace } = useWorkspaceStore();
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({ resolver: zodResolver(schema) });
   const { mutate, isPending } = useMutation({
-    mutationFn: (d: Form) => workspaceService.create(d),
+    // The API rejects an empty string for the optional family type.
+    mutationFn: (d: Form) => workspaceService.create({ ...d, family_type: d.family_type || undefined }),
     onSuccess: (d: unknown) => {
       const r = d as { workspace: Workspace; member: WorkspaceMember };
       setWorkspace(r.workspace, r.member);

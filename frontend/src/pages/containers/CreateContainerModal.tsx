@@ -36,10 +36,11 @@ const schema = z
     // ── Event fields ──
     event_date: z.string().date().optional().nullable(),
     event_type: z.string().max(80, 'Event type cannot exceed 80 characters').optional(),
-    event_type_category: z
-      .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
-      .optional()
-      .default('other'),
+    // The unchosen select submits an empty string; it means "other".
+    event_type_category: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['celebration', 'memorial', 'financial', 'logistical', 'other']).optional().default('other'),
+    ),
 
     // ── Recurring fields (nullable to match backend) ──
     recurrence_cadence: z.enum(RECURRENCE_CADENCES).optional().nullable(),

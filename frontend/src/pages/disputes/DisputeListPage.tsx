@@ -24,7 +24,7 @@ export default function DisputeListPage() {
         {disputes.map(d => (
           <div key={d.id} onClick={() => nav(`/app/disputes/${d.id}`)} className="bg-white border border-border rounded-xl p-4 cursor-pointer hover:border-primary transition-colors">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0"><p className="font-medium text-text-primary text-sm">Raised by: {d.raised_by_name}</p><p className="text-xs text-text-secondary mt-0.5 line-clamp-2">{d.reason}</p><p className="text-xs text-text-secondary mt-1">{timeAgo(d.created_at)}</p></div>
+              <div className="flex-1 min-w-0"><p className="font-medium text-text-primary text-sm">Raised by: {d.raised_by_name}</p><p className="text-xs text-text-secondary mt-0.5 line-clamp-2">{d.reason}</p><p className="text-xs text-text-secondary mt-1">{timeAgo(d.raised_at)}</p></div>
               <Badge status={d.status} />
             </div>
           </div>

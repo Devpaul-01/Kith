@@ -64,7 +64,7 @@ const correctionSchema = z.object({
   original_amount:   z.coerce.number({ required_error: 'Amount required' }),
   original_currency: z.string().min(1, 'Currency required'),
   base_amount:       z.coerce.number({ required_error: 'Base amount required' }),
-  note:              z.string().min(1, 'Reason is required for corrections'),
+  note:              z.string().min(10, 'Reason must be at least 10 characters'),
 });
 type CorrectionForm = z.infer<typeof correctionSchema>;
 
@@ -115,6 +115,14 @@ export default function ContainerLedgerPage() {
   const editForm    = useForm<EditForm>({ resolver: zodResolver(editSchema) });
   const corrForm    = useForm<CorrectionForm>({ resolver: zodResolver(correctionSchema) });
   const disputeForm = useForm<DisputeForm>({ resolver: zodResolver(disputeSchema) });
+
+  // The workspace may arrive after the form is created (direct page load), so
+  // the currency must follow it rather than keep the 'USD' placeholder.
+  useEffect(() => {
+    if (!createForm.getFieldState('original_currency').isDirty) {
+      createForm.setValue('original_currency', baseCurrency);
+    }
+  }, [baseCurrency, showAdd]);
 
   // ── FIX (non-admin): sync contributor_id when memberId becomes available ──
   useEffect(() => {
@@ -202,7 +210,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             original_currency: payload.original_currency,
             base_amount: payload.original_amount,
             payment_method: payload.payment_method || null,
-            note: payload.note || null,
+            note: payload.note || undefined,
             is_crypto: false,
           }
         : {
@@ -212,7 +220,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             original_currency: payload.original_currency,
             base_amount: payload.original_amount,
             payment_method: payload.payment_method || null,
-            note: payload.note || null,
+            note: payload.note || undefined,
             is_crypto: false,
           };
 

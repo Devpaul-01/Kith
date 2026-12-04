@@ -18,6 +18,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AdminRoute } from './AdminRoute';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useWorkspaceStore } from '@/store/workspaceStore';
 
 vi.mock('@/hooks/useIsAdmin', () => ({
   useIsAdmin: vi.fn(),
@@ -41,6 +42,7 @@ function renderAt(path: string) {
 describe('AdminRoute', () => {
   beforeEach(() => {
     mockedUseIsAdmin.mockReset();
+    useWorkspaceStore.setState({ activeWorkspaceId: null, member: null });
   });
 
   it('renders the admin-only content when the current member is an admin', () => {
@@ -58,5 +60,15 @@ describe('AdminRoute', () => {
 
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
     expect(screen.queryByText('Admin Settings')).not.toBeInTheDocument();
+  });
+
+  it('waits for the role after a page load instead of redirecting an admin', () => {
+    useWorkspaceStore.setState({ activeWorkspaceId: 'ws-1', member: null });
+    mockedUseIsAdmin.mockReturnValue(false);
+
+    renderAt('/app/workspace/settings');
+
+    expect(screen.queryByText('Dashboard Content')).toBeNull();
+    expect(screen.queryByText('Admin Settings')).toBeNull();
   });
 });

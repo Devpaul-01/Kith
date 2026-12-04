@@ -209,7 +209,12 @@ export default function ContainerTasksPage() {
 
   const createMutation = useMutation({
     mutationFn: (d: CreateForm) =>
-      taskService.create(workspaceId, containerId!, { ...d, assigned_to: d.assigned_to || undefined }),
+      // An untouched date or assignee field is '', which the API rejects: leave it out.
+      taskService.create(workspaceId, containerId!, {
+        ...d,
+        due_date: d.due_date || undefined,
+        assigned_to: d.assigned_to || undefined,
+      }),
     onSuccess: () => { invalidateTasks(); showToast.success('Task created'); setShowAdd(false); createForm.reset(); },
     onError:   () => showToast.error('Failed to create task'),
   });
