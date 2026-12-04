@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Avatar } from '@/components/ui/Avatar';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
 import type { WorkspaceMember } from '@/types/models';
+import { parseAmountInput } from '@/utils/amountInput';
 
 interface ParticipantFormData {
   workspace_member_id: string;
@@ -15,6 +16,8 @@ interface ParticipantFormData {
   role: string;
   notes: string;
   target_amount?: number;
+  /** UI only: exactly what was typed, so "0" / "0." / "0.05" survive while typing. Stripped before onAdd. */
+  target_amount_text?: string;
   target_currency?: string;
   target_due_date?: string;
 }
@@ -123,7 +126,11 @@ export function AddParticipantsModal({
       }
     } else {
       // All configured, submit
-      const participants = Array.from(selectedMemberIds).map(id => formData[id]);
+      const participants = Array.from(selectedMemberIds).map(id => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { target_amount_text, ...participant } = formData[id];
+        return participant;
+      });
       onAdd(participants);
       handleClose();
     }
@@ -191,8 +198,8 @@ export function AddParticipantsModal({
                     label="Target Amount"
                     type="number"
                     placeholder="0.00"
-                    value={currentForm?.target_amount || ''}
-                    onChange={(e) => updateCurrentForm({ target_amount: parseFloat(e.target.value) })}
+                    value={currentForm?.target_amount_text ?? currentForm?.target_amount ?? ''}
+                    onChange={(e) => updateCurrentForm({ target_amount_text: e.target.value, target_amount: parseAmountInput(e.target.value) })}
                   />
                   <Input 
                     label="Currency"
