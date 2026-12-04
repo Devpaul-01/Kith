@@ -83,7 +83,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 `update_container` (reviewed compare-and-set, no schema change; tracking is enable-only, base-currency budgets only).
 - [x] Tier 3 `update_member` (metadata only; reviewed compare-and-set; `member.updated` audit plus profile history rows).
 - [x] Tier 3 `add_participants_batch` (exact multi-member sets, recurring, proxies, role labels/notes; no targets).
-- [ ] Tier 3 membership: `update_participant`.
+- [x] Tier 3 `update_participant` (flags, role label, notes; reviewed value-based compare-and-set; `container.participant_updated` audit; no schema change).
 - [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change).
 - [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.

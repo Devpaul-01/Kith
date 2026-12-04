@@ -1526,6 +1526,46 @@ resolved by `select_target` (automatically only on an exact display name).
   row, so unrelated writes between review and approval make the card stale rather
   than risk overwriting a newer version.
 
+## Participant updates
+
+`update_participant` is a Tier 3 admin proposal that changes one existing
+participant row of an active event or recurring container. The target comes only
+from `selected_participant_update: { container_id, participant_id }`; the model
+supplies only the fields to change.
+
+- **Allowlist:** `money_enabled`, `tasks_enabled` (both directions), `role`
+  (a display label, 80 characters) and `notes` (500); text can be cleared with
+  `null`. **Never editable:** `exclude_from_public` (public exposure), the member,
+  the container, targets, amounts and due dates, and anything about workspace
+  authority. A participant role label never changes the member's workspace role;
+  the card shows the unchanged workspace role beside it.
+- **Rules (checked on the frozen snapshot):** a flag can only be turned on when
+  the container feature is on. Money tracking cannot be turned off while the
+  participant has confirmed or resolved ledger entries (the HTTP rule), and task
+  tracking cannot be turned off while the participant has open assigned tasks
+  (`pending`, `in_progress`, `overdue`; the agent adds this rule, the HTTP route
+  has none). Unchanged values are rejected and at least one change is required.
+- **Eligibility:** an active, non-deleted event or recurring container, and a
+  participant whose workspace member is active and not deleted (proxies and
+  admins included).
+- **Card:** `before` is the exact current row plus container, `open_task_count`
+  and `paid_entry_count`; `after` is the complete new row, including the unchanged
+  `exclude_from_public`. The counts are frozen with the card, so a new task or
+  ledger entry between review and approval makes it stale rather than risking a
+  blocked change.
+- **Execution:** `updateReviewedParticipant` re-reads the context and compares it
+  with the card (a difference is a definite conflict), then writes only the
+  changed columns in one conditional update that matches every reviewed column
+  value (`container_participants` has no version column, so this value-based
+  compare-and-set stands in for `updated_at`). Zero matched rows prove nothing was
+  written. The returned row is compared with the planned row, then a required
+  `container.participant_updated` audit (field names only, never the values)
+  follows; any error, mismatch or audit failure afterwards is indeterminate and is
+  not retried. No schema change is needed.
+- **Not changed:** existing contributor targets, cycle targets and other
+  participants. Turning money tracking on or off does not create or remove
+  targets.
+
 ## Batch participant additions
 
 `add_participants_batch` is a Tier 3 admin proposal that adds up to 10 explicitly

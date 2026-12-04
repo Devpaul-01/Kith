@@ -1164,6 +1164,9 @@ Own-task and eligible-container selections add their Tier 2 definitions.
 An admin's verified ledger-entry selection adds the Tier 3 confirmation
 definition. A separate completed-task selection adds Tier 3 `admin_confirm_task`;
 own-task progress selection retains its Tier 2 contract.
+An admin's verified current `selected_participant_update` (a container and one of
+its participants) adds Tier 3 `update_participant`, which takes only the flags,
+role label or notes to change. See [participant updates](PROPOSALS.md#participant-updates).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
