@@ -57,12 +57,6 @@ export default function ContainerSummaryPage() {
 
   const raw = data as SummaryApiResponse | undefined;
 
-  // Debug logging
-  console.log('Summary API Response:', raw);
-  console.log('Participants:', raw?.participants);
-  console.log('Total expected:', raw?.total_expected_base);
-  console.log('Total confirmed:', raw?.total_confirmed_base);
-
   if (isLoading) {
     return (
       <div className="flex justify-center py-8">

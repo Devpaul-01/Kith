@@ -1,6 +1,18 @@
 import axios from 'axios';
 import { parseApiError } from '@/utils/errors';
 
+/**
+ * Development-only diagnostics. Never logs request/response bodies or headers:
+ * they carry credentials, tokens and personal financial data, and anything
+ * written to the console is visible to browser extensions, shared screens and
+ * bug-report screenshots. Nothing is logged at all in production builds.
+ */
+function devLog(label: string, details: Record<string, unknown>): void {
+  if (import.meta.env.DEV) console.debug(label, details);
+}
+
+const target = (c?: { baseURL?: string; url?: string }) => `${c?.baseURL ?? ''}${c?.url ?? ''}`;
+
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL as string,
   headers: { 'Content-Type': 'application/json' },
@@ -15,25 +27,14 @@ api.interceptors.request.use(async (config) => {
     config.headers.Authorization = `Bearer ${session.access_token}`;
   }
 
-  // Debug logging
-  console.log('[API Request]', {
-    method: config.method?.toUpperCase(),
-    url: `${config.baseURL ?? ''}${config.url ?? ''}`,
-    withCredentials: config.withCredentials,
-    hasAuthHeader: !!config.headers.Authorization,
-    data: config.data,
-  });
+  devLog('[API]', { method: config.method?.toUpperCase(), url: target(config) });
 
   return config;
 });
 
 api.interceptors.response.use(
   (res) => {
-    console.log('[API Response]', {
-      url: `${res.config.baseURL ?? ''}${res.config.url ?? ''}`,
-      status: res.status,
-      data: res.data,
-    });
+    devLog('[API]', { url: target(res.config), status: res.status });
     if (res.data?.data !== undefined) {
       return { ...res, data: { ...res.data.data, meta: res.data.meta } };
     }
@@ -42,19 +43,12 @@ api.interceptors.response.use(
   async (error) => {
     const orig = error.config as typeof error.config & { _retry?: boolean };
 
-    // Debug logging — this is what will tell you CORS vs real network error
-    console.error('[API Error]', {
-      message: error.message,
-      code: error.code,
-      isAxiosError: error.isAxiosError,
-      url: `${orig?.baseURL ?? ''}${orig?.url ?? ''}`,
-      withCredentials: orig?.withCredentials,
+    // `responseReceived: false` with a request made means CORS, a network failure, or no server.
+    devLog('[API Error]', {
+      method: orig?.method?.toUpperCase(),
+      url: target(orig),
       status: error.response?.status,
-      responseHeaders: error.response?.headers,
-      responseData: error.response?.data,
-      // key signal: if response is undefined but request exists, it's either
-      // CORS, network failure, or the server not responding at all
-      requestMade: !!error.request,
+      code: error.code,
       responseReceived: !!error.response,
     });
 
