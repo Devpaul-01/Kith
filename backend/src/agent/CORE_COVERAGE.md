@@ -52,6 +52,7 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `add_participants` | 3 | One active non-proxy member in an active event | Bounded exact sets, recurring, approved proxy/target cases |
 | `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Separate reassignment/batch tools; proxy eligibility decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
+| `record_contribution_for_member` | 4 | Admin records a base-currency contribution for another member of an active event container; confirmed immediately (stated on the card); proxy only by its manager with a proxy action record; typed confirmation; stable key | Recurring/cycle on-behalf, expenses, foreign currency; proxy scope relaxation to any admin; RPC for atomic entry+proxy audit |
 | `revoke_invite` | 4 | Admin removes one unused invite; token never selected or shown; conditional delete requiring unused; typed confirmation | `create_invite` (needs a one-time response channel); used invites; no native audit event |
 | `delete_group` | 4 | Admin deletes one group and its memberships; membership count at review; `updated_at`-guarded delete; typed confirmation | Member-add race inside the delete window; RPC decision |
 | `create_group` | 3 | Admin creates a group with an exact valid member set (may be empty); proposal-ID idempotent; all-or-nothing on definite member failure | Not one DB transaction; member removal race; RPC decision |
@@ -83,7 +84,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [ ] Tier 3 invitations: `create_invite` (blocked: needs a one-time response channel in the shared orchestrator).
-- [ ] Tier 4 ledger: on-behalf/proxy `create_ledger_entry` (checkpoint).
+- [x] Tier 4 ledger: on-behalf/proxy contributions (`record_contribution_for_member`).
 - [ ] Tier 4 targets: `set_target`, `override_cycle`.
 - [ ] Tier 4 tasks: `override_task_status`, `delete_task`.
 - [ ] Tier 4 lifecycle: `delete_container`, `complete_container`, `delete_member`,
