@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import showToast from '@/lib/toast';
 import { timeAgo } from '@/utils/date';
+import { editedBaseAmount } from '@/utils/ledger';
 import {
   AlertTriangle,
   Download,
@@ -258,8 +259,10 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ entryId, payload }: { entryId: string; payload: EditForm }) =>
-      ledgerService.update(workspaceId, containerId!, entryId, {
+    mutationFn: ({ entry, payload }: { entry: LedgerEntry; payload: EditForm }) =>
+      ledgerService.update(workspaceId, containerId!, entry.id, {
+        // Totals are summed from base_amount, so it must move with the amount.
+        base_amount:       editedBaseAmount(entry, payload, baseCurrency),
         original_amount:   payload.original_amount,
         original_currency: payload.original_currency,
         note:              payload.note || null,
@@ -747,7 +750,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       {/* ── Edit entry ── */}
       <Modal open={!!editEntry} onClose={() => setEditEntry(null)} title="Edit Entry">
         <form
-          onSubmit={editForm.handleSubmit(p => editEntry && updateMutation.mutate({ entryId: editEntry.id, payload: p }))}
+          onSubmit={editForm.handleSubmit(p => editEntry && updateMutation.mutate({ entry: editEntry, payload: p }))}
           className="space-y-4"
         >
           {isAdmin && moneyEnabledParticipants.length > 0 && (

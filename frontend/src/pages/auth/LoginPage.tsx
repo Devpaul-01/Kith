@@ -38,16 +38,18 @@ export default function LoginPage() {
       setSession(d.access_token, d.expires_in);
       setDbUser(d.user, d.memberships);
 
-      const pendingInviteToken = localStorage.getItem('pendingInviteToken');
-      if (pendingInviteToken) {
-        localStorage.removeItem('pendingInviteToken');
-        nav(`/invite/${pendingInviteToken}`);
-      }
-
       if (!d.user) {
         // This happens when email confirmation is ON and user hasn't verified email
         // Or when there's an issue with the user profile
         showToast.error('Unable to load profile. Please contact support.');
+        return;
+      }
+
+      // Someone who came here from an invite goes back to it, not to their usual landing page.
+      const pendingInviteToken = localStorage.getItem('pendingInviteToken');
+      if (pendingInviteToken) {
+        localStorage.removeItem('pendingInviteToken');
+        nav(`/invite/${pendingInviteToken}`);
         return;
       }
       if (d.memberships.length === 0) { nav('/workspace/create'); return; }

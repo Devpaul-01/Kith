@@ -228,7 +228,7 @@ export default function DashboardPage() {
               <div key={e.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
                 <div>
                   <p className="text-sm font-medium text-text-primary">{e.contributor_name}</p>
-                  <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.amount} currency={e.currency} /> · {timeAgo(e.created_at)}</p>
+                  <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.original_amount} currency={e.original_currency} /> · {timeAgo(e.recorded_at)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge status={e.status} />
