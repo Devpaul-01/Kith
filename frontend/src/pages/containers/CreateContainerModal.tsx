@@ -22,6 +22,10 @@ const SUPPORTED_CURRENCIES = [
 ] as const;
 
 
+// An untouched date or select submits an empty string, which means "not given".
+const blankAsMissing = <T extends z.ZodTypeAny>(inner: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), inner);
+
 const schema = z
   .object({
     name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters'),
@@ -34,19 +38,18 @@ const schema = z
     enable_tasks: z.boolean().default(false),
 
     // ── Event fields ──
-    event_date: z.string().date().optional().nullable(),
+    event_date: blankAsMissing(z.string().date().optional().nullable()),
     event_type: z.string().max(80, 'Event type cannot exceed 80 characters').optional(),
-    // The unchosen select submits an empty string; it means "other".
-    event_type_category: z.preprocess(
-      (value) => (value === '' ? undefined : value),
+    // Left unchosen, it means "other".
+    event_type_category: blankAsMissing(
       z.enum(['celebration', 'memorial', 'financial', 'logistical', 'other']).optional().default('other'),
     ),
 
     // ── Recurring fields (nullable to match backend) ──
-    recurrence_cadence: z.enum(RECURRENCE_CADENCES).optional().nullable(),
+    recurrence_cadence: blankAsMissing(z.enum(RECURRENCE_CADENCES).optional().nullable()),
     recurrence_days: z.number().int().min(1, 'Recurrence days must be at least 1').optional().nullable(),
-    recurrence_start: z.string().date().optional().nullable(),
-    recurrence_end: z.string().date().optional().nullable(),
+    recurrence_start: blankAsMissing(z.string().date().optional().nullable()),
+    recurrence_end: blankAsMissing(z.string().date().optional().nullable()),
     carry_forward_unpaid: z.boolean().optional().default(false),
 
     // ── Money fields ──
@@ -143,10 +146,11 @@ export function CreateContainerModal({ onClose }: Props) {
     shouldUnregister: true, // drop values from unmounted fields on submit
     defaultValues: {
       container_type: 'event',
-      enable_money: true,
+      // Matches what the unchecked boxes show. A currency preset here made every
+      // submission without money tracking fail on a field that was not visible.
+      enable_money: false,
       enable_tasks: false,
       carry_forward_unpaid: false,
-      budget_currency: 'USD',
     },
   });
 
