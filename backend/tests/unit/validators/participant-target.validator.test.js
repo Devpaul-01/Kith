@@ -64,11 +64,11 @@ describe('targetSetContextSchema', () => {
 describe('targetSetParametersFromArgs', () => {
   it('derives the currency from the workspace and defaults the due date to null', () => {
     expect(params(targetContext(), { amount: 7500.5 })).toEqual(targetParameters({ due_date: null }));
-    expect(params(targetContext({ workspace_base_currency: 'GBP' }), { amount: 9, due_date: '2027-01-31' }))
+    expect(params(targetContext({ workspace_base_currency: 'GBP' }), { amount: 9, due_date: '2099-06-30' }))
       .toEqual(targetParameters({ target_amount: 9, target_currency: 'GBP' }));
   });
   it('canonicalises key order', () => {
-    expect(Object.keys(params(targetContext(), { due_date: '2027-01-31', amount: 1 })))
+    expect(Object.keys(params(targetContext(), { due_date: '2099-06-30', amount: 1 })))
       .toEqual(['container_id', 'participant_id', 'target_amount', 'target_currency', 'due_date']);
   });
   it('rejects a no-op that exactly matches the stored target', () => {

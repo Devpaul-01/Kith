@@ -21,17 +21,17 @@ const targetContext = (overrides = {}, participant = {}, currentTarget = storedT
   current_target: currentTarget, generated_cycle_target_count: 0, ...overrides,
 });
 const targetParameters = (overrides = {}) => ({
-  container_id: CONTAINER_ID, participant_id: PARTICIPANT_ID, target_amount: 7500.5, target_currency: 'NGN', due_date: '2027-01-31', ...overrides,
+  container_id: CONTAINER_ID, participant_id: PARTICIPANT_ID, target_amount: 7500.5, target_currency: 'NGN', due_date: '2099-06-30', ...overrides,
 });
 const targetAfterState = (overrides = {}) => ({
   participant_id: PARTICIPANT_ID, container_id: CONTAINER_ID, workspace_member_id: MEMBER_ID, target_amount: 7500.5, target_currency: 'NGN',
-  due_date: '2027-01-31', previous_target: { target_id: TARGET_ID, target_amount: 5000, target_currency: 'NGN', due_date: '2026-12-31' },
+  due_date: '2099-06-30', previous_target: { target_id: TARGET_ID, target_amount: 5000, target_currency: 'NGN', due_date: '2026-12-31' },
   scope: 'event_target', existing_cycle_targets_unchanged: 0, ...overrides,
 });
 // What set_contributor_target_atomic returns (to_jsonb of the two contributor_targets rows).
 const rpcNewTarget = (overrides = {}) => ({
   id: NEW_TARGET_ID, container_participant_id: PARTICIPANT_ID, container_id: CONTAINER_ID, workspace_member_id: MEMBER_ID, cycle_id: null,
-  target_amount: 7500.5, target_currency: 'NGN', due_date: '2027-01-31', is_current: true, superseded_by: null, superseded_at: null,
+  target_amount: 7500.5, target_currency: 'NGN', due_date: '2099-06-30', is_current: true, superseded_by: null, superseded_at: null,
   set_by: context().member.id, set_at: '2026-11-15T12:02:00.000Z', ...overrides,
 });
 const rpcPrevious = (overrides = {}) => ({

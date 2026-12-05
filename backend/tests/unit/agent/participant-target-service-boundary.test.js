@@ -211,13 +211,13 @@ describe('setReviewedTarget write and uncertain outcomes', () => {
     expect(db.client.rpc).toHaveBeenCalledTimes(1);
     expect(db.getRpcCalls()).toEqual([{ fnName: 'set_contributor_target_atomic', params: {
       p_container_participant_id: PARTICIPANT_ID, p_container_id: CONTAINER_ID, p_workspace_member_id: MEMBER_ID,
-      p_target_amount: 7500.5, p_target_currency: 'NGN', p_due_date: '2027-01-31', p_set_by: actor.member.id } }]);
+      p_target_amount: 7500.5, p_target_currency: 'NGN', p_due_date: '2099-06-30', p_set_by: actor.member.id } }]);
     for (const method of ['insert', 'update', 'upsert', 'delete']) expect(db.builder[method]).not.toHaveBeenCalled();
     expect(audit.log).toHaveBeenCalledTimes(1);
     expect(audit.log).toHaveBeenCalledWith({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_TARGET_SET, targetType: 'container',
       targetId: CONTAINER_ID, required: true,
       metadata: { participant_id: PARTICIPANT_ID, workspace_member_id: MEMBER_ID, target_amount: 7500.5, target_currency: 'NGN',
-        due_date: '2027-01-31', scope: 'event_target', agent_initiated: true, proposal_id: PROPOSAL_ID,
+        due_date: '2099-06-30', scope: 'event_target', agent_initiated: true, proposal_id: PROPOSAL_ID,
         target_id: NEW_TARGET_ID, previous_target_id: TARGET_ID } });
     expect(notification.send).not.toHaveBeenCalled();
   });
