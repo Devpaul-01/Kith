@@ -84,7 +84,7 @@ export default function ContainerListPage() {
         </p>
       )}
       {isLoading && (
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {Array(4).fill(0).map((_, i) => <SkeletonCard key={i} />)}
         </div>
       )}
@@ -100,7 +100,7 @@ export default function ContainerListPage() {
           }
         />
       )}
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {filtered.map(c => {
   const totalConfirmed = (c as any).total_confirmed_base ?? 0;
   const progressPct = c.budget_target && totalConfirmed 

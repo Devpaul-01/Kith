@@ -43,15 +43,15 @@ export function Header() {
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-border flex items-center justify-between px-4 lg:px-6 sticky top-0 z-20">
-        <div className="flex items-center gap-3">
-          <button onClick={toggleSidebar} className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
+      <header className="h-16 bg-white border-b border-border flex items-center justify-between px-2 sm:px-4 lg:px-6 sticky top-0 z-20">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
+          <button onClick={toggleSidebar} aria-label="Open menu" className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
             <Menu size={20} />
           </button>
           <WorkspaceSwitcher />
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-2">
           {/* Search Button */}
           <button
             onClick={() => setShowSearchModal(true)}
@@ -87,7 +87,7 @@ export function Header() {
 
           {/* Profile Button */}
           <button
-            onClick={() => nav('/app/settings')}
+            onClick={() => nav('/app/settings/profile')}
             className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
           >
             <Avatar src={user?.avatar_url} name={user?.full_name} size="sm" />

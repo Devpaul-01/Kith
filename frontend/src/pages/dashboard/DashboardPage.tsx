@@ -85,7 +85,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-3 gap-4">
           {Array(3).fill(0).map((_, i) => <SkeletonCard key={i} />)}
         </div>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {Array(4).fill(0).map((_, i) => <SkeletonCard key={i} />)}
         </div>
       </div>
@@ -157,7 +157,7 @@ export default function DashboardPage() {
 
       {/* ── Admin attention row: overdue + disputes + engagement ── */}
       {isAdmin && (
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {overdue && overdue.overdue_count > 0 && (
             <Card
               className="cursor-pointer hover:border-danger/40"
@@ -246,7 +246,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {d.active_events?.length > 0 && (
           <Card>
             <div className="flex items-center gap-2 mb-4">

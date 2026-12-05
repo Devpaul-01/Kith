@@ -99,7 +99,7 @@ export default function MemberDetailPage() {
           <Avatar src={member.avatar_url} name={member.display_name} size="lg" />
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <h1 className="text-xl font-bold text-text-primary">{member.display_name}</h1>
+              <h1 className="min-w-0 break-words text-xl font-bold text-text-primary">{member.display_name}</h1>
               <div className="flex items-center gap-2">
                 {isAdmin && !isSelf && (
                   <button
@@ -121,7 +121,7 @@ export default function MemberDetailPage() {
                 )}
               </div>
             </div>
-            {member.email && <p className="text-sm text-text-secondary">{member.email}</p>}
+            {member.email && <p className="text-sm text-text-secondary break-all">{member.email}</p>}
             <div className="flex items-center gap-2 mt-2 flex-wrap">
               <Badge status={member.role} label={member.role} />
               {member.is_proxy && <Badge status="archived" label="Proxy" />}
