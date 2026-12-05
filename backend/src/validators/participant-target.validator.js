@@ -145,6 +145,6 @@ function targetSetResultMatches(proposal, result) {
 
 module.exports = {
   SCOPES, TARGET_SET_SUMMARY, targetSetArgumentsSchema, targetSetSelectionSchema, targetSetParametersSchema, targetSetCallerSchema,
-  targetSetContextSchema, currentTargetSchema, targetSetStateSchema, targetSetAfterSchema, targetSetResultSchema, rpcResultSchema,
+  targetSetContextSchema, currentTargetSchema, previousTargetSchema, targetSetStateSchema, targetSetAfterSchema, targetSetResultSchema, rpcResultSchema,
   targetSetParametersFromArgs, targetSetAfter, assertTargetDueDateNotPast, targetSetResultFromRpc, targetSetResultMatches,
 };
