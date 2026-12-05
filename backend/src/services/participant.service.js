@@ -23,6 +23,10 @@ const {
   targetSetCallerSchema, targetSetContextSchema, targetSetParametersSchema, targetSetAfter, assertTargetDueDateNotPast,
   targetSetResultFromRpc, rpcResultSchema, currentTargetSchema,
 } = require('../validators/participant-target.validator');
+const {
+  cycleOverrideCallerSchema, cycleOverrideContextSchema, cycleOverrideParametersSchema, cycleOverrideAfter,
+  cycleOverrideResultFromRpc, rpcResultSchema: cycleOverrideRpcResultSchema,
+} = require('../validators/cycle-override.validator');
 const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
@@ -850,6 +854,191 @@ async function setReviewedTarget({ workspaceId, containerId, participantId, expe
   return result;
 }
 
+const cycleOverrideUnavailable = () => new AppError('Applying the cycle override is unavailable. Please try again.', 503, 'CYCLE_OVERRIDE_UNAVAILABLE');
+async function readOverrideRow(operation) {
+  let response;
+  try { response = await operation(); } catch { throw cycleOverrideUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+      || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) throw cycleOverrideUnavailable();
+  return response.data;
+}
+async function readOverrideCount(operation) {
+  let response;
+  try { response = await operation(); } catch { throw cycleOverrideUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Number.isSafeInteger(response.count) || response.count < 0) {
+    throw cycleOverrideUnavailable();
+  }
+  return response.count;
+}
+const CYCLE_OVERRIDE_REASONS = Object.freeze({
+  actor_not_admin: 'Workspace admin membership changed since review',
+  container_not_eligible: 'The reviewed container is no longer an active recurring pool',
+  cycle_not_found: 'The reviewed cycle no longer exists',
+  cycle_changed: 'The cycle changed since review',
+  cycle_has_paid_entries: 'The cycle now has confirmed or resolved payments and cannot be paused',
+  participant_not_eligible: 'The reviewed participant is no longer eligible',
+  no_cycle_target: 'The participant no longer has a target in this cycle',
+  target_changed: 'The participant\'s cycle target changed since review',
+  member_has_paid_entries: 'The member has now paid in this cycle and cannot be skipped',
+});
+
+/**
+ * Fresh eligibility for one explicitly selected cycle (and optionally one participant of its pool): an active
+ * admin, an active recurring pool, an upcoming/open cycle of that pool and the workspace base currency. For a
+ * member override it also reads the participant's exact current cycle target and the paid-entry counts that
+ * decide whether pausing or skipping is still allowed. A member without a current cycle target has nothing to
+ * skip or adjust, and this action never creates one.
+ */
+async function getCycleOverrideContext({ workspaceId, containerId, cycleId, participantId = null, callerId, userId }) {
+  if (!cycleOverrideCallerSchema.safeParse({ workspaceId, containerId, cycleId, participantId, callerId, userId }).success) {
+    throw new ValidationError('Invalid cycle selection');
+  }
+  const actor = await readOverrideRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const workspace = await readOverrideRow(() => supabaseAdmin.from('workspaces').select('id, base_currency, deleted_at')
+    .eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null || typeof workspace.base_currency !== 'string') throw cycleOverrideUnavailable();
+  const container = await readOverrideRow(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw cycleOverrideUnavailable();
+  if (container.container_type !== 'recurring' || container.status !== 'active') {
+    throw new BusinessRuleError('Cycle overrides can only be applied in an active recurring pool');
+  }
+  const cycle = await readOverrideRow(() => supabaseAdmin.from('container_cycles')
+    .select('id, container_id, cycle_number, cycle_start, cycle_end, status')
+    .eq('id', cycleId).eq('container_id', containerId).maybeSingle());
+  if (cycle === null) throw new NotFoundError('Cycle not found');
+  if (cycle.id !== cycleId || cycle.container_id !== containerId) throw cycleOverrideUnavailable();
+  if (!['upcoming', 'open'].includes(cycle.status)) throw new BusinessRuleError('Can only override upcoming or open cycles');
+  const cyclePaid = await readOverrideCount(() => supabaseAdmin.from('ledger_entries').select('id', { count: 'exact', head: true })
+    .eq('cycle_id', cycleId).in('status', PAID_STATUSES));
+
+  let participant = null;
+  if (participantId !== null) {
+    const raw = await readOverrideRow(() => supabaseAdmin.from('container_participants')
+      .select(`id, container_id, workspace_member_id, role, notes, money_enabled, tasks_enabled, exclude_from_public, added_at, ${PARTICIPANT_UPDATE_MEMBER_JOIN}`)
+      .eq('id', participantId).eq('container_id', containerId).maybeSingle());
+    if (raw === null) throw new NotFoundError('Participant not found');
+    const row = participantUpdateReadRowSchema.safeParse(raw);
+    const member = raw.workspace_members;
+    if (!row.success || row.data.id !== participantId || row.data.container_id !== containerId || !member || typeof member !== 'object'
+        || Array.isArray(member) || member.workspace_id !== workspaceId || typeof member.is_proxy !== 'boolean'
+        || !['member', 'admin'].includes(member.role) || typeof member.display_name !== 'string') throw cycleOverrideUnavailable();
+    if (member.is_active !== true || member.deleted_at !== null) throw new BusinessRuleError('The participant must have an active workspace membership');
+    if (row.data.money_enabled !== true) throw new BusinessRuleError('Money tracking must be enabled for the selected participant');
+    const stored = await readOverrideRow(() => supabaseAdmin.from('contributor_targets').select(TARGET_READ_COLUMNS)
+      .eq('container_participant_id', participantId).eq('cycle_id', cycleId).eq('is_current', true).maybeSingle());
+    if (stored === null) throw new BusinessRuleError('The participant has no target in this cycle to skip or adjust');
+    const parsed = currentTargetSchema.safeParse({ target_id: stored.id, target_amount: stored.target_amount,
+      target_currency: stored.target_currency, due_date: stored.due_date, set_at: stored.set_at });
+    if (!parsed.success || stored.container_participant_id !== participantId) throw cycleOverrideUnavailable();
+    const memberPaid = await readOverrideCount(() => supabaseAdmin.from('ledger_entries').select('id', { count: 'exact', head: true })
+      .eq('cycle_id', cycleId).eq('contributor_id', row.data.workspace_member_id).in('status', PAID_STATUSES));
+    participant = { participant_id: row.data.id, workspace_member_id: row.data.workspace_member_id, display_name: member.display_name,
+      selected_member_role: member.role, selected_member_proxy: member.is_proxy, money_enabled: row.data.money_enabled,
+      paid_entry_count: memberPaid, current_target: parsed.data };
+  }
+  const context = cycleOverrideContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin', workspace_base_currency: workspace.base_currency,
+    container_id: containerId, container_name: container.name, container_type: container.container_type,
+    container_status: container.status, container_updated_at: container.updated_at,
+    cycle: { cycle_id: cycle.id, cycle_number: cycle.cycle_number, cycle_start: cycle.cycle_start, cycle_end: cycle.cycle_end,
+      status: cycle.status, paid_entry_count: cyclePaid },
+    participant,
+  });
+  if (!context.success) throw cycleOverrideUnavailable();
+  return context.data;
+}
+
+/**
+ * Applies exactly the reviewed override through apply_cycle_override_atomic: the cycle status flip or the
+ * target supersede/replace and the override row happen in one transaction that re-checks the reviewed cycle
+ * status and the reviewed target id under row locks. The reviewed context is also re-read and compared first,
+ * and the RPC's answer is certified afterwards; a successful write that cannot be certified is audited as
+ * unverified and left indeterminate, never retried. An `applied: false` answer wrote nothing.
+ */
+async function applyReviewedCycleOverride({ workspaceId, containerId, cycleId, participantId = null, expected, parameters, actorCtx, proposalId }) {
+  const reviewed = cycleOverrideContextSchema.safeParse(expected);
+  const requested = cycleOverrideParametersSchema.safeParse(parameters);
+  const invalid = () => new ValidationError('Valid reviewed cycle override details are required');
+  if (!reviewed.success || !requested.success || reviewed.data.workspace_id !== workspaceId || reviewed.data.container_id !== containerId
+      || reviewed.data.cycle.cycle_id !== cycleId || (reviewed.data.participant?.participant_id ?? null) !== participantId
+      || requested.data.container_id !== containerId || requested.data.cycle_id !== cycleId
+      || requested.data.participant_id !== participantId || actorCtx?.actorMemberId !== reviewed.data.actor_member_id
+      || actorCtx?.workspaceId !== workspaceId || !actorCtx?.actorUserId || typeof proposalId !== 'string') throw invalid();
+  let state;
+  try {
+    state = cycleOverrideAfter(reviewed.data, requested.data);
+  } catch (err) {
+    if (err.code === 'BUSINESS_RULE_VIOLATION') throw err;
+    throw invalid();
+  }
+
+  let current;
+  try {
+    current = await getCycleOverrideContext({ workspaceId, containerId, cycleId, participantId,
+      callerId: reviewed.data.actor_member_id, userId: actorCtx.actorUserId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed cycle or participant is no longer available for this override');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(reviewed.data)) throw new ConflictError('The cycle or its targets changed since review');
+
+  const memberOverride = requested.data.override_type !== 'pause_pool';
+  let response;
+  try {
+    response = await supabaseAdmin.rpc('apply_cycle_override_atomic', {
+      p_workspace_id: workspaceId, p_container_id: containerId, p_cycle_id: cycleId, p_override_type: requested.data.override_type,
+      p_member_id: memberOverride ? reviewed.data.participant.workspace_member_id : null,
+      p_new_target: requested.data.new_target, p_new_currency: requested.data.new_currency, p_reason: requested.data.reason,
+      p_set_by: reviewed.data.actor_member_id, p_expected_cycle_status: reviewed.data.cycle.status,
+      p_expected_target_id: memberOverride ? reviewed.data.participant.current_target.target_id : null,
+    });
+  } catch { throw cycleOverrideUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error) throw cycleOverrideUnavailable();
+  const data = response.data;
+  if (data && typeof data === 'object' && !Array.isArray(data) && data.applied === false) {
+    // The RPC reports a refusal only before it writes anything.
+    if (Object.hasOwn(CYCLE_OVERRIDE_REASONS, data.reason)) throw new ConflictError(CYCLE_OVERRIDE_REASONS[data.reason]);
+    throw cycleOverrideUnavailable();
+  }
+  const rpc = cycleOverrideRpcResultSchema.safeParse(data);
+  const auditBase = { ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CYCLE_OVERRIDE_APPLIED, targetType: 'container_cycle', targetId: cycleId, required: true };
+  const metadata = { container_id: containerId, override_type: requested.data.override_type,
+    participant_id: participantId, workspace_member_id: reviewed.data.participant?.workspace_member_id ?? null,
+    new_target: requested.data.new_target, new_currency: requested.data.new_currency, effect: state.effect,
+    agent_initiated: true, proposal_id: proposalId };
+  let result;
+  try {
+    result = cycleOverrideResultFromRpc(reviewed.data, requested.data, data);
+  } catch {
+    // The write happened but cannot be certified as the reviewed change: record it, never claim success.
+    try {
+      await audit.log({ ...auditBase, metadata: { ...metadata, outcome: 'unverified',
+        ...(rpc.success ? { override_id: rpc.data.override.id, previous_target_id: rpc.data.previous_target?.id ?? null,
+          new_target_id: rpc.data.new_target?.id ?? null } : {}) } });
+    } catch { /* the indeterminate receipt below already tells the caller the outcome is unknown */ }
+    throw cycleOverrideUnavailable();
+  }
+  try {
+    await audit.log({ ...auditBase, metadata: { ...metadata, override_id: rpc.data.override.id,
+      previous_target_id: result.previous_target?.target_id ?? null, new_target_id: rpc.data.new_target?.id ?? null } });
+  } catch { throw cycleOverrideUnavailable(); }
+  return result;
+}
+
 async function updateParticipant({ containerId, participantId, data }) {
   const allowed  = ['money_enabled','tasks_enabled','role','notes','exclude_from_public'];
   const updates  = {};
@@ -1012,4 +1201,4 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   return override;
 }
 
-module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, getTargetSetContext, setReviewedTarget, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
+module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, getTargetSetContext, setReviewedTarget, getCycleOverrideContext, applyReviewedCycleOverride, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
