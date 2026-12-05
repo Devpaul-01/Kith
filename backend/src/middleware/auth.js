@@ -111,7 +111,7 @@ async function loadDbUser(req, res, next) {
 
     const { data, error } = await supabaseAdmin
       .from('users')
-      .select('id, email, full_name, avatar_url, timezone, preferred_language, push_enabled, email_digest_enabled, deleted_at')
+      .select('id, email, full_name, bio, country_of_residence, avatar_url, timezone, preferred_language, push_enabled, email_digest_enabled, deleted_at')
       .eq('id', req.user.id)
       .is('deleted_at', null)
       .maybeSingle();

@@ -18,6 +18,7 @@ import { ProfilePreferences } from '@/components/profile/ProfilePreferences';
 import { AccountSecurity } from '@/components/profile/AccountSecurity';
 import showToast from '@/lib/toast';
 import type { User } from '@/types/models';
+import { COUNTRY_NAMES } from '@/constants/countries';
 import { useRef, useState } from 'react';
 import { LogOut, User as UserIcon, Bell, Phone as PhoneIcon, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -34,18 +35,16 @@ const TIMEZONES = [
   { value: 'Australia/Sydney', label: 'Australian Eastern Time (GMT+10)' },
 ];
 
-const COUNTRIES = [
-  { value: 'NG', label: 'Nigeria' },
-  { value: 'US', label: 'United States' },
-  { value: 'GB', label: 'United Kingdom' },
-  { value: 'CA', label: 'Canada' },
-  { value: 'AU', label: 'Australia' },
-  { value: 'DE', label: 'Germany' },
-  { value: 'FR', label: 'France' },
-  { value: 'KE', label: 'Kenya' },
-  { value: 'ZA', label: 'South Africa' },
-  { value: 'GH', label: 'Ghana' },
-];
+const COUNTRIES = COUNTRY_NAMES.map((name) => ({ value: name, label: name }));
+
+/**
+ * A select can only submit one of its options, so a stored value that is not on
+ * the list has to be added to it, or saving the form would erase it.
+ */
+function keepingStored(options: { value: string; label: string }[], stored?: string | null) {
+  if (!stored || options.some((option) => option.value === stored)) return options;
+  return [{ value: stored, label: stored }, ...options];
+}
 
 const schema = z.object({
   full_name: z.string().min(2).max(100),
@@ -63,7 +62,7 @@ export default function ProfileSettingsPage() {
   const { uploadFile, uploading } = useFileUpload();
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'preferences' | 'security'>('profile');
 
-  const { register, handleSubmit, formState: { errors } } = useForm<Form>({
+  const { register, handleSubmit, reset, formState: { errors, dirtyFields } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
       full_name: dbUser?.full_name || '',
@@ -74,8 +73,14 @@ export default function ProfileSettingsPage() {
   });
 
   const updateProfileMutation = useMutation({
-    mutationFn: (data: Form) => authService.updateProfile(data),
-    onSuccess: (data: unknown) => {
+    // Only what was edited is sent, so a value this page never received cannot
+    // be overwritten with a blank.
+    mutationFn: (data: Form) =>
+      authService.updateProfile(
+        Object.fromEntries(Object.entries(data).filter(([field]) => dirtyFields[field as keyof Form])),
+      ),
+    onSuccess: (data: unknown, saved: Form) => {
+      reset(saved);
       const response = data as { user: User };
       setDbUser(response.user, memberships);
       showToast.success('Profile updated');
@@ -166,13 +171,13 @@ export default function ProfileSettingsPage() {
             />
             <Select
               label="Country of Residence"
-              options={COUNTRIES}
+              options={keepingStored(COUNTRIES, dbUser.country_of_residence)}
               placeholder="Select your country"
               {...register('country_of_residence')}
             />
             <Select
               label="Timezone"
-              options={TIMEZONES}
+              options={keepingStored(TIMEZONES, dbUser.timezone)}
               placeholder="Select your timezone"
               {...register('timezone')}
             />

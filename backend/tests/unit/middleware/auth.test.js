@@ -257,7 +257,7 @@ describe("middleware/auth", () => {
 
       const selectCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'select');
       expect(selectCall.args[0]).toBe(
-        'id, email, full_name, avatar_url, timezone, preferred_language, push_enabled, email_digest_enabled, deleted_at'
+        'id, email, full_name, bio, country_of_residence, avatar_url, timezone, preferred_language, push_enabled, email_digest_enabled, deleted_at'
       );
     });
   });

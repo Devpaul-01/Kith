@@ -13,6 +13,7 @@ import showToast from '@/lib/toast';
 import { getErrorMessage } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
 import type { User, Membership } from '@/types/models';
+import { COUNTRY_NAMES } from '@/constants/countries';
 
 // Mirrors the backend signupSchema exactly
 const schema = z.object({
@@ -28,14 +29,6 @@ const schema = z.object({
 });
 
 type Form = z.infer<typeof schema>;
-
-// Common countries sorted by diaspora relevance (matches backend SUPPORTED_CURRENCIES list)
-const COUNTRIES = [
-  'Nigeria', 'Ghana', 'Kenya', 'United Kingdom', 'United States', 'Canada',
-  'South Africa', 'Zimbabwe', 'Uganda', 'Tanzania', 'Ethiopia', 'Cameroon',
-  'Senegal', 'Côte d\'Ivoire', 'India', 'Pakistan', 'Bangladesh',
-  'Jamaica', 'Trinidad and Tobago', 'Barbados', 'Other',
-];
 
 export default function SignupPage() {
   const nav            = useNavigate();
@@ -181,7 +174,7 @@ export default function SignupPage() {
             {...register('country_of_residence')}
           >
             <option value="" disabled>Select your country</option>
-            {COUNTRIES.map((c) => (
+            {COUNTRY_NAMES.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
