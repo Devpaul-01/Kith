@@ -3,6 +3,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Membership } from '@/types/models';
+import { classifyBootError } from '@/pwa/bootError';
+
+let refreshInFlight: Promise<string | null> | null = null;
 
 // ✅ Access token only - refresh token stays in HTTP-only cookie
 interface Session {
@@ -17,7 +20,7 @@ interface AuthState {
   setSession: (access_token: string, expires_in?: number) => void;  // No refresh_token param
   setDbUser: (u: User | null, m: Membership[]) => void;
   clear: () => void;
-  refreshAccessToken: () => Promise<string | null>;  // New method
+  refreshAccessToken: () => Promise<string | null>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -35,25 +38,31 @@ export const useAuthStore = create<AuthState>()(
       
       clear: () => set({ session: null, dbUser: null, memberships: [] }),
       
-      // ✅ New method to refresh access token using cookie
-      refreshAccessToken: async () => {
-        try {
-          const response = await fetch('/v1/auth/refresh', {
-            method: 'POST',
-            credentials: 'include', // Important: sends cookies
-          });
-          
-          if (!response.ok) throw new Error('Refresh failed');
-          
-          const data = await response.json();
-          const { access_token, expires_in } = data;
-          
-          set({ session: { access_token, expires_in } });
-          return access_token;
-        } catch (error) {
-          get().clear();
-          return null;
+      // Exchanges the httpOnly refresh cookie for a new access token.
+      // Resolves to the new token, or null if it could not be refreshed. Only a
+      // server-side rejection ends the session; being offline keeps it.
+      refreshAccessToken: () => {
+        // Single-flight: the backend rotates the refresh token on every use, so
+        // two concurrent refreshes would invalidate each other and log the user out.
+        if (!refreshInFlight) {
+          refreshInFlight = (async () => {
+            try {
+              // Same client as every other call: right base URL, credentials, and the
+              // { data } envelope unwrapped. (Imported lazily: lib/axios imports this store.)
+              const { api } = await import('@/lib/axios');
+              const data = await api.post('/v1/auth/refresh').then((r) => r.data as { access_token: string; expires_in?: number });
+              if (!data?.access_token) throw new Error('Refresh response had no access token');
+              set({ session: { access_token: data.access_token, expires_in: data.expires_in ?? 3600 } });
+              return data.access_token;
+            } catch (err) {
+              if (classifyBootError(err) === 'auth') get().clear();
+              return null;
+            } finally {
+              refreshInFlight = null;
+            }
+          })();
         }
+        return refreshInFlight;
       },
     }),
     {

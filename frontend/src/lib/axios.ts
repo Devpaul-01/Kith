@@ -11,6 +11,10 @@ function devLog(label: string, details: Record<string, unknown>): void {
   if (import.meta.env.DEV) console.debug(label, details);
 }
 
+/** Public auth endpoints where a 401 means "bad credentials", not "session expired". */
+const CREDENTIAL_ENDPOINT = /^\/v1\/auth\/(login|signup|refresh|forgot-password|verify-email|google\/)/;
+const isCredentialEndpoint = (url?: string) => CREDENTIAL_ENDPOINT.test(url ?? '');
+
 const target = (c?: { baseURL?: string; url?: string }) => `${c?.baseURL ?? ''}${c?.url ?? ''}`;
 
 export const api = axios.create({
@@ -52,24 +56,20 @@ api.interceptors.response.use(
       responseReceived: !!error.response,
     });
 
-    if (error.response?.status === 401 && !orig._retry) {
+    // A 401 from a credential endpoint (wrong password, bad code...) is not an expired
+    // session; refreshing there would be wrong and the redirect would hide the real error.
+    if (error.response?.status === 401 && !orig._retry && !isCredentialEndpoint(orig.url)) {
       orig._retry = true;
-      try {
-        const { useAuthStore } = await import('@/store/authStore');
-        const { session } = useAuthStore.getState();
-        if (!session?.refresh_token) throw new Error('no refresh');
-        const { data } = await api.post('/v1/auth/refresh', {
-          refresh_token: session.refresh_token,
-        });
-        useAuthStore.getState().setSession(data.access_token, data.refresh_token);
+      const { useAuthStore } = await import('@/store/authStore');
+      const token = await useAuthStore.getState().refreshAccessToken();
+      if (token) {
         orig.headers = orig.headers ?? {};
-        orig.headers.Authorization = `Bearer ${data.access_token}`;
+        orig.headers.Authorization = `Bearer ${token}`;
         return api(orig);
-      } catch {
-        const { useAuthStore } = await import('@/store/authStore');
-        useAuthStore.getState().clear();
-        window.location.href = '/login?reason=session_expired';
       }
+      // null + no session left = the server rejected the refresh: really signed out.
+      // null + session kept = we just couldn't reach the server: leave the user where they are.
+      if (!useAuthStore.getState().session) window.location.href = '/login?reason=session_expired';
     }
 
     return Promise.reject(error);
