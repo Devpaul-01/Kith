@@ -59,7 +59,7 @@ export default function MemberDetailPage() {
     onError: (error: any) => {
       const message = error?.response?.data?.error?.message || 'Failed to remove member';
       if (message.includes('confirmed ledger entries')) {
-        showToast.error('Member has confirmed contributions. Use force delete?', { duration: 5000 });
+        showToast.error('Member has confirmed contributions. Use force delete?');
         // Could show a confirmation dialog with force option
       } else {
         showToast.error(message);
@@ -72,7 +72,7 @@ export default function MemberDetailPage() {
       showToast.error('Cannot remove the last admin. Promote another member first.');
       return;
     }
-    deleteMutation.mutate();
+    deleteMutation.mutate(false);
   };
 
   const handleForceDelete = () => {
