@@ -10,6 +10,8 @@ const { updateMemberDefinition } = require('../../../src/agent/services/member-u
 const { addParticipantsBatchDefinition } = require('../../../src/agent/services/participant-batch-proposal.service');
 const { updateParticipantDefinition } = require('../../../src/agent/services/participant-update-proposal.service');
 const { participantUpdateParametersFromArgs, participantUpdateAfter } = require('../../../src/validators/participant-update.validator');
+const { setTargetDefinition } = require('../../../src/agent/services/participant-target-proposal.service');
+const { targetSetParametersFromArgs, targetSetAfter, TARGET_SET_SUMMARY } = require('../../../src/validators/participant-target.validator');
 const { participantBatchParametersFromArgs, participantBatchAfter } = require('../../../src/validators/participant-batch.validator');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
@@ -277,5 +279,50 @@ describe('update_participant', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, updateParticipantDefinition], create: jest.fn(), participantUpdateSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_participant_update).toEqual(before);
+  });
+});
+
+describe('set_target', () => {
+  const PARTICIPANT_ID = '55555555-5555-4555-8555-555555555555';
+  const T = '2026-11-26T10:00:00.123456+00:00';
+  const selection = (changes = {}, current = { target_id: OTHER_ID, target_amount: 5000, target_currency: 'NGN', due_date: null, set_at: T }) => ({
+    workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin', workspace_base_currency: 'NGN',
+    container_id: CONTAINER_ID, container_name: 'Wedding', container_type: 'event', container_status: 'active', enable_money: true,
+    container_updated_at: T,
+    participant: { participant_id: PARTICIPANT_ID, workspace_member_id: OTHER_ID, display_name: 'Chika', selected_member_role: 'member',
+      selected_member_proxy: false, money_enabled: true },
+    current_target: current, generated_cycle_target_count: 0, ...changes });
+  const args = { amount: 7000 };
+  const targetCard = (before, request = args) => {
+    const parameters = targetSetParametersFromArgs(before, request);
+    return { id: randomUUID(), tool: 'set_target', tier: 4, summary: TARGET_SET_SUMMARY, parameters, before,
+      after: targetSetAfter(before, parameters), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = targetCard(before);
+    const { reply } = await run(card, setTargetDefinition, args, { targetSetSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another container', () => targetCard(selection({ container_id: OTHER_ID }))],
+    ['another participant', () => targetCard({ ...selection(), participant: { ...selection().participant, participant_id: OTHER_ID } })],
+    ['a different stored target', () => targetCard(selection({}, null))],
+    ['a different cycle-target count', () => targetCard(selection({ generated_cycle_target_count: 2 }))],
+    ['a different amount than requested', (before) => targetCard(before, { amount: 9000 })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), setTargetDefinition, args, { targetSetSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Set their target' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, setTargetDefinition], create: jest.fn(), targetSetSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_participant_target).toEqual(before);
   });
 });
