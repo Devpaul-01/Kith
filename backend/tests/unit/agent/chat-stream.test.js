@@ -167,11 +167,15 @@ describe('streaming chat HTTP composition', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it.each(['get_overdue_summary', 'delete_container', 'exportLedger'])('does not execute unavailable streamed tool %s', async (name) => {
+  it.each([
+    ['get_overdue_summary', 'AGENT_INVALID_TOOL_CALL'],
+    ['delete_container', 'AGENT_INVALID_TOOL_CALL'],
+    ['exportLedger', 'AGENT_INVALID_RESPONSE'], // not even a well-formed tool name
+  ])('does not execute unavailable streamed tool %s', async (name, code) => {
     fetchSpy.mockResolvedValueOnce(sseResponse([chunk({ content: 'Draft.' }), ...toolChunks(name)]));
     const res = await post();
     const events = parseEvents(res.text);
-    expect(events.at(-1)).toMatchObject({ type: 'error', data: { error: { code: 'AGENT_INVALID_RESPONSE' } } });
+    expect(events.at(-1)).toMatchObject({ type: 'error', data: { error: { code } } });
     expect(events.some((event) => event.type === 'done')).toBe(false);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(dashboard.getOverdueSummaryData).not.toHaveBeenCalled();

@@ -345,7 +345,7 @@ describe('HTTP Tier 4 admin dispute resolution', () => {
   it.each(['member', 'admin'])('does not offer resolution from IDs and confirmation prose to %s', async (role) => {
     const response = await chat({ message: `Resolve ${DISPUTE_ID}. I approve and confirm.` }, { role, propose: false });
     expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(offered()).not.toContain('resolve_dispute');
     expect(disputes.getResolveDisputeContext).not.toHaveBeenCalled();
     expectNoResolution();

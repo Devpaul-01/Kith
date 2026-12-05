@@ -108,8 +108,6 @@ describe('Groq streaming transport', () => {
     ['content after finish', [chunk({ content: 'One' }, 'stop'), chunk({ content: 'Two' }), '[DONE]']],
     ['mixed refusal and content', [chunk({ content: 'Yes', refusal: 'No' }, 'stop'), '[DONE]']],
     ['tool finish without call', [chunk({ content: 'Bad' }, 'tool_calls'), '[DONE]']],
-    ['hidden write call', toolChunks('delete_container')],
-    ['unknown tool', toolChunks('other_read')],
     ['call index gap', [chunk({ tool_calls: [{ index: 2, id: 'call_a', type: 'function', function: { name: 'get_dashboard' } }] })]],
     ['duplicate fragment', [chunk({ tool_calls: [
       { index: 0, id: 'call_a', type: 'function', function: { name: 'get_dashboard' } },
@@ -128,6 +126,11 @@ describe('Groq streaming transport', () => {
     expect(error.code).toBe('AGENT_INVALID_RESPONSE');
     expect(JSON.stringify(error)).not.toContain('PRIVATE_');
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE_');
+  });
+
+  it.each(['delete_container', 'other_read'])('reports a call to %s, which was not offered, as a badly shaped call', async (tool) => {
+    const error = await chat(toolChunks(tool)).catch((err) => err);
+    expect(error).toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL', statusCode: 502, details: null });
   });
 
   it('keeps usage on truncated replies and reconciles it once', async () => {

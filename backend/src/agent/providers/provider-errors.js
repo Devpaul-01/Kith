@@ -8,6 +8,7 @@ const ERRORS = Object.freeze({
   AGENT_PROVIDER_RATE_LIMITED: [503, 'The agent provider is busy. Please try again later.'],
   AGENT_REQUEST_CANCELLED: [499, 'The agent request was cancelled.'],
   AGENT_INVALID_RESPONSE: [502, 'The agent provider returned an invalid response.'],
+  AGENT_INVALID_TOOL_CALL: [502, 'The assistant produced an invalid request. Please try again.'],
   AGENT_RESPONSE_TRUNCATED: [502, 'The agent response was incomplete. Please narrow the request.'],
   AGENT_CONTEXT_LIMIT: [422, 'This request contains too much information. Please narrow it down.'],
   AGENT_BUDGET_CONFIGURATION: [503, 'The workspace agent allowance is not configured correctly.'],

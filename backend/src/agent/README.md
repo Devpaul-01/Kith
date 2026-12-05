@@ -928,7 +928,9 @@ follows an error. If the model calls a tool it was not offered, combines a
 proposal or target selection with other calls, or sends arguments that are not
 JSON or do not match the tool's schema, the turn fails with 502
 `AGENT_INVALID_TOOL_CALL` (JSON or an `error` event). Only the tool name and
-schema issue paths are logged, and no schema details are returned. Tool
+schema issue paths are logged, and no schema details are returned. A tool
+name that is not even well formed fails the provider's own response check
+instead, as `AGENT_INVALID_RESPONSE`. Tool
 arguments/results, provider reasoning and token usage
 are not streamed to the client. Tool calls are buffered and validated before
 any handler runs; existing role filtering and untrusted-data envelopes apply.

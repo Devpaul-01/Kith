@@ -29,7 +29,7 @@ async function readResponseJson(response) {
   }
 }
 
-function normalizeReply(payload, allowedNames, usage) {
+function normalizeReply(payload, allowedNames, usage, trace) {
   const parsed = groqResponseSchema.safeParse(payload);
   if (!parsed.success) throw providerError('AGENT_INVALID_RESPONSE');
   const choice = parsed.data.choices[0];
@@ -40,9 +40,15 @@ function normalizeReply(payload, allowedNames, usage) {
   if ((choice.finish_reason === 'tool_calls') !== hasCalls || (hasCalls && choice.message.refusal)) {
     throw providerError('AGENT_INVALID_RESPONSE');
   }
-  if (new Set(calls.map((call) => call.id)).size !== calls.length
-      || calls.some((call) => !allowedNames.has(call.function.name))) {
+  if (new Set(calls.map((call) => call.id)).size !== calls.length) {
     throw providerError('AGENT_INVALID_RESPONSE');
+  }
+  // A tool the model was not offered is a badly shaped call, reported the same
+  // way as bad arguments. The name is the model's own text, so it is cut short.
+  const unoffered = calls.find((call) => !allowedNames.has(call.function.name));
+  if (unoffered) {
+    logger.warn('Agent produced an invalid tool call', { ...trace, tool: unoffered.function.name.slice(0, 64), issuePaths: [] });
+    throw providerError('AGENT_INVALID_TOOL_CALL');
   }
   const reply = readProviderReplySchema.safeParse({
     text: choice.message.refusal || choice.message.content || null,
@@ -147,7 +153,7 @@ function createGroqProvider({
             if (!parsedUsage.success) throw providerError('AGENT_INVALID_RESPONSE');
             usage = parsedUsage.data ?? null;
           }
-          return normalizeReply(payload, new Set(input.data.tools.map((tool) => tool.name)), usage);
+          return normalizeReply(payload, new Set(input.data.tools.map((tool) => tool.name)), usage, trace);
         })();
         const reply = await Promise.race([operation, deadline, cancelled]);
         logger.info('Groq chat completed', { ...trace, usage, durationMs: Date.now() - startedAt });
