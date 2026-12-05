@@ -27,3 +27,24 @@ module.exports = {
   INVITE_ID, FUTURE, PAST, CREATED_AT, NEW_AT, GROUP_ID, OTHER_ID, adminContext, adminMember, groupContext, groupRow,
   inviteContext, inviteRow, invitePlan, groupDeletionPlan,
 };
+
+// ── create_invite fixtures ────────────────────────────────────────────────
+const inviteCreationContext = (overrides = {}) => ({
+  workspace_id: adminContext().workspace.id, actor_member_id: adminContext().member.id, member_role: 'admin', validity_days: 7, ...overrides,
+});
+const inviteCreationPlan = (overrides = {}) => ({
+  workspace_id: adminContext().workspace.id, created_by: adminContext().member.id, expires_in_days: 7, link_shown_once: true, ...overrides,
+});
+const SEVEN_DAYS = 7 * 24 * 3600 * 1000;
+const createdInviteRow = (overrides = {}) => {
+  const createdAt = new Date().toISOString();
+  return { id: INVITE_ID, workspace_id: adminContext().workspace.id, created_by: adminContext().member.id, created_at: createdAt,
+    expires_at: new Date(Date.parse(createdAt) + SEVEN_DAYS).toISOString(), used_at: null, ...overrides };
+};
+const inviteCreationResult = (overrides = {}) => ({
+  ...inviteCreationPlan(), invite_id: INVITE_ID, expires_at: new Date(Date.now() + SEVEN_DAYS).toISOString(), ...overrides,
+});
+module.exports.inviteCreationContext = inviteCreationContext;
+module.exports.inviteCreationPlan = inviteCreationPlan;
+module.exports.createdInviteRow = createdInviteRow;
+module.exports.inviteCreationResult = inviteCreationResult;
