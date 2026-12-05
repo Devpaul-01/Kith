@@ -86,6 +86,8 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [x] Tier 3 invitations: `create_invite` (one-time response hook in the orchestrator).
 - [x] Tier 4 ledger: on-behalf/proxy contributions (`record_contribution_for_member`).
+- [ ] Dispute broadening to recurring-cycle entries (and any proxy/on-behalf rule): blocked on approval of
+  [the RPC patch proposal](DISPUTE_RECURRING_SCHEMA_PROPOSAL.md); nothing applied or wired.
 - [ ] Tier 4 targets: `set_target`, `override_cycle`.
 - [ ] Tier 4 tasks: `override_task_status`, `delete_task`.
 - [ ] Tier 4 lifecycle: `delete_container`, `complete_container`, `delete_member`,
