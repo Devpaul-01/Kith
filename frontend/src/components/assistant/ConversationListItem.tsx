@@ -28,7 +28,7 @@ export function ConversationListItem({ workspaceId, conversation, active, onNavi
           <Link to={`/app/assistant/${conversation.id}`} onClick={onNavigate} title={conversation.title}
             aria-current={active ? 'page' : undefined}
             className={cn('flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-              active ? 'font-medium text-primary' : 'text-text-primary')}>
+              active ? 'font-medium text-primary-hover' : 'text-text-primary')}>
             <span className="truncate">{conversation.title}</span>
             {live && (
               <span className="h-2 w-2 flex-shrink-0 rounded-full bg-accent">
