@@ -1,12 +1,15 @@
 // services/workspace.service.ts
 import { api } from '@/lib/axios';
 
+/** Matches backend validators/workspace.validator.js and the workspaces_family_type_check constraint. */
+export type FamilyType = 'nuclear' | 'extended' | 'blended' | 'community' | 'association' | 'other';
+
 export interface Workspace {
   id: string;
   name: string;
   description: string | null;
   base_currency: string;
-  family_type: 'extended' | 'event' | 'pool';
+  family_type: FamilyType;
   avatar_url: string | null;
   plan: 'free' | 'core' | 'pro';
   plan_expires_at: string | null;
@@ -42,7 +45,7 @@ export interface UpdateWorkspacePayload {
   name?: string;
   description?: string | null;
   base_currency?: string;
-  family_type?: 'extended' | 'event' | 'pool';
+  family_type?: FamilyType;
   avatar_url?: string | null;
   visibility?: 'private' | 'public';
   bank_details?: Record<string, unknown>;
@@ -66,7 +69,7 @@ export const workspaceService = {
     plan: string;
   }> }> => api.get('/v1/workspaces').then(r => r.data),
 
-  create: (payload: { name: string; description?: string; base_currency: string; family_type?: string }) =>
+  create: (payload: { name: string; description?: string; base_currency: string; family_type?: FamilyType }) =>
     api.post('/v1/workspaces', payload).then(r => r.data),
 
   get: (id: string): Promise<{ workspace: Workspace; current_member: WorkspaceMember }> =>

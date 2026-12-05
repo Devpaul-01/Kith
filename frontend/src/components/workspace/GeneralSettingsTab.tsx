@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
-import type { Workspace } from '@/services/workspace.service';
+import type { Workspace, FamilyType } from '@/services/workspace.service';
 
 const SUPPORTED_CURRENCIES = [
   { value: 'USD', label: 'USD - US Dollar' },
@@ -56,7 +56,7 @@ interface GeneralSettingsTabProps {
     name?: string;
     description?: string | null;
     base_currency?: string;
-    family_type?: 'extended' | 'event' | 'pool';
+    family_type?: FamilyType;
     visibility?: 'private' | 'public';
   }) => void;
   isUpdating: boolean;
