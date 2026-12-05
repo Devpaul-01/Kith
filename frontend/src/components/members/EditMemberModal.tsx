@@ -19,7 +19,9 @@ const editMemberSchema = z.object({
   role: z.enum(['admin', 'member']).optional(),
   is_proxy: z.boolean().optional(),
   proxy_managed_by: z.string().optional().nullable(),
-  is_active: z.boolean().optional(),
+  // Held as the select's own string: a boolean here never matches an option, and
+  // an untouched field used to be saved as false.
+  is_active: z.enum(['true', 'false']),
   relationship_to_head: z.string().max(100).optional().nullable(),
   relationship_category: z.enum(['blood', 'marriage', 'in_law', 'friend', 'other']).optional(),
   date_of_birth: z.string().optional().nullable(),
@@ -68,7 +70,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
       role: member.role,
       is_proxy: member.is_proxy,
       proxy_managed_by: (member as any).proxy_managed_by || null,
-      is_active: member.is_active,
+      is_active: member.is_active ? 'true' : 'false',
       relationship_to_head: (member as any).relationship_to_head || null,
       relationship_category: (member as any).relationship_category || 'other',
       date_of_birth: (member as any).date_of_birth || null,
@@ -86,7 +88,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
         role: member.role,
         is_proxy: member.is_proxy,
         proxy_managed_by: (member as any).proxy_managed_by || null,
-        is_active: member.is_active,
+        is_active: member.is_active ? 'true' : 'false',
         relationship_to_head: (member as any).relationship_to_head || null,
         relationship_category: (member as any).relationship_category || 'other',
         date_of_birth: (member as any).date_of_birth || null,
@@ -115,6 +117,9 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
   const onSubmit = (data: EditMemberForm) => {
     const payload: UpdateMemberPayload = {
       ...data,
+      is_active: data.is_active === 'true',
+      // A blank date input is '', which the API rejects as a date.
+      date_of_birth: data.date_of_birth || null,
       proxy_managed_by: data.is_proxy ? data.proxy_managed_by || null : null,
       version: member.updated_at,
     };
@@ -157,7 +162,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
             <Select
               label="Status"
               options={ACTIVE_OPTIONS}
-              {...register('is_active', { setValueAs: (v) => v === 'true' })}
+              {...register('is_active')}
             />
           )}
 

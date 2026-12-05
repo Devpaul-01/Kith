@@ -79,6 +79,8 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
   const onSubmit = (data: CreateMemberForm) => {
     createMutation.mutate({
       ...data,
+      // A blank date input is '', which the API rejects as a date.
+      date_of_birth: data.date_of_birth || null,
       proxy_managed_by: data.is_proxy ? data.proxy_managed_by || null : null,
     });
   };
