@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
-const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema } = require('./proposal.validator');
+const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, taskReassignTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
   modelCalls: 6,
@@ -42,6 +42,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_group_members: groupMembersTargetSchema.optional(),
   selected_group_deletion: groupTargetSchema.optional(),
   selected_invite: inviteTargetSchema.optional(),
+  selected_invite_creation: inviteCreationTargetSchema.optional(),
   selected_ledger_on_behalf: onBehalfTargetSchema.optional(),
   selected_dispute_note: disputeNoteTargetSchema.optional(),
   selected_container_archive: containerArchiveTargetSchema.optional(),
