@@ -23,6 +23,35 @@ const inviteRevocationPlanSchema = z.object({
 }).strict();
 const inviteRevocationResultSchema = inviteRevocationPlanSchema;
 
+// ── create_invite ─────────────────────────────────────────────────────────
+// Creating an invite keeps the existing seven-day link. The link is a bearer secret:
+// it is generated at execution, shown ONLY in the single authenticated approval
+// response, and never stored in the proposal record, receipts, history, audits or any
+// provider context. The stored result carries only identifiers and the expiry.
+const INVITE_VALIDITY_DAYS = 7;
+const inviteCreationTargetSchema = z.object({}).strict();
+const inviteCreationArgumentsSchema = z.object({}).strict();
+const inviteCreationContextSchema = z.object({
+  workspace_id: uuid, actor_member_id: uuid, member_role: z.literal('admin'), validity_days: z.literal(INVITE_VALIDITY_DAYS),
+}).strict();
+const inviteCreationPlanSchema = z.object({
+  workspace_id: uuid, created_by: uuid, expires_in_days: z.literal(INVITE_VALIDITY_DAYS), link_shown_once: z.literal(true),
+}).strict();
+const inviteCreationResultSchema = inviteCreationPlanSchema.extend({ invite_id: uuid, expires_at: timestamp }).strict();
+function inviteCreationPlan(selection) {
+  const selected = inviteCreationContextSchema.parse(selection);
+  return inviteCreationPlanSchema.parse({
+    workspace_id: selected.workspace_id, created_by: selected.actor_member_id,
+    expires_in_days: INVITE_VALIDITY_DAYS, link_shown_once: true,
+  });
+}
+function inviteCreationResultMatches(proposal, result) {
+  const parsed = inviteCreationResultSchema.safeParse(result);
+  if (!parsed.success) return false;
+  const { invite_id, expires_at, ...rest } = parsed.data;
+  return JSON.stringify(inviteCreationPlanSchema.parse(rest)) === JSON.stringify(proposal.after);
+}
+
 function inviteRevocationParametersFromSelection(selection) {
   const selected = inviteRevocationContextSchema.parse(selection);
   return inviteTargetSchema.parse({ invite_id: selected.invite_id });
@@ -43,6 +72,8 @@ function inviteRevocationResultMatches(proposal, result) {
 }
 
 module.exports = {
+  INVITE_VALIDITY_DAYS, inviteCreationTargetSchema, inviteCreationArgumentsSchema, inviteCreationContextSchema,
+  inviteCreationPlanSchema, inviteCreationResultSchema, inviteCreationPlan, inviteCreationResultMatches,
   inviteTargetSchema, inviteRevocationArgumentsSchema, inviteRevocationContextSchema, inviteRevocationPlanSchema,
   inviteRevocationResultSchema, inviteRevocationParametersFromSelection, inviteRevocationPlan,
   inviteRevocationContextMatches, inviteRevocationResultMatches,
