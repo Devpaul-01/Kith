@@ -37,6 +37,7 @@ test.describe('Signup', () => {
     // Second signup with the same email should fail
     await page.evaluate(() => localStorage.clear());
     await signUpViaUi(page, user);
-    await expect(page.getByText(/already|exists|registered/i)).toBeVisible({ timeout: 10_000 });
+    // The footer also says "Already have an account?", so match the error itself.
+    await expect(page.getByText(/already exists/i)).toBeVisible({ timeout: 10_000 });
   });
 });

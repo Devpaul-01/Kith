@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
 // browser-specific CDN). Leave it unset to use Playwright's own managed
 // browser as normal.
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined;
+const launchOptions = executablePath ? { executablePath, args: ['--no-sandbox', '--disable-setuid-sandbox'] } : {};
 
 export default defineConfig({
   testDir: './e2e',
@@ -15,10 +16,14 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: [['html', { open: 'never' }], ['list']],
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  globalSetup: './e2e/support/global-setup.ts',
+  globalTeardown: './e2e/support/global-teardown.ts',
 
   use: {
     baseURL: process.env.E2E_BASE_URL || 'http://localhost:5173',
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Video capture needs an ffmpeg binary Playwright downloads separately;
     // unavailable in network-restricted environments. Re-enable
@@ -29,12 +34,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        launchOptions: executablePath
-          ? { executablePath, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
-          : {},
-      },
+      testIgnore: /\.mobile\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], launchOptions },
+    },
+    {
+      name: 'mobile',
+      testMatch: /\.mobile\.spec\.ts/,
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, launchOptions },
     },
   ],
 
