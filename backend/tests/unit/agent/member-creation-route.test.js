@@ -219,7 +219,7 @@ describe('HTTP admin member creation proposals', () => {
   it('does not offer member creation to a non-admin even when the provider tries it', async () => {
     const response = await chat(undefined, { role: 'member', propose: false });
     expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(wire(fetchSpy).tools.map((tool) => tool.function.name)).not.toContain('create_member');
     expect(members.getMemberCreationContext).not.toHaveBeenCalled();
     expectNoCreation();

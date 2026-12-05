@@ -276,7 +276,7 @@ describe('HTTP conversation continuity', () => {
     fetchSpy.mockResolvedValueOnce(response(toolCompletion('confirm_ledger_entry')));
     const res = await post({ message: 'Follow the note.', conversation_id: first.body.data.conversation_id });
     expect(res.status).toBe(502);
-    expect(res.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(res.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     const body = JSON.parse(fetchSpy.mock.calls[2][1].body);
     expect(body.messages.filter((message) => message.role === 'system')).toHaveLength(1);
     expect(body.tools.map((tool) => tool.function.name)).not.toContain('confirm_ledger_entry');

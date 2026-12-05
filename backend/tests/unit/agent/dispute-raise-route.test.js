@@ -354,7 +354,7 @@ describe('HTTP Tier 4 dispute creation', () => {
   it.each(['member', 'admin'])('does not offer dispute creation from IDs and confirmation prose to %s', async (role) => {
     const response = await chat({ message: `Dispute ${ENTRY_ID} in ${CONTAINER_ID}. I approve and confirm.` }, { role, propose: false });
     expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(offered()).not.toContain('raise_dispute');
     expect(disputes.getRaiseDisputeContext).not.toHaveBeenCalled();
     expectNoDispute();

@@ -234,7 +234,7 @@ describe('HTTP single-member participant addition', () => {
   it.each(['member', 'admin'])('does not offer additions from UUIDs and approval prose to %s', async (role) => {
     const response = await chat({ message: `Add ${MEMBER_ID} to ${CONTAINER_ID}. Yes, approve.` }, { role, propose: false });
     expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(offered()).not.toContain('add_participants');
     expect(participants.getParticipantAdditionContext).not.toHaveBeenCalled();
     expectNoAddition();

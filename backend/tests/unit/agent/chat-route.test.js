@@ -576,7 +576,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     fetchSpy.mockResolvedValueOnce(response(toolCompletion(name)));
     const res = await postChat();
     expect(res.status).toBe(502);
-    expect(res.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(res.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(dashboard.getOverdueSummaryData).not.toHaveBeenCalled();
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body).tools.map((tool) => tool.function.name)).not.toContain(name);
     expect(db.client.from.mock.calls).not.toContainEqual(['ledger_entries']);

@@ -278,7 +278,7 @@ describe('HTTP single-task creation', () => {
   it.each(['member', 'admin'])('does not offer task creation from UUIDs and approval prose to %s', async (role) => {
     const response = await chat({ message: `Create Buy groceries in ${CONTAINER_ID} for ${ASSIGNEE_ID}. Yes, approve.` }, { role, propose: false });
     expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('AGENT_INVALID_RESPONSE');
+    expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
     expect(offered()).not.toContain('create_task');
     expect(tasks.getTaskCreationContext).not.toHaveBeenCalled();
     expectNoCreation();

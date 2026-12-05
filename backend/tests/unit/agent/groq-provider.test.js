@@ -269,7 +269,6 @@ describe('Groq provider', () => {
   });
 
   it.each([
-    ['unknown tool', (payload) => { payload.choices[0].message.tool_calls[0].function.name = 'delete_workspace'; }],
     ['duplicate ID', (payload) => { payload.choices[0].message.tool_calls.push(payload.choices[0].message.tool_calls[0]); }],
     ['wrong tool type', (payload) => { payload.choices[0].message.tool_calls[0].type = 'browser_search'; }],
     ['non-string arguments', (payload) => { payload.choices[0].message.tool_calls[0].function.arguments = {}; }],
@@ -279,6 +278,16 @@ describe('Groq provider', () => {
     const payload = toolCompletion();
     mutate(payload);
     await expect(provider(jest.fn().mockResolvedValue(response(payload))).chat(request)).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
+  });
+
+  it('reports a tool that was not offered as a badly shaped call, keeping usage', async () => {
+    const payload = toolCompletion();
+    payload.choices[0].message.tool_calls[0].function.name = 'delete_workspace';
+    const error = await provider(jest.fn().mockResolvedValue(response(payload)))
+      .chat({ ...request, trace: { requestId: 'req_unoffered', turnId: 'turn_test', workspaceId: 'workspace_test', actorUserId: 'user_test', actorMemberId: 'member_test', modelCall: 1 } }).catch((err) => err);
+    expect(error).toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL', statusCode: 502, details: null, usage: USAGE });
+    expect(logger.warn).toHaveBeenCalledWith('Agent produced an invalid tool call',
+      expect.objectContaining({ requestId: 'req_unoffered', tool: 'delete_workspace', issuePaths: [] }));
   });
 
   it('rejects a truncated completion even if its tool arguments happen to parse', async () => {
