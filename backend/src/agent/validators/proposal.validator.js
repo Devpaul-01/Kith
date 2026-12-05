@@ -26,6 +26,11 @@ const {
   targetSetAfterSchema, targetSetResultSchema, targetSetParametersFromArgs, targetSetAfter, targetSetResultMatches, TARGET_SET_SUMMARY,
 } = require('../../validators/participant-target.validator');
 const {
+  cycleOverrideSelectionSchema, cycleOverrideContextSchema, cycleOverrideArgumentsSchema, cycleOverrideParametersSchema,
+  cycleOverrideAfterSchema, cycleOverrideResultSchema, cycleOverrideParametersFromArgs, cycleOverrideAfter, cycleOverrideResultMatches,
+  CYCLE_OVERRIDE_SUMMARY,
+} = require('../../validators/cycle-override.validator');
+const {
   participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
   participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
@@ -821,6 +826,12 @@ const setTargetProposalSchema = z.object({
   before: targetSetContextSchema, after: targetSetAfterSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const overrideCycleProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('override_cycle'), tier: z.literal(4),
+  summary: z.literal(CYCLE_OVERRIDE_SUMMARY), parameters: cycleOverrideParametersSchema,
+  before: cycleOverrideContextSchema, after: cycleOverrideAfterSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addParticipantsBatchProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_participants_batch'), tier: z.literal(3),
   summary: z.literal(PARTICIPANT_BATCH_SUMMARY), parameters: participantBatchParametersSchema,
@@ -888,6 +899,7 @@ const proposalSchema = z.union([
   addParticipantsBatchProposalSchema,
   updateParticipantProposalSchema,
   setTargetProposalSchema,
+  overrideCycleProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1094,6 +1106,16 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target mismatch' });
   }
+  if (value.tool === 'override_cycle') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container_id
+        && value.parameters.cycle_id === value.before.cycle.cycle_id
+        && value.parameters.participant_id === (value.before.participant?.participant_id ?? null)
+        && JSON.stringify(value.after) === JSON.stringify(cycleOverrideAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cycle override mismatch' });
+  }
   if (value.tool === 'add_participants_batch') {
     let consistent = false;
     try {
@@ -1165,6 +1187,7 @@ const proposalResultSchema = z.union([
   participantBatchResultSchema,
   participantUpdateResultSchema,
   targetSetResultSchema,
+  cycleOverrideResultSchema,
   selfLedgerResultSchema,
   ledgerConfirmationResultSchema,
   containerCreationResultSchema,
@@ -1299,6 +1322,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'set_target'
       && !targetSetResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target result mismatch' });
+  } else if (record.proposal.tool === 'override_cycle'
+      && !cycleOverrideResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cycle override result mismatch' });
   } else if (record.proposal.tool === 'add_participants_batch'
       && !participantBatchResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch result mismatch' });
@@ -1412,6 +1438,10 @@ const participantUpdateStatusFields = z.object({
 const targetSetStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('set_target'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
 }).strict();
+const overrideCycleStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('override_cycle'), container_id: z.string().uuid(), cycle_id: z.string().uuid(),
+  participant_id: z.string().uuid().nullable(),
+}).strict();
 const participantBatchStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants_batch'), container_id: z.string().uuid(),
   participant_ids: z.array(z.string().uuid()).min(1).max(10), workspace_member_ids: z.array(z.string().uuid()).min(1).max(10),
@@ -1512,6 +1542,13 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: targetSetResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
   'Target receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => overrideCycleStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => overrideCycleStatusFields.extend({
+    status: z.literal(status), result: cycleOverrideResultSchema,
+  }).refine((value) => value.container_id === value.result.container_id && value.cycle_id === value.result.cycle_id
+      && value.participant_id === value.result.participant_id,
+  'Cycle override receipt target mismatch')),
   ...incompleteStatuses.map((status) => participantBatchStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => participantBatchStatusFields.extend({
     status: z.literal(status), result: participantBatchResultSchema,
@@ -1626,6 +1663,9 @@ module.exports = {
   participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
   targetSetSelectionSchema, targetSetContextSchema, targetSetArgumentsSchema, targetSetParametersSchema,
   targetSetAfterSchema, targetSetResultSchema, targetSetParametersFromArgs, targetSetAfter, targetSetResultMatches, TARGET_SET_SUMMARY,
+  cycleOverrideSelectionSchema, cycleOverrideContextSchema, cycleOverrideArgumentsSchema, cycleOverrideParametersSchema,
+  cycleOverrideAfterSchema, cycleOverrideResultSchema, cycleOverrideParametersFromArgs, cycleOverrideAfter, cycleOverrideResultMatches,
+  CYCLE_OVERRIDE_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
