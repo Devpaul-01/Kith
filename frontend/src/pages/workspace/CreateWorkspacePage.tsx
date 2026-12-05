@@ -18,7 +18,7 @@ const schema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().max(500).optional(),
   base_currency: z.string().min(1, 'Required'),
-  family_type: z.string().optional(),
+  family_type: z.enum(FAMILY_TYPES).optional(),
 });
 type Form = z.infer<typeof schema>;
 

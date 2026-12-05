@@ -18,7 +18,7 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import showToast from '@/lib/toast';
 
 export default function WorkspaceSettingsPage() {
-  const { workspaceId, workspace } = useWorkspace();
+  const { workspaceId } = useWorkspace();
   const { clear: clearWs } = useWorkspaceStore();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -37,7 +37,9 @@ export default function WorkspaceSettingsPage() {
     queryFn: () => workspaceService.getSettings(workspaceId),
   });
 
-  const currentWorkspace = workspaceData?.workspace || workspace;
+  // Only the fetched record: it has plan/visibility/created_by, which the settings tabs need.
+  // (The store's workspace is a lightweight copy without them.)
+  const currentWorkspace = workspaceData?.workspace;
   const settings = settingsData?.settings;
 
   const updateWorkspaceMutation = useMutation({
