@@ -23,6 +23,7 @@ const groupProposals = require('./group-proposal.service');
 const { selectInviteRevocation, revokeInviteDefinition } = require('./invite-proposal.service');
 const { selectGroupDeletion, deleteGroupDefinition } = require('./group-deletion-proposal.service');
 const { selectOnBehalf, recordContributionForMemberDefinition } = require('./ledger-on-behalf-proposal.service');
+const { selectInviteCreation, createInviteDefinition } = require('./invite-creation-proposal.service');
 const { selectDisputeContribution, raiseDisputeDefinition } = require('./dispute-raise-proposal.service');
 const { selectDisputeResolution, resolveDisputeDefinition } = require('./dispute-resolve-proposal.service');
 const { selectDisputeNote, addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
@@ -111,6 +112,8 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const onBehalfSelection = input.data.selected_ledger_on_behalf === undefined ? undefined
     : await selectOnBehalf({ context: actorContext, containerId: input.data.selected_ledger_on_behalf.container_id,
       contributorId: input.data.selected_ledger_on_behalf.contributor_id });
+  const inviteCreationSelection = input.data.selected_invite_creation === undefined ? undefined
+    : await selectInviteCreation({ context: actorContext, target: input.data.selected_invite_creation });
   const disputeSelection = input.data.selected_dispute_entry === undefined ? undefined
     : await selectDisputeContribution({ context: actorContext,
       containerId: input.data.selected_dispute_entry.container_id, entryId: input.data.selected_dispute_entry.entry_id });
@@ -141,6 +144,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(proofSelection ? [deleteProofDefinition] : []),
       ...(inviteSelection ? [revokeInviteDefinition] : []),
       ...(onBehalfSelection ? [recordContributionForMemberDefinition] : []),
+      ...(inviteCreationSelection ? [createInviteDefinition] : []),
       ...(groupDeletionSelection ? [deleteGroupDefinition] : []),
       ...groupProposals.definitions.filter((definition) => groupSelections[definition.name]),
       ...(disputeSelection ? [raiseDisputeDefinition] : []),
@@ -165,6 +169,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(proofSelection ? { proofSelection } : {}),
     ...(inviteSelection ? { inviteSelection } : {}),
     ...(onBehalfSelection ? { onBehalfSelection } : {}),
+    ...(inviteCreationSelection ? { inviteCreationSelection } : {}),
     ...(groupDeletionSelection ? { groupDeletionSelection } : {}),
     ...(Object.keys(groupSelections).length ? { groupSelections } : {}),
     ...(disputeSelection ? { disputeSelection } : {}),
@@ -183,6 +188,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === deleteProofDefinition.name ? proofSelection
         : name === revokeInviteDefinition.name ? inviteSelection
         : name === recordContributionForMemberDefinition.name ? onBehalfSelection
+        : name === createInviteDefinition.name ? inviteCreationSelection
         : name === deleteGroupDefinition.name ? groupDeletionSelection
         : groupSelections[name] ? groupSelections[name]
         : name === raiseDisputeDefinition.name ? disputeSelection
