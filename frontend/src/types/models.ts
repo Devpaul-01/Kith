@@ -280,7 +280,8 @@ export interface RecurringPool{
 
 export interface FileInfo{filename:string;content_type:string;file_size:number;}
 export interface ActiveEvent{id:string;name:string;event_date?:string;status:ContainerStatus;progress_pct:number;days_until?:number;total_confirmed?:number;budget_target?:number;}
-export interface Deadline{contributor_name:string;container_name:string;container_id:string;due_date:string;days_remaining:number;amount?:number;}
+// Shape built by backend dashboard.service.js (upcomingDeadlines). days_until/due_date are null when a target has no due date.
+export interface Deadline{type:string;title:string;member_name:string|null;container_name:string|null;due_date:string|null;days_until:number|null;}
 export interface ContainerSummary{container:Container;total_confirmed:number;total_expected:number;total_pending:number;progress_pct:number;participant_count:number;confirmed_count:number;pending_count:number;currency:string;}
 export interface DashboardData{
   workspace_summary:{member_count:number;admin_count:number;proxy_count:number};

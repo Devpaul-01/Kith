@@ -185,8 +185,8 @@ export const DEMO_DASHBOARD: Partial<DashboardData> = {
   active_events: DEMO_CONTAINERS.filter((c) => c.container_type === 'event') as ActiveEvent[],
   recurring_pools: DEMO_CONTAINERS.filter((c) => c.container_type === 'recurring') as unknown as RecurringPool[],
   upcoming_deadlines: [
-    { contributor_name: 'Grace Adeyemi', container_name: "Grandma Ruth's 70th Birthday", container_id: 'c_birthday', due_date: '2026-08-01', days_remaining: 5, amount: 240 },
-    { contributor_name: 'Esther Adeyemi', container_name: "Parents' Monthly Healthcare Support", container_id: 'c_healthcare', due_date: '2026-07-28', days_remaining: 1, amount: 100 },
+    { type: 'contribution', member_name: 'Grace Adeyemi', title: '240 USD', container_name: "Grandma Ruth's 70th Birthday", due_date: '2026-08-01', days_until: 5 },
+    { type: 'contribution', member_name: 'Esther Adeyemi', title: '100 USD', container_name: "Parents' Monthly Healthcare Support", due_date: '2026-07-28', days_until: 1 },
   ] as Deadline[],
   pending_confirmations: DEMO_LEDGER.filter((l) => l.status === 'proof_uploaded') as LedgerEntry[],
   recent_activity: DEMO_ACTIVITY as AuditEntry[],

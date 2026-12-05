@@ -228,7 +228,7 @@ export default function DashboardPage() {
               <div key={e.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
                 <div>
                   <p className="text-sm font-medium text-text-primary">{e.contributor_name}</p>
-                  <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.amount} currency={e.currency} /> · {timeAgo(e.created_at)}</p>
+                  <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.original_amount} currency={e.original_currency} /> · {timeAgo(e.created_at)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge status={e.status} />
@@ -281,10 +281,12 @@ export default function DashboardPage() {
                     <p className="text-xs text-text-secondary">{dl.container_name}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-semibold text-text-primary">{formatDate(dl.due_date, 'MMM d')}</p>
-                    <p className={dl.days_until <= 3 ? 'text-xs text-danger font-semibold' : 'text-xs text-text-secondary'}>
-                      {dl.days_until}d
-                    </p>
+                    <p className="text-xs font-semibold text-text-primary">{dl.due_date ? formatDate(dl.due_date, 'MMM d') : 'No due date'}</p>
+                    {dl.days_until !== null && (
+                      <p className={dl.days_until <= 3 ? 'text-xs text-danger font-semibold' : 'text-xs text-text-secondary'}>
+                        {dl.days_until}d
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}
