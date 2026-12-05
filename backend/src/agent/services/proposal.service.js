@@ -146,7 +146,15 @@ function checkExpiry(record) {
     throw failure('AGENT_PROPOSAL_EXPIRED', 'This proposal expired. Please request a new one.', 410);
   }
 }
-const executedReply = (record) => ({ proposal_id: record.proposal.id, status: 'executed', result: record.result });
+// A domain may attach a one-time reply (for example a bearer invite link) to its result
+// under this global symbol. It is non-enumerable, so it is never serialized into the
+// stored record, receipts, history, audits or provider context, and only the first
+// execution response carries it; every replay and status read omits it.
+const ONE_TIME_REPLY = Symbol.for('kith.agent.one_time_reply');
+const executedReply = (record, oneTime) => ({
+  proposal_id: record.proposal.id, status: 'executed', result: record.result,
+  ...(oneTime ? { one_time: oneTime } : {}),
+});
 const rejectedReply = (record) => ({ proposal_id: record.proposal.id, status: 'rejected' });
 // This token is returned only from explicit HTTP approval, never a status or
 // model-facing receipt. It remains stable until the original card expires.
@@ -238,10 +246,10 @@ async function revalidateApprovedProposal({ actor, actorCtx, store, stored }) {
   return stored;
 }
 
-async function finishAppliedProposal({ actor, actorCtx, store, stored }) {
+async function finishAppliedProposal({ actor, actorCtx, store, stored, oneTime }) {
   await logAction({ record: stored.record, context: actor, actorCtx, stage: 'executed' });
   stored = await store.transition(stored, 'executed');
-  return executedReply(stored.record);
+  return executedReply(stored.record, oneTime);
 }
 
 async function executePreparedProposal({ actor, actorCtx, store, stored }) {
@@ -274,7 +282,7 @@ async function executePreparedProposal({ actor, actorCtx, store, stored }) {
     await logAction({ record: stored.record, context: actor, actorCtx, stage: 'executed', required: false, outcome: 'applied' });
     throw uncertain();
   }
-  return finishAppliedProposal({ actor, actorCtx, store, stored });
+  return finishAppliedProposal({ actor, actorCtx, store, stored, oneTime: result?.[ONE_TIME_REPLY] });
 }
 
 async function decideProposal({ context, proposalId, data, decision, actorCtx, redisFactory = getRedis }) {
