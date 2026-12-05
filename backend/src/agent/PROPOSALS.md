@@ -1566,6 +1566,53 @@ supplies only the fields to change.
   participants. Turning money tracking on or off does not create or remove
   targets.
 
+## Target setting
+
+`set_target` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that replaces one participant's **base** contributor target in
+the workspace base currency. The participant comes only from
+`selected_participant_target: { container_id, participant_id }`; the model supplies
+only `amount` and, if asked, `due_date`. It reuses the existing
+`set_contributor_target_atomic` RPC and needs no schema change.
+
+- **Input:** `amount` is positive with at most two decimals and fits
+  `numeric(15,2)`; `due_date` is optional (`YYYY-MM-DD`, today or later by UTC
+  date, or `null`). The currency is derived from the workspace and is never
+  accepted from the model. Foreign-currency or crypto targets cannot be set or
+  converted. A target identical to the stored one (amount, currency and due date)
+  is rejected as a no-op. The "not in the past" check runs only when a card is
+  drafted and again at execution, never when stored records are re-parsed.
+- **Eligibility:** an active, non-deleted event or recurring container with money
+  tracking on, and a money-enabled participant whose workspace member is active
+  and not deleted (proxies included). The actor must be a current non-proxy admin.
+- **Card:** `before` is the container, participant, workspace base currency, the
+  stored current base target (`target_id`, amount, currency, due date, `set_at`)
+  or `null`, and `generated_cycle_target_count`. `after` is the exact new target,
+  the stored `previous_target` exactly as it is (a legacy foreign-currency target
+  is shown as stored, never converted), a `scope` (`event_target` or
+  `recurring_base_target`) and `existing_cycle_targets_unchanged`.
+- **What it does not change:** the RPC supersedes and inserts only the
+  `cycle_id IS NULL` row. For a recurring pool that base target is copied into
+  cycles generated **after** the change; per-cycle target rows that already exist
+  are untouched, and the card and receipt state how many there are. The tool never
+  claims that an already-generated cycle target changed. Ledger entries,
+  payments and amounts owed are unaffected. Cycle overrides are a separate tool
+  (`override_cycle`, not built here).
+- **Execution:** `setReviewedTarget` re-reads the whole context and compares it
+  with the card (a difference is a definite conflict), then calls the RPC. The RPC
+  has no version token, so its own answer is certified afterwards: the new row must
+  be the exact reviewed target authored by the reviewing admin (`cycle_id` null,
+  current), and the row it superseded must be exactly the reviewed previous target
+  (or none when none was reviewed). A reported unique violation wrote nothing and
+  is a definite conflict. Anything else, including a race where another writer
+  replaced the target inside the RPC, is indeterminate: a successful write that
+  cannot be certified is audited as `outcome: unverified`, and the card is never
+  retried. A required `container.target_set` audit follows a certified write.
+- **Residual race:** because the RPC cannot compare-and-set, two admins writing
+  the same participant's target in the same instant can both succeed; the loser's
+  certification fails and its receipt is indeterminate, so nothing is claimed
+  falsely. A strict DB-side check would need an RPC change that is not made here.
+
 ## Batch participant additions
 
 `add_participants_batch` is a Tier 3 admin proposal that adds up to 10 explicitly

@@ -51,6 +51,7 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `create_member` | 3 | Unlinked ordinary member or proxy managed by requesting admin; fixed member role | Supported non-auth metadata only |
 | `add_participants` | 3 | One active non-proxy member in an active event | Targets via `set_target` (Step 5) |
 | `add_participants_batch` | 3 | Exact set of 1-10 selected members (proxies allowed) in an active event or recurring container; per-member flags, role label, notes | Initial targets via `set_target` (Step 5) |
+| `set_target` | 4 | Base target of one money-enabled participant in an active event or recurring container; workspace base currency only; optional due date | Foreign currency, existing per-cycle targets, clearing a target, cycle overrides (`override_cycle`) |
 | `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Separate reassignment/batch tools; proxy eligibility decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
 | `record_contribution_for_member` | 4 | Admin records a base-currency contribution for another member of an active event container; confirmed immediately (stated on the card); proxy only by its manager with a proxy action record; typed confirmation; stable key | Recurring/cycle on-behalf, expenses, foreign currency; proxy scope relaxation to any admin; RPC for atomic entry+proxy audit |
@@ -91,7 +92,8 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 4 ledger: on-behalf/proxy contributions (`record_contribution_for_member`).
 - [x] Dispute broadening to recurring-cycle entries (approved schema patch applied).
 - [ ] Dispute broadening to proxy-owned entries: needs a product rule for the disputing party; excluded.
-- [ ] Tier 4 targets: `set_target`, `override_cycle`.
+- [x] Tier 4 `set_target` (base-currency base target via `set_contributor_target_atomic`; certified previous/new rows; `container.target_set` audit; no schema change; never claims existing cycle targets changed).
+- [ ] Tier 4 `override_cycle`.
 - [ ] Tier 4 tasks: `override_task_status`, `delete_task`.
 - [ ] Tier 4 lifecycle: `delete_container`, `complete_container`, `delete_member`,
   `remove_participant`, `delete_milestone`. (`revoke_invite` and `delete_group` are built.)

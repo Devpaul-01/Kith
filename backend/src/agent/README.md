@@ -1167,6 +1167,10 @@ own-task progress selection retains its Tier 2 contract.
 An admin's verified current `selected_participant_update` (a container and one of
 its participants) adds Tier 3 `update_participant`, which takes only the flags,
 role label or notes to change. See [participant updates](PROPOSALS.md#participant-updates).
+An admin's verified current `selected_participant_target` (a container and one of
+its money-enabled participants) adds Tier 4 `set_target`, which takes only an
+amount and an optional due date; the currency is always the workspace base
+currency. See [target setting](PROPOSALS.md#target-setting).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
