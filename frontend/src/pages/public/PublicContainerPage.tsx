@@ -14,7 +14,7 @@ interface PublicContainer {
   budget_target?: number;
   total_confirmed_base?: number;
   progress_pct?: number;
-  currency?: string;
+  budget_currency?: string | null;
   cover_photo_url?: string;
 }
 
@@ -57,10 +57,10 @@ export default function PublicContainerPage() {
           <div className="flex justify-between text-sm">
             <span className="text-text-secondary">Collected</span>
             <span className="font-bold text-text-primary">
-              {formatCurrency(c.total_confirmed_base ?? 0, c.currency ?? 'USD')}
+              {formatCurrency(c.total_confirmed_base ?? 0, c.budget_currency ?? 'USD')}
               {' '}
               <span className="font-normal text-text-secondary">
-                of {formatCurrency(c.budget_target, c.currency ?? 'USD')}
+                of {formatCurrency(c.budget_target, c.budget_currency ?? 'USD')}
               </span>
             </span>
           </div>
