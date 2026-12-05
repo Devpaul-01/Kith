@@ -8,9 +8,15 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import type { WorkspaceSettings } from '@/services/workspace.service';
 
+/** "3, 1,x" -> [3, 1]: split on commas, drop anything that isn't a number. */
+export function parseDayList(text: string): number[] {
+  return text.split(',').map((part) => part.trim()).filter((part) => part !== '').map(Number).filter((n) => !isNaN(n));
+}
+
+// The two day lists stay plain strings in the form (what the inputs hold) and are parsed on submit.
 const preferencesSchema = z.object({
-  reminder_days_before: z.string().transform(val => val.split(',').map(Number).filter(n => !isNaN(n))),
-  overdue_notify_after_days: z.string().transform(val => val.split(',').map(Number).filter(n => !isNaN(n))),
+  reminder_days_before: z.string(),
+  overdue_notify_after_days: z.string(),
   weekly_digest_enabled: z.boolean().default(true),
   due_soon_template: z.string().max(500).optional(),
   overdue_template: z.string().max(500).optional(),
@@ -41,8 +47,8 @@ export function PreferencesTab({ settings, onUpdate, isUpdating }: PreferencesTa
   const onSubmit = (data: PreferencesForm) => {
     onUpdate({
       notification_prefs: {
-        reminder_days_before: data.reminder_days_before,
-        overdue_notify_after_days: data.overdue_notify_after_days,
+        reminder_days_before: parseDayList(data.reminder_days_before),
+        overdue_notify_after_days: parseDayList(data.overdue_notify_after_days),
         weekly_digest_enabled: data.weekly_digest_enabled,
       },
       reminder_templates: {
@@ -65,13 +71,13 @@ export function PreferencesTab({ settings, onUpdate, isUpdating }: PreferencesTa
             <Input
               label="Reminder Days Before (comma-separated)"
               placeholder="3,1"
-              helpText="Send reminders this many days before due date"
+              hint="Send reminders this many days before due date"
               {...register('reminder_days_before')}
             />
             <Input
               label="Overdue Notify After Days (comma-separated)"
               placeholder="3,7"
-              helpText="Send overdue notifications this many days after due date"
+              hint="Send overdue notifications this many days after due date"
               {...register('overdue_notify_after_days')}
             />
             <label className="flex items-center gap-3 cursor-pointer select-none">
