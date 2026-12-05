@@ -1506,7 +1506,8 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: participantUpdateResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
   'Participant update receipt target mismatch')),
-  ...incompleteStatuses.map((status) => targetSetStatusFields.extend({ status: z.literal(status) })),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => targetSetStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => targetSetStatusFields.extend({
     status: z.literal(status), result: targetSetResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
