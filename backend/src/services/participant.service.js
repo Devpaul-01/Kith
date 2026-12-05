@@ -19,6 +19,10 @@ const {
   PARTICIPANT_UPDATE_FIELDS, participantUpdateCallerSchema, participantUpdateContextSchema, participantUpdateReadRowSchema,
   participantUpdateChangesSchema, participantUpdateRowSchema, participantUpdateResultSchema, participantUpdateAfter,
 } = require('../validators/participant-update.validator');
+const {
+  targetSetCallerSchema, targetSetContextSchema, targetSetParametersSchema, targetSetAfter, assertTargetDueDateNotPast,
+  targetSetResultFromRpc, rpcResultSchema, currentTargetSchema,
+} = require('../validators/participant-target.validator');
 const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
@@ -688,6 +692,164 @@ async function updateReviewedParticipant({ workspaceId, containerId, participant
   return result.data;
 }
 
+const targetSetUnavailable = () => new AppError('Setting the target is unavailable. Please try again.', 503, 'PARTICIPANT_TARGET_UNAVAILABLE');
+const TARGET_READ_COLUMNS = 'id, container_participant_id, target_amount, target_currency, due_date, set_at';
+async function readTarget(operation) {
+  let response;
+  try { response = await operation(); } catch { throw targetSetUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+      || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) throw targetSetUnavailable();
+  return response.data;
+}
+async function readTargetCount(operation) {
+  let response;
+  try { response = await operation(); } catch { throw targetSetUnavailable(); }
+  if (!response || typeof response !== 'object' || response.error || !Number.isSafeInteger(response.count) || response.count < 0) {
+    throw targetSetUnavailable();
+  }
+  return response.count;
+}
+
+/**
+ * Fresh eligibility and the exact stored base target for one explicitly selected participant: an active
+ * admin, an active event or recurring container with money tracking, a money-enabled participant whose
+ * workspace member is active, and the workspace base currency (the only currency a target may be set in).
+ * It also counts the per-cycle targets that already exist, which this action never changes.
+ */
+async function getTargetSetContext({ workspaceId, containerId, participantId, callerId, userId }) {
+  if (!targetSetCallerSchema.safeParse({ workspaceId, containerId, participantId, callerId, userId }).success) {
+    throw new ValidationError('Invalid target selection');
+  }
+  const actor = await readTarget(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const workspace = await readTarget(() => supabaseAdmin.from('workspaces').select('id, base_currency, deleted_at')
+    .eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null || typeof workspace.base_currency !== 'string') throw targetSetUnavailable();
+  const container = await readTarget(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw targetSetUnavailable();
+  if (!['event', 'recurring'].includes(container.container_type) || container.status !== 'active') {
+    throw new BusinessRuleError('Targets can only be set in an active event or recurring container');
+  }
+  if (container.enable_money !== true) throw new BusinessRuleError('Container does not have money tracking enabled');
+  const raw = await readTarget(() => supabaseAdmin.from('container_participants')
+    .select(`id, container_id, workspace_member_id, role, notes, money_enabled, tasks_enabled, exclude_from_public, added_at, ${PARTICIPANT_UPDATE_MEMBER_JOIN}`)
+    .eq('id', participantId).eq('container_id', containerId).maybeSingle());
+  if (raw === null) throw new NotFoundError('Participant not found');
+  const row = participantUpdateReadRowSchema.safeParse(raw);
+  const member = raw.workspace_members;
+  if (!row.success || row.data.id !== participantId || row.data.container_id !== containerId || !member || typeof member !== 'object'
+      || Array.isArray(member) || member.workspace_id !== workspaceId || typeof member.is_proxy !== 'boolean'
+      || !['member', 'admin'].includes(member.role) || typeof member.display_name !== 'string') throw targetSetUnavailable();
+  if (member.is_active !== true || member.deleted_at !== null) throw new BusinessRuleError('The participant must have an active workspace membership');
+  if (row.data.money_enabled !== true) throw new BusinessRuleError('Money tracking must be enabled for the selected participant');
+  const stored = await readTarget(() => supabaseAdmin.from('contributor_targets').select(TARGET_READ_COLUMNS)
+    .eq('container_participant_id', participantId).is('cycle_id', null).eq('is_current', true).maybeSingle());
+  let currentTarget = null;
+  if (stored !== null) {
+    const parsed = currentTargetSchema.safeParse({ target_id: stored.id, target_amount: stored.target_amount,
+      target_currency: stored.target_currency, due_date: stored.due_date, set_at: stored.set_at });
+    if (!parsed.success || stored.container_participant_id !== participantId) throw targetSetUnavailable();
+    currentTarget = parsed.data;
+  }
+  const generated = await readTargetCount(() => supabaseAdmin.from('contributor_targets').select('id', { count: 'exact', head: true })
+    .eq('container_participant_id', participantId).not('cycle_id', 'is', null).eq('is_current', true));
+  const context = targetSetContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin', workspace_base_currency: workspace.base_currency,
+    container_id: containerId, container_name: container.name, container_type: container.container_type,
+    container_status: container.status, enable_money: container.enable_money, container_updated_at: container.updated_at,
+    participant: { participant_id: row.data.id, workspace_member_id: row.data.workspace_member_id, display_name: member.display_name,
+      selected_member_role: member.role, selected_member_proxy: member.is_proxy, money_enabled: row.data.money_enabled },
+    current_target: currentTarget, generated_cycle_target_count: generated,
+  });
+  if (!context.success) throw targetSetUnavailable();
+  return context.data;
+}
+
+/**
+ * Applies exactly the reviewed base target through the existing atomic RPC. The RPC takes no version
+ * token, so the reviewed context is re-read and compared immediately before the call, and the RPC's own
+ * answer is certified afterwards: the new row must be the reviewed target and the row it superseded must
+ * be the reviewed previous target. A mismatch means another writer won the race inside the RPC; the write
+ * has already happened, so it is audited as unverified and left indeterminate, never retried.
+ */
+async function setReviewedTarget({ workspaceId, containerId, participantId, expected, parameters, actorCtx, proposalId }) {
+  const reviewed = targetSetContextSchema.safeParse(expected);
+  const requested = targetSetParametersSchema.safeParse(parameters);
+  const invalid = () => new ValidationError('Valid reviewed target details are required');
+  if (!reviewed.success || !requested.success || reviewed.data.workspace_id !== workspaceId || reviewed.data.container_id !== containerId
+      || reviewed.data.participant.participant_id !== participantId || requested.data.container_id !== containerId
+      || requested.data.participant_id !== participantId || actorCtx?.actorMemberId !== reviewed.data.actor_member_id
+      || actorCtx?.workspaceId !== workspaceId || !actorCtx?.actorUserId || typeof proposalId !== 'string') throw invalid();
+  let state;
+  try {
+    state = targetSetAfter(reviewed.data, requested.data);
+  } catch (err) {
+    if (err.code === 'BUSINESS_RULE_VIOLATION') throw err;
+    throw invalid();
+  }
+  try { assertTargetDueDateNotPast(requested.data.due_date); } catch { throw new ConflictError('The target due date has passed since review'); }
+
+  let current;
+  try {
+    current = await getTargetSetContext({ workspaceId, containerId, participantId,
+      callerId: reviewed.data.actor_member_id, userId: actorCtx.actorUserId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed participant is no longer available for a target');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(reviewed.data)) throw new ConflictError('The participant or its target changed since review');
+
+  let response;
+  try {
+    response = await supabaseAdmin.rpc('set_contributor_target_atomic', {
+      p_container_participant_id: participantId, p_container_id: containerId,
+      p_workspace_member_id: reviewed.data.participant.workspace_member_id,
+      p_target_amount: requested.data.target_amount, p_target_currency: requested.data.target_currency,
+      p_due_date: requested.data.due_date, p_set_by: reviewed.data.actor_member_id,
+    });
+  } catch { throw targetSetUnavailable(); }
+  if (!response || typeof response !== 'object') throw targetSetUnavailable();
+  if (response.error) {
+    // The RPC is one transaction, so a reported unique violation wrote nothing.
+    if (response.error.code === '23505') throw new ConflictError('A target was just set for this participant. Refresh and try again.');
+    throw targetSetUnavailable();
+  }
+  const rpc = rpcResultSchema.safeParse(response.data);
+  const auditBase = { ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_TARGET_SET, targetType: 'container', targetId: containerId, required: true };
+  const metadata = { participant_id: participantId, workspace_member_id: reviewed.data.participant.workspace_member_id,
+    target_amount: requested.data.target_amount, target_currency: requested.data.target_currency, due_date: requested.data.due_date,
+    scope: state.scope, agent_initiated: true, proposal_id: proposalId };
+  let result;
+  try {
+    result = targetSetResultFromRpc(reviewed.data, requested.data, response.data);
+  } catch {
+    // The write happened but cannot be certified as the reviewed change: record it, never claim success.
+    try {
+      await audit.log({ ...auditBase, metadata: { ...metadata, outcome: 'unverified',
+        ...(rpc.success ? { target_id: rpc.data.new_target.id, previous_target_id: rpc.data.previous_target?.id ?? null } : {}) } });
+    } catch { /* the indeterminate receipt below already tells the caller the outcome is unknown */ }
+    throw targetSetUnavailable();
+  }
+  try {
+    await audit.log({ ...auditBase, metadata: { ...metadata, target_id: rpc.data.new_target.id,
+      previous_target_id: result.previous_target?.target_id ?? null } });
+  } catch { throw targetSetUnavailable(); }
+  return result;
+}
+
 async function updateParticipant({ containerId, participantId, data }) {
   const allowed  = ['money_enabled','tasks_enabled','role','notes','exclude_from_public'];
   const updates  = {};
@@ -850,4 +1012,4 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   return override;
 }
 
-module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
+module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, getTargetSetContext, setReviewedTarget, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
