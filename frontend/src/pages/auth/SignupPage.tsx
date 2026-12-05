@@ -61,7 +61,7 @@ export default function SignupPage() {
 
     onSuccess: async (response: any, variables: Form) => {
       if (response.access_token) {
-        setSession(response.access_token, response.refresh_token, response.expires_in);
+        setSession(response.access_token, response.expires_in);
 
         try {
           const { user, memberships } = await authService.getMe() as {

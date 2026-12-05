@@ -27,7 +27,7 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.access_token) { setSession(session.access_token, session.refresh_token ?? ''); setReady(true); }
+      if (session?.access_token) { setSession(session.access_token, session.expires_in); setReady(true); }
       else { showToast.error('Invalid or expired reset link.'); nav('/login'); }
     });
   }, []);
