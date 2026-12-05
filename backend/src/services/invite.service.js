@@ -11,7 +11,7 @@ const notification       = require('./notification.service');
 const audit              = require('./audit.service');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
-const { inviteRevocationContextSchema } = require('../validators/invite.validator');
+const { inviteRevocationContextSchema, inviteCreationContextSchema, INVITE_VALIDITY_DAYS } = require('../validators/invite.validator');
 
 async function createInvite({ workspaceId, actorMemberId, actorCtx }) {
   const token     = generateToken(24);
@@ -274,4 +274,102 @@ async function revokeReviewedInvite({ workspaceId, inviteId, actorMemberId, revi
   return { invite: row.data };
 }
 
-module.exports = { createInvite, previewInvite, acceptInvite, listInvites, revokeInvite, getInviteRevocationContext, revokeReviewedInvite };
+// ── Agent create_invite (reviewed, admin-only) ────────────────────────────
+// Same seven-day link and native audit as createInvite. The row is created with the
+// proposal's ID so a repeat finds it; the token is generated here, returned ONLY from
+// the first creation, and never selected back, so a replay can never reveal it.
+const reviewedCreationSchema = z.object({ userId: uuidSchema, expected: inviteCreationContextSchema }).strict();
+const creationCallerSchema = z.object({ workspaceId: uuidSchema, callerId: uuidSchema, userId: uuidSchema }).strict();
+
+async function assertInviteAdmin({ workspaceId, callerId, userId }) {
+  const actorRaw = await readInviteRow(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actorRaw) throw new ForbiddenError('Active admin membership required');
+  const actor = inviteActorRowSchema.safeParse(actorRaw);
+  if (!actor.success) throw inviteUnavailable();
+  if (actor.data.id !== callerId || actor.data.workspace_id !== workspaceId || actor.data.user_id !== userId
+      || actor.data.role !== 'admin' || !actor.data.is_active || actor.data.is_proxy) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  return actor.data;
+}
+
+/** Fresh admin-scoped context for creating an invite link. */
+async function getInviteCreationContext({ workspaceId, callerId, userId }) {
+  if (!creationCallerSchema.safeParse({ workspaceId, callerId, userId }).success) throw new ValidationError('Invalid invite context');
+  const actor = await assertInviteAdmin({ workspaceId, callerId, userId });
+  return inviteCreationContextSchema.parse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: actor.role, validity_days: INVITE_VALIDITY_DAYS,
+  });
+}
+
+const sevenDaysMs = INVITE_VALIDITY_DAYS * 24 * 60 * 60 * 1000;
+const inviteCreatedAsExpected = (row, { workspaceId, inviteId, actorMemberId }) => row.id === inviteId
+  && row.workspace_id === workspaceId && row.created_by === actorMemberId && row.used_at === null
+  // created_at is the database clock and expires_at is computed here, so allow a minute of skew.
+  && Math.abs(Date.parse(row.expires_at) - Date.parse(row.created_at) - sevenDaysMs) <= 60 * 1000;
+
+/** Creates one invite; the link is returned only on the first creation and never read back. */
+async function createReviewedInvite({ workspaceId, inviteId, actorMemberId, actorCtx, reviewedCreation }) {
+  const reviewed = reviewedCreationSchema.safeParse(reviewedCreation);
+  if (!reviewed.success || !uuidSchema.safeParse(inviteId).success
+      || !creationCallerSchema.safeParse({ workspaceId, callerId: actorMemberId, userId: reviewed.data?.userId }).success) {
+    throw new ValidationError('Invalid reviewed invite creation');
+  }
+  const expected = reviewed.data.expected;
+  if (expected.workspace_id !== workspaceId || expected.actor_member_id !== actorMemberId) {
+    throw new ForbiddenError('Invite creation must use the reviewed workspace and admin');
+  }
+  const verify = { workspaceId, inviteId, actorMemberId };
+
+  // A replay returns the stored invite WITHOUT any link; the token is never selected.
+  const existing = await readInviteRow(() => supabaseAdmin.from('invite_links').select(INVITE_REVIEW_COLUMNS)
+    .eq('id', inviteId).maybeSingle());
+  if (existing) {
+    const row = inviteRowSchema.safeParse(existing);
+    if (!row.success || !inviteCreatedAsExpected(row.data, verify)) {
+      throw new ConflictError('The invite key belongs to a different or changed invite');
+    }
+    return { invite: row.data, idempotent: true };
+  }
+
+  let current;
+  try {
+    current = await getInviteCreationContext({ workspaceId, callerId: actorMemberId, userId: reviewed.data.userId });
+  } catch (err) {
+    if (['FORBIDDEN'].includes(err.code)) throw new ConflictError('The reviewed invite request is no longer available');
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) throw new ConflictError('The invite request changed since review');
+
+  const token = generateToken(24);
+  const expiresAt = new Date(Date.now() + sevenDaysMs).toISOString();
+  let response;
+  try {
+    response = await supabaseAdmin.from('invite_links')
+      .insert({ id: inviteId, workspace_id: workspaceId, token, created_by: actorMemberId, expires_at: expiresAt })
+      .select(INVITE_REVIEW_COLUMNS).single();
+  } catch { throw inviteIndeterminate(); } // May have committed: never replayed, link never re-shown.
+  if (response.error) {
+    if (response.error.code === '23505') {
+      const winner = await readInviteRow(() => supabaseAdmin.from('invite_links').select(INVITE_REVIEW_COLUMNS)
+        .eq('id', inviteId).maybeSingle());
+      const row = winner ? inviteRowSchema.safeParse(winner) : null;
+      if (!row?.success || !inviteCreatedAsExpected(row.data, verify)) throw inviteIndeterminate();
+      return { invite: row.data, idempotent: true };
+    }
+    throw inviteUnavailable();
+  }
+  const row = inviteRowSchema.safeParse(response.data);
+  if (!row.success || !inviteCreatedAsExpected(row.data, verify)) throw inviteIndeterminate();
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_INVITED, targetType: 'invite_link', targetId: inviteId });
+  return { invite: row.data, idempotent: false, token, invite_url: `${process.env.FRONTEND_URL}/invite/${token}` };
+}
+
+module.exports = {
+  createInvite, previewInvite, acceptInvite, listInvites, revokeInvite, getInviteRevocationContext, revokeReviewedInvite,
+  getInviteCreationContext, createReviewedInvite,
+};
