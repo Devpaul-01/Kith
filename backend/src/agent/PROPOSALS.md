@@ -1059,7 +1059,7 @@ expires and whether it is still `available` or `expired`. Execution is one
 conditional DELETE that also requires `used_at IS NULL`, the reviewed creator and
 the reviewed expiry, so an invite accepted in the window is never erased. The
 ordinary revoke has no native audit event; the agent's `agent.action_*` audits
-(target `invite_link`) record it. **`create_invite` is not built** (see below).
+(target `invite_link`) record it.
 
 **`delete_group`** (`selected_group_deletion: { group_id }`). Permanently deletes
 one group and its membership rows (database cascade); members, containers and
@@ -1073,14 +1073,29 @@ Both treat an uncertain outcome (lost connection, unexpected row) as
 indeterminate and never replay it. Residual: neither delete is atomic with the
 final read; a competing writer in that window needs an RPC to close.
 
-### `create_invite` is blocked
+### `create_invite`
 
-The invite URL/token must appear only in the one authenticated execution
-response. Today the orchestrator builds that response from the stored result, so
-any token placed in a result would also persist in the proposal record and
-surface in status, receipts and history. Delivering it safely needs a one-time
-response channel in the shared orchestrator (`proposal.service.js`), which is
-outside this slice's files and an interface change that needs a decision.
+An admin's `selected_invite_creation: {}` enables the Tier 3 `create_invite`. It
+takes no arguments and keeps the existing seven-day link and native audit
+(`member.invited`). The link is a bearer secret and is delivered **once**:
+
+- It is generated at execution and returned from the service only on the first
+  creation; the service never selects the token back.
+- The orchestrator gained a small additive hook (`proposal.service.js`): a domain
+  may attach a one-time reply to its result under the global symbol
+  `kith.agent.one_time_reply`. The property is non-enumerable, so it is never
+  serialized into the stored record, receipts, status, history, audits or provider
+  context, and only the first execution response carries it as `one_time`
+  (the controller already sends `Cache-Control: no-store`). Repeated approvals,
+  status reads and receipts omit it.
+- The stored result holds only identifiers and the expiry. The model is told it can
+  never see or repeat the link.
+- The invite takes the proposal's ID, so a repeat finds the same row and returns
+  no link. If the first response is lost the link cannot be recovered: revoke that
+  invite (`revoke_invite`) and create another.
+
+This hook changes shared infrastructure outside the tool files; it is additive and
+covered by tests that scan Redis, receipts and audit calls for the secret.
 
 ## Groups
 
