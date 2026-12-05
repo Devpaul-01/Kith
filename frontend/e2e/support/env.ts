@@ -12,10 +12,12 @@ export function sql(query: string, params: Record<string, string> = {}): string[
     input: query,
     encoding: 'utf8',
   });
-  return out.split('\n').filter(Boolean).map((line) => line.split('\u001f'));
+  const lines = out.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop(); // psql ends its output with a newline
+  return lines.map((line) => line.split('\u001f'));
 }
 
-/** The first column of the first row, or null when there is no row. */
+/** The first column of the first row ('' for SQL NULL), or null when there is no row. */
 export function sqlValue(query: string, params: Record<string, string> = {}): string | null {
   return sql(query, params)[0]?.[0] ?? null;
 }
@@ -39,7 +41,7 @@ export function clearRateLimits(): void {
  * from one address. Rather than change the limiter, wait out the current window
  * when too little of it is left for a test.
  */
-export async function waitForRequestBudget(minimum = 150): Promise<void> {
+export async function waitForRequestBudget(minimum = 120): Promise<void> {
   const response = await fetch(`${API_URL}/health`);
   const remaining = Number(response.headers.get('ratelimit-remaining') ?? Number.NaN);
   const seconds = Number(response.headers.get('ratelimit-reset') ?? response.headers.get('retry-after') ?? 60);
