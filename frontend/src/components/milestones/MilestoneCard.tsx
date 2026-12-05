@@ -13,7 +13,9 @@ import { formatDate } from '@/utils/date';
 import { Pencil, Trash2, Image as ImageIcon, X, Upload } from 'lucide-react';
 import type { Milestone } from '@/types/models';
 
-const MILESTONE_TYPES = [
+type MilestoneType = NonNullable<Milestone['milestone_type']>;
+
+const MILESTONE_TYPES: Array<{ value: MilestoneType; label: string }> = [
   { value: 'birth', label: '🎂 Birth' },
   { value: 'graduation', label: '🎓 Graduation' },
   { value: 'wedding', label: '💍 Wedding' },
@@ -210,7 +212,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
             label="Type"
             options={MILESTONE_TYPES}
             value={editForm.milestone_type}
-            onChange={(e) => setEditForm({ ...editForm, milestone_type: e.target.value })}
+            onChange={(e) => setEditForm({ ...editForm, milestone_type: e.target.value as MilestoneType })}
           />
           <Textarea
             label="Description"

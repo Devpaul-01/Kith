@@ -14,7 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Box, Search, Trash2, RotateCcw } from 'lucide-react';
 import { formatDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/currency';
-import type { Container } from '@/types/models';
+import type { Container } from '@/services/container.service';
 import { CreateContainerModal } from './CreateContainerModal';
 import showToast from '@/lib/toast';
 
@@ -35,7 +35,7 @@ export default function ContainerListPage() {
     staleTime: 120_000,
     enabled: !showDeleted || isAdmin,
   });
-  const containers: Container[] = (data as { containers?: Container[] })?.containers ?? [];
+  const containers: Container[] = data?.containers ?? [];
   const filtered = containers.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
 
   const restoreMutation = useMutation({

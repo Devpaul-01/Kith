@@ -3,7 +3,7 @@ interface UploadResult{upload_url:string;file_path:string;}
 export function useFileUpload(){
   const[uploading,setUploading]=useState(false);
   const[progress,setProgress]=useState(0);
-  async function uploadFile(getUrlFn:(f:FileInfo)=>Promise<UploadResult>,confirmFn:(filePath:string,filename:string)=>Promise<void>,file:File):Promise<{file_path:string}|null>{
+  async function uploadFile(getUrlFn:(f:FileInfo)=>Promise<UploadResult>,confirmFn:(filePath:string,filename:string)=>Promise<unknown>|void,file:File):Promise<{file_path:string}|null>{
     setUploading(true);setProgress(0);
     try{
       const{upload_url,file_path}=await getUrlFn({filename:file.name,content_type:file.type,file_size:file.size});

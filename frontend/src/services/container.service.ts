@@ -14,8 +14,8 @@ export interface CreateContainerPayload {
   enable_money?: boolean;
   enable_tasks?: boolean;
   budget_target?: number | null;
-  budget_currency?: string;
-  recurrence_cadence?: 'weekly' | 'monthly' | 'quarterly' | 'yearly' | null;
+  budget_currency?: string | null;
+  recurrence_cadence?: 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom' | null;
   recurrence_days?: number | null;
   recurrence_start?: string | null;
   recurrence_end?: string | null;
@@ -68,6 +68,9 @@ export interface Container {
   recurrence_start: string | null;
   recurrence_end: string | null;
   carry_forward_unpaid: boolean;
+  // Added by the list endpoint only (backend container.service.js listContainers)
+  participant_count?: number;
+  total_confirmed_base?: number;
   created_by: string;
   created_at: string;
   updated_at: string;

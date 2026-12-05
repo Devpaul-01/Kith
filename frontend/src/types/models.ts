@@ -237,8 +237,9 @@ export interface Milestone {
     name: string;
     size: number;
     mime_type: string;
-    uploaded_by: string;
-    uploaded_at: string;
+    // Not returned by the timeline endpoint and not read by any milestone UI.
+    uploaded_by?: string;
+    uploaded_at?: string;
   }>;
   created_by?: string;
   created_at: string;

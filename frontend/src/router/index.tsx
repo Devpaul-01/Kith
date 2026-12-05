@@ -17,7 +17,7 @@ const Load = () => (
   </div>
 );
 
-const S = (C: React.LazyExoticComponent<() => JSX.Element>) => (
+const S = (C: React.LazyExoticComponent<() => JSX.Element | null>) => (
   <Suspense fallback={<Load />}>
     <C />
   </Suspense>
