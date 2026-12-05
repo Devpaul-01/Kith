@@ -43,7 +43,7 @@ beforeEach(() => {
   dataImpl = (auth) => (auth === 'Bearer NEW' ? { status: 200, body: { data: { ok: true } } } : { status: 401 });
   installAdapter();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('401 handling — silent session refresh', () => {
   it('refreshes via the cookie endpoint (no body), retries the call with the new token, and stores it', async () => {

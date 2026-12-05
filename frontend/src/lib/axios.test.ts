@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 
 const SECRETS = ['hunter2-PASSWORD', 'super-secret-refresh', 'IBAN-GB82WEST12345698765432', 'Bearer-token-abc', 'base_amount-4500.60'];
 
-let consoleSpies: Array<ReturnType<typeof vi.spyOn>>;
+let consoleSpies: Array<{ mock: { calls: unknown[][] } }>;
 const everythingLogged = () => JSON.stringify(consoleSpies.flatMap((s) => s.mock.calls));
 
 function respondWith(status: number, body: unknown, headers: Record<string, string> = {}) {

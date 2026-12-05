@@ -19,7 +19,7 @@ function setup(over: Record<string, unknown>) {
   render(<MemoryRouter initialEntries={['/app/dashboard']}><Spy /><NotificationItem notification={n} onClose={onClose} /></MemoryRouter>);
   return { onClose };
 }
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); });
 
 describe('<NotificationItem />', () => {
   it('a task notification opens the container\'s tasks page, marks it read and closes the drawer', async () => {

@@ -63,7 +63,8 @@ describe('WorkspaceGuard', () => {
 
   it('fetches the latest workspace/member data for the active workspace on mount', async () => {
     mockedUseWorkspaceStore.mockReturnValue({ activeWorkspaceId: 'ws-1', setWorkspace: vi.fn() });
-    mockedGet.mockResolvedValue({ workspace: { id: 'ws-1' }, current_member: { id: 'm-1' } });
+    // Partial fixtures: this test only cares that the call is made, not the record's shape.
+    mockedGet.mockResolvedValue({ workspace: { id: 'ws-1' }, current_member: { id: 'm-1' } } as never);
 
     renderAt('/app/workspace/ws-1');
 
@@ -75,7 +76,7 @@ describe('WorkspaceGuard', () => {
     mockedUseWorkspaceStore.mockReturnValue({ activeWorkspaceId: 'ws-1', setWorkspace });
     const workspace = { id: 'ws-1', name: 'Updated Name' };
     const current_member = { id: 'm-1', role: 'admin' };
-    mockedGet.mockResolvedValue({ workspace, current_member });
+    mockedGet.mockResolvedValue({ workspace, current_member } as never); // partial fixtures; only identity passthrough matters
 
     renderAt('/app/workspace/ws-1');
 

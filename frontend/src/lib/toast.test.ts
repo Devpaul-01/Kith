@@ -9,7 +9,7 @@ vi.mock('react-hot-toast', () => ({ default: toast }));
 
 import showToast from './toast';
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); });
 
 describe('showToast', () => {
   it('exposes info(), which the app calls (it used to be undefined -> TypeError)', () => {
