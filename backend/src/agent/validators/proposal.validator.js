@@ -22,6 +22,10 @@ const {
   participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
 } = require('../../validators/participant-update.validator');
 const {
+  targetSetSelectionSchema, targetSetContextSchema, targetSetArgumentsSchema, targetSetParametersSchema,
+  targetSetAfterSchema, targetSetResultSchema, targetSetParametersFromArgs, targetSetAfter, targetSetResultMatches, TARGET_SET_SUMMARY,
+} = require('../../validators/participant-target.validator');
+const {
   participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
   participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
@@ -811,6 +815,12 @@ const updateParticipantProposalSchema = z.object({
   summary: z.literal(PARTICIPANT_UPDATE_SUMMARY), parameters: participantUpdateParametersSchema,
   before: participantUpdateContextSchema, after: participantUpdateAfterSchema, expires_at: z.string().datetime(),
 }).strict();
+const setTargetProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('set_target'), tier: z.literal(4),
+  summary: z.literal(TARGET_SET_SUMMARY), parameters: targetSetParametersSchema,
+  before: targetSetContextSchema, after: targetSetAfterSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const addParticipantsBatchProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('add_participants_batch'), tier: z.literal(3),
   summary: z.literal(PARTICIPANT_BATCH_SUMMARY), parameters: participantBatchParametersSchema,
@@ -877,6 +887,7 @@ const proposalSchema = z.union([
   updateMemberProposalSchema,
   addParticipantsBatchProposalSchema,
   updateParticipantProposalSchema,
+  setTargetProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1074,6 +1085,15 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant update mismatch' });
   }
+  if (value.tool === 'set_target') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container_id
+        && value.parameters.participant_id === value.before.participant.participant_id
+        && JSON.stringify(value.after) === JSON.stringify(targetSetAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target mismatch' });
+  }
   if (value.tool === 'add_participants_batch') {
     let consistent = false;
     try {
@@ -1144,6 +1164,7 @@ const proposalResultSchema = z.union([
   participantAdditionRowSchema,
   participantBatchResultSchema,
   participantUpdateResultSchema,
+  targetSetResultSchema,
   selfLedgerResultSchema,
   ledgerConfirmationResultSchema,
   containerCreationResultSchema,
@@ -1275,6 +1296,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'update_participant'
       && !participantUpdateResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant update result mismatch' });
+  } else if (record.proposal.tool === 'set_target'
+      && !targetSetResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target result mismatch' });
   } else if (record.proposal.tool === 'add_participants_batch'
       && !participantBatchResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch result mismatch' });
@@ -1385,6 +1409,9 @@ const participantAdditionStatusFields = z.object({
 const participantUpdateStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('update_participant'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
 }).strict();
+const targetSetStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('set_target'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
+}).strict();
 const participantBatchStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants_batch'), container_id: z.string().uuid(),
   participant_ids: z.array(z.string().uuid()).min(1).max(10), workspace_member_ids: z.array(z.string().uuid()).min(1).max(10),
@@ -1479,6 +1506,11 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: participantUpdateResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
   'Participant update receipt target mismatch')),
+  ...incompleteStatuses.map((status) => targetSetStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => targetSetStatusFields.extend({
+    status: z.literal(status), result: targetSetResultSchema,
+  }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
+  'Target receipt target mismatch')),
   ...incompleteStatuses.map((status) => participantBatchStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => participantBatchStatusFields.extend({
     status: z.literal(status), result: participantBatchResultSchema,
@@ -1591,6 +1623,8 @@ module.exports = {
   participantUpdateTargetSchema, participantUpdateContextSchema, participantUpdateArgumentsSchema,
   participantUpdateParametersSchema, participantUpdateAfterSchema, participantUpdateResultSchema,
   participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
+  targetSetSelectionSchema, targetSetContextSchema, targetSetArgumentsSchema, targetSetParametersSchema,
+  targetSetAfterSchema, targetSetResultSchema, targetSetParametersFromArgs, targetSetAfter, targetSetResultMatches, TARGET_SET_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
