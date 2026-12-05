@@ -1386,6 +1386,157 @@ EXCEPTION
 END;
 $$;
 
+-- Reviewed cycle override: pauses an upcoming/open cycle or supersedes/replaces
+-- one member's current cycle target, then records the override row, in one
+-- transaction. See OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md.
+CREATE OR REPLACE FUNCTION public.apply_cycle_override_atomic(
+    p_workspace_id          uuid,
+    p_container_id          uuid,
+    p_cycle_id              uuid,
+    p_override_type         text,
+    p_member_id             uuid,     -- NULL for pause_pool
+    p_new_target            numeric,  -- adjust_target only
+    p_new_currency          text,     -- adjust_target only
+    p_reason                text,
+    p_set_by                uuid,
+    p_expected_cycle_status text,     -- reviewed cycle status ('upcoming' | 'open')
+    p_expected_target_id    uuid      -- reviewed current cycle target id (skip/adjust)
+) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public
+    AS $$
+DECLARE
+    v_actor       public.workspace_members;
+    v_container   public.containers;
+    v_cycle       public.container_cycles;
+    v_participant public.container_participants;
+    v_previous    public.contributor_targets;
+    v_new         public.contributor_targets;
+    v_override    public.pool_cycle_overrides;
+    v_paid        integer;
+BEGIN
+    IF p_override_type NOT IN ('pause_pool', 'skip_member', 'adjust_target') THEN
+        RAISE EXCEPTION 'INVALID_OVERRIDE_TYPE';
+    END IF;
+    IF p_override_type = 'pause_pool'
+       AND (p_member_id IS NOT NULL OR p_new_target IS NOT NULL OR p_new_currency IS NOT NULL
+            OR p_expected_target_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'INVALID_OVERRIDE_ARGUMENTS';
+    END IF;
+    IF p_override_type = 'skip_member'
+       AND (p_member_id IS NULL OR p_new_target IS NOT NULL OR p_new_currency IS NOT NULL
+            OR p_expected_target_id IS NULL) THEN
+        RAISE EXCEPTION 'INVALID_OVERRIDE_ARGUMENTS';
+    END IF;
+    IF p_override_type = 'adjust_target'
+       AND (p_member_id IS NULL OR p_new_target IS NULL OR p_new_target <= 0
+            OR p_new_currency IS NULL OR p_expected_target_id IS NULL) THEN
+        RAISE EXCEPTION 'INVALID_OVERRIDE_ARGUMENTS';
+    END IF;
+
+    -- Lock order: actor -> container -> cycle -> participant -> target row.
+    SELECT * INTO v_actor FROM public.workspace_members
+     WHERE id = p_set_by AND workspace_id = p_workspace_id AND role = 'admin'
+       AND is_active = true AND is_proxy = false AND deleted_at IS NULL
+       FOR SHARE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'actor_not_admin'); END IF;
+
+    SELECT * INTO v_container FROM public.containers
+     WHERE id = p_container_id AND workspace_id = p_workspace_id AND deleted_at IS NULL
+       AND container_type = 'recurring' AND status = 'active'
+       FOR SHARE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'container_not_eligible'); END IF;
+
+    SELECT * INTO v_cycle FROM public.container_cycles
+     WHERE id = p_cycle_id AND container_id = p_container_id
+       FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'cycle_not_found'); END IF;
+    IF v_cycle.status IS DISTINCT FROM p_expected_cycle_status
+       OR v_cycle.status NOT IN ('upcoming', 'open') THEN
+        RETURN jsonb_build_object('applied', false, 'reason', 'cycle_changed');
+    END IF;
+
+    IF p_override_type = 'pause_pool' THEN
+        SELECT count(*) INTO v_paid FROM public.ledger_entries
+         WHERE cycle_id = p_cycle_id AND status IN ('confirmed', 'resolved');
+        IF v_paid > 0 THEN RETURN jsonb_build_object('applied', false, 'reason', 'cycle_has_paid_entries'); END IF;
+
+        UPDATE public.container_cycles SET status = 'skipped'
+         WHERE id = p_cycle_id RETURNING * INTO v_cycle;
+    ELSE
+        SELECT * INTO v_participant FROM public.container_participants
+         WHERE container_id = p_container_id AND workspace_member_id = p_member_id
+           AND money_enabled = true
+           FOR SHARE;
+        IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'participant_not_eligible'); END IF;
+
+        SELECT * INTO v_previous FROM public.contributor_targets
+         WHERE container_participant_id = v_participant.id AND cycle_id = p_cycle_id AND is_current = true
+           FOR UPDATE;
+        IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'no_cycle_target'); END IF;
+        IF v_previous.id IS DISTINCT FROM p_expected_target_id THEN
+            RETURN jsonb_build_object('applied', false, 'reason', 'target_changed');
+        END IF;
+
+        IF p_override_type = 'skip_member' THEN
+            SELECT count(*) INTO v_paid FROM public.ledger_entries
+             WHERE cycle_id = p_cycle_id AND contributor_id = p_member_id AND status IN ('confirmed', 'resolved');
+            IF v_paid > 0 THEN RETURN jsonb_build_object('applied', false, 'reason', 'member_has_paid_entries'); END IF;
+        END IF;
+
+        UPDATE public.contributor_targets
+           SET is_current = false, superseded_at = now()
+         WHERE id = v_previous.id
+         RETURNING * INTO v_previous;
+
+        IF p_override_type = 'adjust_target' THEN
+            INSERT INTO public.contributor_targets (
+                container_participant_id, container_id, workspace_member_id, cycle_id,
+                target_amount, target_currency, due_date, is_current, set_by)
+            VALUES (
+                v_previous.container_participant_id, p_container_id, p_member_id, p_cycle_id,
+                p_new_target, p_new_currency, v_previous.due_date, true, p_set_by)
+            RETURNING * INTO v_new;
+
+            UPDATE public.contributor_targets SET superseded_by = v_new.id
+             WHERE id = v_previous.id RETURNING * INTO v_previous;
+        END IF;
+    END IF;
+
+    INSERT INTO public.pool_cycle_overrides (
+        container_id, cycle_start, override_type, member_id, new_target, new_currency, reason, created_by)
+    VALUES (
+        p_container_id, v_cycle.cycle_start, p_override_type,
+        CASE WHEN p_override_type = 'pause_pool' THEN NULL ELSE p_member_id END,
+        CASE WHEN p_override_type = 'adjust_target' THEN p_new_target ELSE NULL END,
+        CASE WHEN p_override_type = 'adjust_target' THEN p_new_currency ELSE NULL END,
+        p_reason, p_set_by)
+    RETURNING * INTO v_override;
+
+    RETURN jsonb_build_object(
+        'applied', true,
+        'override', to_jsonb(v_override),
+        'cycle', to_jsonb(v_cycle),
+        'previous_target', CASE WHEN v_previous.id IS NULL THEN NULL ELSE to_jsonb(v_previous) END,
+        'new_target', CASE WHEN v_new.id IS NULL THEN NULL ELSE to_jsonb(v_new) END);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.apply_cycle_override_atomic(uuid, uuid, uuid, text, uuid, numeric, text, text, uuid, text, uuid) FROM PUBLIC;
+DO $$
+DECLARE v_role text;
+BEGIN
+    FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_role) THEN
+            EXECUTE format('REVOKE ALL ON FUNCTION public.apply_cycle_override_atomic(uuid, uuid, uuid, text, uuid, numeric, text, text, uuid, text, uuid) FROM %I', v_role);
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT EXECUTE ON FUNCTION public.apply_cycle_override_atomic(uuid, uuid, uuid, text, uuid, numeric, text, text, uuid, text, uuid) TO service_role;
+    END IF;
+END;
+$$;
+
 -- Reviewed dispute raise: the ordinary RPC requires its ledger transition; the
 -- reviewed RPC re-validates and locks workspace -> actor -> container -> entry
 -- and compares the exact approved snapshot. See DISPUTE_RAISE_SCHEMA_PROPOSAL.md.
