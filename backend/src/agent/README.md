@@ -93,6 +93,9 @@ assignee_id }`) enables Tier 3 `reassign_task` with no arguments. The task and
 the new assignee are both part of the explicit selection; the model supplies
 nothing. See [task reassignment](PROPOSALS.md#task-reassignment).
 
+`selected_invite_creation` enables the admin-only Tier 3 `create_invite` (7-day link, shown once
+in the approval response only, never stored or visible to the model).
+
 `selected_ledger_on_behalf` enables the admin-only Tier 4 `record_contribution_for_member`:
 a base-currency contribution recorded for another member of an active event container,
 confirmed immediately (stated on the card), proxy members only by their manager, with a
