@@ -14,7 +14,7 @@ const {
   buildTaskCreationState, taskCreationState,
 } = require('../validators/task-creation.validator');
 const {
-  taskReassignCallerSchema, taskReassignContextSchema, taskReassignReadRowSchema,
+  taskReassignCallerSchema, taskReassignAssigneeSchema, taskReassignContextSchema, taskReassignReadRowSchema,
   taskReassignResultSchema, taskReassignRowSchema,
 } = require('../validators/task-reassign.validator');
 const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
@@ -377,16 +377,16 @@ async function reassignRead(operation) {
   return response.data ?? null;
 }
 
-/** The assignee must be an active non-proxy member participating in the container with tasks enabled. */
+/** The assignee must be an active member (a proxy member included) participating in the container with tasks enabled. */
 async function readReassignAssignee({ workspaceId, containerId, assigneeId }) {
   const member = await reassignRead(() => supabaseAdmin.from('workspace_members')
     .select('id, workspace_id, display_name, role, is_active, is_proxy, updated_at, deleted_at')
     .eq('id', assigneeId).eq('workspace_id', workspaceId).eq('is_active', true)
-    .eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+    .is('deleted_at', null).maybeSingle());
   if (member === null) throw new NotFoundError('Assigned member not found');
   if (member.id !== assigneeId || member.workspace_id !== workspaceId || member.deleted_at !== null) throw reassignUnavailable();
-  if (member.is_active !== true || member.is_proxy !== false || !['member', 'admin'].includes(member.role)) {
-    throw new BusinessRuleError('Task assignment requires an active non-proxy workspace member');
+  if (member.is_active !== true || typeof member.is_proxy !== 'boolean' || !['member', 'admin'].includes(member.role)) {
+    throw new BusinessRuleError('Task assignment requires an active workspace member');
   }
   const participant = await reassignRead(() => supabaseAdmin.from('container_participants')
     .select('id, container_id, workspace_member_id, tasks_enabled, added_at')
@@ -433,7 +433,7 @@ async function getTaskReassignmentContext({ workspaceId, containerId, taskId, as
     throw new BusinessRuleError('Only pending or overdue unconfirmed tasks can be reassigned');
   }
   const { member, participant } = await readReassignAssignee({ workspaceId, containerId, assigneeId });
-  const assignee = taskCreationAssigneeSchema.safeParse({
+  const assignee = taskReassignAssigneeSchema.safeParse({
     member_id: member.id, display_name: member.display_name, member_role: member.role,
     is_active: member.is_active, is_proxy: member.is_proxy, member_updated_at: member.updated_at,
     participant_id: participant.id, participant_added_at: participant.added_at, tasks_enabled: participant.tasks_enabled,
