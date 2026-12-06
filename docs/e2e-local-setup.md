@@ -1,126 +1,142 @@
 # Running the Playwright E2E suite locally
 
-The E2E suite (`frontend/e2e/`) drives the real frontend against a real
-running backend and a real Supabase-compatible stack — no mocks, no
-seeded-JWT auth bypass. Signup and login go through the actual UI forms
-and the actual GoTrue-compatible auth flow.
+The suite in `frontend/e2e/` drives the real frontend in a real browser against
+the real backend, a real Postgres database and a real Redis. Sign-up and
+sign-in go through the actual forms and the actual auth flow. Nothing in it
+mocks an API response.
 
-## Why not `docker-compose.test.yml`?
+The one thing that is stood in for is the language model (Groq): see
+"What is not real" below.
 
-That setup is correct for the backend's own unit/integration tests,
-but it starts bare PostgREST with no Supabase API gateway in front of
-it, so `supabase-js`'s `/rest/v1/*` requests 404. It also has no auth
-service at all (GoTrue), so a real signup/login round-trip isn't
-possible against it. The integration tests work around this by mocking
-`supabaseAdmin.auth.getUser()` — fine for testing backend logic in
-isolation, not fine for an E2E suite that needs the real thing.
+## What you need
 
-## What this setup uses instead
+- Node 20+, Postgres 16 (server and `psql`), `redis-server` and `redis-cli`
+- Chromium. If Playwright's own download is blocked, point
+  `PLAYWRIGHT_CHROMIUM_PATH` at any Chromium binary; otherwise run
+  `npx playwright install chromium` once.
 
-[`@supabase/lite`](https://www.npmjs.com/package/@supabase/lite) — an
-official, npm-distributed local Supabase implementation (PostgREST and
-GoTrue compatible, backed by an embedded Postgres via `pglite`) that
-`supabase-js` can talk to exactly as it would talk to a hosted Supabase
-project. One process gives you Postgres + REST + Auth together.
+The tests read the database with `psql` and clear rate-limit keys with
+`redis-cli`, so both must be on `PATH`.
 
-### 1. Set up the local Supabase stack
+## 1. A local Supabase-compatible API in front of Postgres
 
-```bash
-mkdir -p e2e-local && cd e2e-local
-npm init -y
-npm install @supabase/lite
-npx lite init --pglite       # generates ./supabase and a fresh .env with API keys
-```
-
-Copy the real schema in and generate a migration from it:
+The app talks to Supabase (auth + REST). Locally,
+[`@supabase/lite`](https://www.npmjs.com/package/@supabase/lite) provides those
+two APIs on top of an ordinary Postgres server.
 
 ```bash
-cp ../migrations/001_schema.sql ./supabase/schemas/schema.sql
-npx lite db diff -f kith_schema
-npx lite migration up
+# A Postgres server on port 54322 with an empty database
+initdb -D ./pgdata && pg_ctl -D ./pgdata -o "-p 54322 -c listen_addresses=127.0.0.1" start
+createdb -h 127.0.0.1 -p 54322 -U postgres kith_e2e
+
+# The API layer
+mkdir e2e-local && cd e2e-local
+npm init -y && npm install @supabase/lite@0.11.0
+npx lite init                     # writes ./supabase and ./.env with fresh local keys
 ```
 
-Start it:
+In `e2e-local/supabase/config.toml` set the database to your server instead of
+the embedded one:
+
+```toml
+[db]
+driver = "postgres"
+url = "postgres://postgres@127.0.0.1:54322/kith_e2e"
+```
+
+Start it once so it creates its `auth` schema, then load the app schema and
+the test adapter (section 4), and restart it:
 
 ```bash
-npx lite start
-# ➜ Server running on http://127.0.0.1:54321
-# ➜ Publishable key    sb_publishable_...
-# ➜ Secret key         sb_secret_...
+npx lite start &                                    # http://127.0.0.1:54321
+psql postgres://postgres@127.0.0.1:54322/kith_e2e -v ON_ERROR_STOP=1 -f ../migrations/001_schema.sql
+psql postgres://postgres@127.0.0.1:54322/kith_e2e -v ON_ERROR_STOP=1 -f ../frontend/e2e/support/local-db-adapter.sql
+# stop and start `lite` again
 ```
 
-Keep the printed keys — you'll need them for both the backend and
-frontend `.env` files below.
+The embedded `pglite` driver is not used: it does not ship `pg_trgm`, which the
+schema needs.
 
-If `lite start` crashes with a pglite `RuntimeError: Aborted()`, it's
-almost always a stale lock from an unclean shutdown. Remove
-`./supabase/.temp/data/postmaster.pid` and start it again; your schema
-and data are untouched.
+The keys `lite init` writes to `e2e-local/.env` are local-only. Do not reuse
+them anywhere else, and do not commit them.
 
-### 2. Point the backend at it
+## 2. Backend
 
-In `backend/.env`:
+Create `backend/.env` from `backend/.env.example` with:
 
 ```
+NODE_ENV=development
+PORT=3000
 SUPABASE_URL=http://127.0.0.1:54321
-SUPABASE_ANON_KEY=<the publishable key printed above>
-SUPABASE_SERVICE_ROLE_KEY=<the secret key printed above>
-REDIS_URL=redis://localhost:6379/0
-# ...the rest of backend/.env.example
+SUPABASE_ANON_KEY=<publishable key from e2e-local/.env>
+SUPABASE_SERVICE_ROLE_KEY=<secret key from e2e-local/.env>
+REDIS_URL=redis://127.0.0.1:6379
+FRONTEND_URL=http://localhost:5173
+GROQ_API_KEY=test-key-not-used        # the scripted model answers instead
 ```
 
-Start Redis and the backend as usual (`node src/start-all.js` or
-`npm run dev`).
-
-### 3. Point the frontend at it
-
-In `frontend/.env`:
-
-```
-VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_ANON_KEY=<the same publishable key>
-VITE_API_BASE_URL=http://localhost:3000
-```
-
-Start it: `npm run dev` (serves on `http://localhost:5173`).
-
-### 4. Get a Chromium binary, if Playwright's own download is blocked
-
-In network-restricted environments (some CI runners, sandboxes),
-`npx playwright install` can't reach Playwright's browser CDN. If
-that's the case:
+Start it with the test-only preloads (section 4). Both refuse to load when
+`NODE_ENV=production`, and the database one refuses any non-local database URL:
 
 ```bash
-npm install -D @sparticuz/chromium
-node -e "require('@sparticuz/chromium').default.executablePath().then(console.log)"
+cd backend
+NODE_OPTIONS="--require ../frontend/e2e/support/local-db-adapter.cjs --require ../frontend/e2e/support/scripted-model.cjs" \
+  node src/start-all.js
+curl localhost:3000/health          # {"status":"ok","db":"connected","redis":"connected",...}
 ```
 
-That prints a path to a real, working Chromium binary (extracted from
-the npm package on first use). Pass it to the test run:
-
-```bash
-PLAYWRIGHT_CHROMIUM_PATH=/path/from/above npx playwright test
-```
-
-If your environment *can* reach Playwright's CDN, skip this — just run
-`npx playwright install chromium` once and leave
-`PLAYWRIGHT_CHROMIUM_PATH` unset.
-
-### 5. Run the suite
+## 3. Frontend and tests
 
 ```bash
 cd frontend
-npx playwright test
+VITE_API_BASE_URL=http://localhost:3000 \
+VITE_SUPABASE_URL=http://127.0.0.1:54321 \
+VITE_SUPABASE_ANON_KEY=<publishable key> \
+  npx vite --port 5173 --strictPort &
+
+npx playwright test                       # everything (desktop + phone projects)
+npx playwright test e2e/ledger.spec.ts    # one file
+npx playwright test --project=mobile      # phone-sized screens only (Pixel 7, 390x844)
 ```
 
-## Known gaps in this local stack
+Optional variables: `E2E_BASE_URL`, `E2E_API_URL`, `E2E_DATABASE_URL`
+(default `postgres://postgres@127.0.0.1:54322/kith_e2e`), `E2E_REDIS_URL`,
+`E2E_KEEP_DATA=1` (keep the data after the run, to inspect it).
 
-- `@supabase/lite` is alpha software and its relationship-embedding
-  resolver behaves slightly differently from real PostgREST in at
-  least one case we found (see the PGRST201 fixes in
-  `backend/src/services/*.js`) — those turned out to be real bugs
-  confirmed against PostgREST's documented behavior, not artifacts of
-  this tool, but worth knowing this stack is a close approximation,
-  not a bit-for-bit match to hosted Supabase.
-- OAuth providers (Google sign-in, etc.) aren't exercised by this
-  setup.
+Setup refuses to run unless the database is local, and the run's data is
+removed at the end by truncating that dedicated database. Every test creates
+its own users and workspace, so tests do not depend on each other.
+
+Failures keep a screenshot and a trace under `frontend/test-results/`
+(`npx playwright show-trace <trace.zip>`).
+
+### The suite is slow on purpose
+
+The API limits each address to 200 requests a minute (and sign-in to 5), and
+the whole suite comes from one address. The backend also keeps its own count in
+memory, which clearing Redis cannot reset. `e2e/support/env.ts` therefore waits
+for the window to reset when fewer than 120 requests remain, instead of
+changing the limits. Expect the full suite to take about 15–20 minutes.
+
+## 4. What is not real
+
+These exist only for test runs and are never loaded by the app itself.
+
+- **Language model.** `e2e/support/scripted-model.cjs` answers requests to
+  Groq's chat endpoint from fixed rules. It only decides which tool to call;
+  the tool then runs for real against the real database. Tests therefore show
+  that the page, stream, approval flow, permissions and saved state work. They
+  say nothing about how the live model behaves.
+- **Database stand-in differences.** `@supabase/lite` 0.11.0 differs from
+  PostgREST in three places, handled without changing app code:
+  `local-db-adapter.cjs` names the one relationship used for the
+  `workspaces` embed and rewrites timestamps to ISO 8601, and
+  `local-db-adapter.sql` unwraps jsonb RPC arguments that the stand-in encodes
+  twice. None of the three has been checked against a real PostgREST server.
+  A passing run does not prove them.
+- **Google sign-in** and other OAuth providers are not exercised.
+
+## Using the unit and integration tests instead
+
+`docker-compose.test.yml` suits the backend's own integration tests. It has no
+auth service, so it cannot run this suite.

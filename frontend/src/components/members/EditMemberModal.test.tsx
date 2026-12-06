@@ -24,7 +24,7 @@ const savedPayload = async () => {
 };
 
 describe('EditMemberModal', () => {
-  beforeEach(() => vi.mocked(memberService.update).mockClear());
+  beforeEach(() => { vi.mocked(memberService.update).mockClear(); });
 
   it.each([true, false])('keeps the status when it was not touched (active: %s)', async (isActive) => {
     renderModal(isActive);

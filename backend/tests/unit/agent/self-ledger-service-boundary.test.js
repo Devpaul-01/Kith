@@ -434,7 +434,9 @@ describe('self contribution insertion and post-insert outcomes', () => {
       confirmed_at: '2026-11-14T12:01:00.000Z' });
     db.mockResponses(
       { data: null, error: null }, { data: participantRow(), error: null },
-      { data: { is_proxy: false }, error: null }, { data: entry, error: null },
+      { data: { is_proxy: false }, error: null },
+      { data: null, error: null }, // no recent matching contribution
+      { data: entry, error: null },
     );
     await expect(ledger.createEntry(parameters({
       isAdmin: true, selfSubmission: undefined, idempotencyKey: 'http-key',
@@ -447,6 +449,33 @@ describe('self contribution insertion and post-insert outcomes', () => {
     expect(queries('workspaces')).toEqual([]);
     expect(notification.send).not.toHaveBeenCalled();
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: AUDIT_ACTIONS.LEDGER_CONFIRMED }));
+  });
+
+  it('still warns about a recent matching contribution when the submission carries a key', async () => {
+    db.mockResponses(
+      { data: null, error: null }, { data: participantRow(), error: null },
+      { data: { is_proxy: false }, error: null },
+      { data: { id: 'earlier-entry' }, error: null },
+    );
+    await expect(ledger.createEntry(parameters({
+      isAdmin: true, selfSubmission: undefined, idempotencyKey: 'http-key',
+      data: submissionData({ original_amount: 5000, base_amount: 5000 }),
+    }))).rejects.toMatchObject({ statusCode: 409, details: { existing_entry_id: 'earlier-entry' } });
+    expect(db.builder.insert).not.toHaveBeenCalled();
+  });
+
+  it('skips that warning when the caller forces the submission', async () => {
+    const entry = storedEntry({ status: 'confirmed', confirmed_by: actor.member.id,
+      confirmed_at: '2026-11-14T12:01:00.000Z' });
+    db.mockResponses(
+      { data: null, error: null }, { data: participantRow(), error: null },
+      { data: { is_proxy: false }, error: null }, { data: entry, error: null },
+    );
+    await expect(ledger.createEntry(parameters({
+      isAdmin: true, selfSubmission: undefined, idempotencyKey: 'http-key', force: true,
+      data: submissionData({ original_amount: 5000, base_amount: 5000 }),
+    }))).resolves.toEqual({ entry, idempotent: false });
+    expect(db.builder.insert).toHaveBeenCalledTimes(1);
   });
 
   it.each([
