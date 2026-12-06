@@ -1171,6 +1171,11 @@ An admin's verified current `selected_participant_target` (a container and one o
 its money-enabled participants) adds Tier 4 `set_target`, which takes only an
 amount and an optional due date; the currency is always the workspace base
 currency. See [target setting](PROPOSALS.md#target-setting).
+An admin's verified current `selected_cycle_override` (a recurring pool's upcoming or
+open cycle, optionally with one participant who has a current target in it) adds
+Tier 4 `override_cycle`, which takes only `override_type`, a required `reason` and,
+for `adjust_target`, an `amount` in the workspace base currency. See
+[cycle overrides](PROPOSALS.md#cycle-overrides).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).

@@ -1597,7 +1597,7 @@ only `amount` and, if asked, `due_date`. It reuses the existing
   are untouched, and the card and receipt state how many there are. The tool never
   claims that an already-generated cycle target changed. Ledger entries,
   payments and amounts owed are unaffected. Cycle overrides are a separate tool
-  (`override_cycle`, not built here).
+  (`override_cycle`, see [cycle overrides](#cycle-overrides)).
 - **Execution:** `setReviewedTarget` re-reads the whole context and compares it
   with the card (a difference is a definite conflict), then calls the RPC. The RPC
   has no version token, so its own answer is certified afterwards: the new row must
@@ -1612,6 +1612,72 @@ only `amount` and, if asked, `due_date`. It reuses the existing
   the same participant's target in the same instant can both succeed; the loser's
   certification fails and its receipt is indeterminate, so nothing is claimed
   falsely. A strict DB-side check would need an RPC change that is not made here.
+
+## Cycle overrides
+
+`override_cycle` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that applies one override to **one existing upcoming or open
+cycle** of an active recurring pool. The cycle (and, for member overrides, the
+participant) come only from
+`selected_cycle_override: { container_id, cycle_id, participant_id? }`; the model
+supplies only `override_type`, `reason` and, for `adjust_target`, `amount`. It
+uses the new transactional RPC `apply_cycle_override_atomic`, from the
+[approved schema patch](OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md) (applied to
+`migrations/001_schema.sql`; **not deployed**, and not validated against a local
+Postgres here).
+
+| `override_type` | Needs | Real effect | Rejected when |
+|---|---|---|---|
+| `pause_pool` | no participant selected | the cycle becomes `skipped`; its generated member targets and ledger entries are kept | any entry in the cycle is `confirmed` or `resolved` |
+| `skip_member` | a participant with a current cycle target | that member's current target for the cycle is superseded and **not** replaced | the member has a `confirmed`/`resolved` entry in the cycle |
+| `adjust_target` | a participant with a current cycle target | that target is superseded and replaced by `amount` in the workspace base currency, with the **same due date** | the amount equals the stored base-currency target (no-op) |
+
+- **Input:** `reason` is required (1-500 trimmed characters, no control or lone
+  surrogate characters) and is stored on the override row and shown on the card.
+  `amount` is positive with at most two decimals, required for `adjust_target`
+  and rejected otherwise. The currency is derived from the workspace and is never
+  accepted from the model. The model cannot supply a member, cycle, pool or
+  currency. Foreign-currency overrides are unavailable.
+- **Eligibility:** a current non-proxy admin; an active, non-deleted recurring
+  container; a cycle of that container in `upcoming` or `open` status. For member
+  overrides: a money-enabled participant whose workspace member is active and not
+  deleted, who has a **current target row for that cycle** (the tool never
+  creates a target for a cycle that has none). A legacy foreign-currency previous
+  target is shown as stored and may be adjusted. `adjust_target` is allowed even
+  when the member has paid.
+- **Card:** `before` is the container, the cycle (number, dates, status and the
+  cycle-wide paid-entry count) and the participant with the exact current cycle
+  target and the member's paid-entry count. `after` states the override type, the
+  cycle status before and after, the `previous_target` exactly as stored, the
+  `new_target` (adjust only), the reason and an `effect`
+  (`cycle_skipped_member_targets_kept`, `member_target_removed` or
+  `member_target_replaced`).
+- **What it does not change:** the base target (use `set_target`), ledger entries,
+  payments, other cycles and other members. A pause does not remove or alter the
+  cycle's generated member targets. The card never claims a generated target
+  changed unless it is the one superseded or replaced. Pausing is not reversible
+  through the agent or the API.
+- **Execution:** `applyReviewedCycleOverride` re-reads the whole context and
+  compares it with the card (a difference is a definite conflict), then calls the
+  RPC with the reviewed cycle status and reviewed target id. In one transaction the
+  RPC locks actor, container, cycle, participant and target rows, re-checks the
+  expected status, target id and paid-entry rules, performs the cycle flip or the
+  supersede/replace and inserts the `pool_cycle_overrides` row. `applied: false`
+  with a known reason wrote nothing and is a definite conflict. A successful answer
+  is certified against the card (override, cycle, superseded and replacement rows,
+  authorship, amounts, due date); a result that cannot be certified is audited as
+  `outcome: unverified`, is indeterminate and is never retried. A required
+  `cycle.override_applied` audit (target `container_cycle`) follows a certified
+  write.
+- **Existing behaviour that is unchanged:** the HTTP `overrideCycle` still only
+  stores an override row (and pauses). `generateCycles` reads overrides only when it
+  creates a new cycle, so a stored `skip_member`/`adjust_target` row never changed
+  an existing cycle before; this tool changes the target rows directly instead.
+- **Tests:** validator, service-boundary, proposal-lifecycle, scripted-loop, JSON
+  and SSE route, and loop-check suites run in the unit project. The RPC's row
+  locking and rollback are covered by
+  `tests/integration/database/cycle-override-atomic.test.js`, which needs real
+  Postgres and has **not been run**.
 
 ## Batch participant additions
 
