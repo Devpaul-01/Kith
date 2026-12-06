@@ -14,6 +14,10 @@ const {
   buildTaskCreationState, taskCreationState,
 } = require('../validators/task-creation.validator');
 const {
+  taskBulkContextSchema, taskBulkRowSchema, taskBulkResultSchema, taskBulkCallerSchema, reviewedTaskBulkCreationSchema,
+  taskBulkParametersSchema, taskBulkId, taskBulkRowState, taskBulkState, TASK_BULK_MAX,
+} = require('../validators/task-bulk-creation.validator');
+const {
   taskReassignCallerSchema, taskReassignAssigneeSchema, taskReassignContextSchema, taskReassignReadRowSchema,
   taskReassignResultSchema, taskReassignRowSchema,
 } = require('../validators/task-reassign.validator');
@@ -680,7 +684,136 @@ async function adminConfirmTask({ workspaceId, containerId, taskId, note, actorM
   return updated;
 }
 
-async function bulkCreateTasks({ workspaceId, containerId, tasks, actorMemberId, actorDisplayName }) {
+/** Fresh eligibility for the selected task container and the exact set of selectable assignees. */
+async function getTaskBulkCreationContext({ workspaceId, containerId, assigneeIds = [], callerId, userId, isAdmin }) {
+  if (!taskBulkCallerSchema.safeParse({ workspaceId, containerId, assigneeIds, callerId, userId, isAdmin }).success) {
+    throw new ValidationError('Invalid bulk task creation context');
+  }
+  // The single-task context supplies every workspace, admin and container guard.
+  const { assignee: _assignee, task: _task, ...base } = await getTaskCreationContext({
+    workspaceId, containerId, assigneeId: null, callerId, userId, isAdmin });
+  const listOperation = async (operation) => {
+    try {
+      const response = await operation();
+      if (!response || response.error !== null || !Array.isArray(response.data)) throw taskCreationUnavailable();
+      return response.data;
+    } catch { throw taskCreationUnavailable(); }
+  };
+  let assignees = [];
+  if (assigneeIds.length > 0) {
+    const members = await listOperation(() => supabaseAdmin.from('workspace_members')
+      .select('id, workspace_id, display_name, role, is_active, is_proxy, updated_at, deleted_at')
+      .eq('workspace_id', workspaceId).in('id', assigneeIds).eq('is_active', true)
+      .eq('is_proxy', false).is('deleted_at', null));
+    const memberById = new Map(members.map((member) => [member?.id, member]));
+    if (memberById.size !== members.length || members.some((member) => !assigneeIds.includes(member?.id))) {
+      throw taskCreationUnavailable();
+    }
+    if (assigneeIds.some((id) => !memberById.has(id))) throw new NotFoundError('Assigned member not found');
+    const participants = await listOperation(() => supabaseAdmin.from('container_participants')
+      .select('id, container_id, workspace_member_id, tasks_enabled, added_at')
+      .eq('container_id', containerId).in('workspace_member_id', assigneeIds));
+    const participantByMember = new Map(participants.map((row) => [row?.workspace_member_id, row]));
+    if (participantByMember.size !== participants.length
+        || participants.some((row) => row?.container_id !== containerId || !assigneeIds.includes(row?.workspace_member_id))) {
+      throw taskCreationUnavailable();
+    }
+    assignees = assigneeIds.map((id) => {
+      const member = memberById.get(id);
+      const participant = participantByMember.get(id);
+      if (member.workspace_id !== workspaceId || member.deleted_at !== null) throw taskCreationUnavailable();
+      if (member.is_active !== true || member.is_proxy !== false || !['member', 'admin'].includes(member.role)) {
+        throw new BusinessRuleError('Task assignment requires an active non-proxy workspace member');
+      }
+      if (!participant) throw new BusinessRuleError('Every assigned member must participate in the selected container');
+      if (participant.tasks_enabled !== true) throw new BusinessRuleError('Task tracking must be enabled for every assigned participant');
+      const selected = taskCreationAssigneeSchema.safeParse({
+        member_id: member.id, display_name: member.display_name, member_role: member.role,
+        is_active: member.is_active, is_proxy: member.is_proxy, member_updated_at: member.updated_at,
+        participant_id: participant.id, participant_added_at: participant.added_at, tasks_enabled: participant.tasks_enabled,
+      });
+      if (!selected.success) throw taskCreationUnavailable();
+      return selected.data;
+    });
+  }
+  const context = taskBulkContextSchema.safeParse({ ...base, assignees });
+  if (!context.success) throw taskCreationUnavailable();
+  return context.data;
+}
+
+/**
+ * Opt-in atomic reviewed batch: exactly the reviewed rows are created with ONE multi-row INSERT
+ * (a single SQL statement, so all rows or none). Row IDs are fixed by the proposal. Any response
+ * that cannot be certified row by row is uncertain and is never replayed or claimed as failure.
+ * The ordinary bulk endpoint is unchanged and keeps its per-row partial-success behavior.
+ */
+async function createReviewedTaskBatch({ workspaceId, containerId, tasks, actorMemberId, actorDisplayName, actorCtx, reviewedCreation }) {
+  const reviewed = reviewedTaskBulkCreationSchema.safeParse(reviewedCreation);
+  const requested = taskBulkParametersSchema.safeParse({ container_id: containerId, tasks });
+  if (!reviewed.success || !requested.success) throw new ValidationError('Valid reviewed task batch details are required');
+  if (!reviewed.data.isAdmin) throw new ForbiddenError('Only workspace admins can create tasks');
+  const { expected, proposalId, userId, isAdmin } = reviewed.data;
+  const assigneeIds = expected.assignees.map((assignee) => assignee.member_id);
+  if (expected.workspace_id !== workspaceId || expected.container_id !== containerId || expected.actor_member_id !== actorMemberId
+      || requested.data.tasks.length > TASK_BULK_MAX
+      || requested.data.tasks.some((row) => row.assigned_to !== null && !assigneeIds.includes(row.assigned_to))) {
+    throw new ForbiddenError('Task creation must use the reviewed workspace, container, assignees and admin');
+  }
+  let current;
+  try {
+    current = await getTaskBulkCreationContext({ workspaceId, containerId, assigneeIds, callerId: actorMemberId, userId, isAdmin });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed task creation is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(expected)) throw new ConflictError('Task creation eligibility changed since review');
+
+  const planned = requested.data.tasks.map((data, index) => taskBulkRowState({
+    data, containerId, taskId: taskBulkId(proposalId, index), index, actorMemberId }));
+  const createdAt = new Date().toISOString();
+  let inserted;
+  try {
+    const response = await supabaseAdmin.from('container_tasks')
+      .insert(planned.map(({ task_id: id, ...values }) => ({ id, ...values, created_at: createdAt, updated_at: createdAt })))
+      .select();
+    if (!response || response.error !== null || !Array.isArray(response.data)) throw taskCreationUnavailable();
+    inserted = response.data;
+  } catch { throw taskCreationUnavailable(); }
+  // INSERT uncertainty, including a primary-key conflict, must retain the execution claim.
+  const byId = new Map(inserted.map((row) => [row?.id, row]));
+  const rows = planned.map((plan) => taskBulkRowSchema.safeParse(taskBulkState(byId.get(plan.task_id))));
+  if (inserted.length !== planned.length || byId.size !== planned.length
+      || rows.some((row, index) => !row.success || Date.parse(row.data.created_at) !== Date.parse(createdAt)
+        || Date.parse(row.data.updated_at) !== Date.parse(createdAt)
+        || Object.keys(planned[index]).some((field) => JSON.stringify(row.data[field]) !== JSON.stringify(planned[index][field])))) {
+    throw taskCreationUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, actorUserId: userId, actorMemberId,
+      action: AUDIT_ACTIONS.TASKS_BULK_CREATED, targetType: 'container', targetId: containerId,
+      metadata: { created_count: planned.length, task_ids: planned.map((plan) => plan.task_id),
+        agent_initiated: true, proposal_id: proposalId }, required: true });
+  } catch { throw taskCreationUnavailable(); }
+  for (const plan of planned) {
+    if (plan.assigned_to === null) continue;
+    try {
+      await notification.send({ type: 'task_assigned', workspaceId, recipientIds: [plan.assigned_to],
+        referenceType: 'task', referenceId: plan.task_id, variables: { actor: actorDisplayName, task_title: plan.title },
+        dedupKey: `task_assigned:${plan.task_id}` });
+    } catch (err) {
+      logger.warn('Bulk task assignment notification unavailable', { workspaceId, taskId: plan.task_id, errorCode: err?.code });
+    }
+  }
+  return { tasks: rows.map((row) => row.data) };
+}
+
+async function bulkCreateTasks({ workspaceId, containerId, tasks, actorMemberId, actorDisplayName, actorCtx, reviewedCreation }) {
+  if (reviewedCreation !== undefined) {
+    return createReviewedTaskBatch({ workspaceId, containerId, tasks, actorMemberId, actorDisplayName, actorCtx, reviewedCreation });
+  }
+  // Ordinary HTTP callers keep the existing per-row partial-success behavior.
   const created = [];
   const failed  = [];
 
@@ -784,6 +917,7 @@ module.exports = {
   getTask,
   createTask,
   getTaskCreationContext,
+  getTaskBulkCreationContext,
   updateTask,
   reassignTask,
   getTaskReassignmentContext,
