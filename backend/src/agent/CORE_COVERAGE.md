@@ -86,7 +86,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 `update_member` (metadata only; reviewed compare-and-set; `member.updated` audit plus profile history rows).
 - [x] Tier 3 `add_participants_batch` (exact multi-member sets, recurring, proxies, role labels/notes; no targets).
 - [x] Tier 3 `update_participant` (flags, role label, notes; reviewed value-based compare-and-set; `container.participant_updated` audit; no schema change).
-- [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change).
+- [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change; active proxy participants with tasks enabled are valid assignees).
 - [ ] Tier 3 tasks: `bulk_create_tasks`.
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [x] Tier 3 invitations: `create_invite` (one-time response hook in the orchestrator).

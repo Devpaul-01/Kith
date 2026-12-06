@@ -1772,8 +1772,12 @@ the new assignee; both required). It takes no arguments.
 
 - **Eligibility:** a fresh read requires an active non-proxy admin; an active,
   task-enabled container; an unconfirmed `pending` or `overdue` task in it; and a
-  new assignee who is an active non-proxy workspace member participating in the
-  container with tasks enabled and who is not already the assignee. Started,
+  new assignee who is an active workspace member participating in the
+  container with tasks enabled and who is not already the assignee. A **proxy
+  member qualifies** (decided by the maintainer for this tool; the ordinary route
+  never restricted it, and `create_task` keeps its own, separate rule); the card
+  shows `is_proxy`. Proxies receive the existing in-app `task_assigned`
+  notification only, as `notification.service` already limits them. Started,
   completed or confirmed tasks, unassigning and other fields are unavailable.
 - **Card:** binds the container, the task (title, status, current assignee,
   `updated_at`) and the new assignee with their participant record; `after` is
