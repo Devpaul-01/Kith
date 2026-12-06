@@ -12,6 +12,8 @@ const { updateParticipantDefinition } = require('../../../src/agent/services/par
 const { participantUpdateParametersFromArgs, participantUpdateAfter } = require('../../../src/validators/participant-update.validator');
 const { setTargetDefinition } = require('../../../src/agent/services/participant-target-proposal.service');
 const { targetSetParametersFromArgs, targetSetAfter, TARGET_SET_SUMMARY } = require('../../../src/validators/participant-target.validator');
+const { overrideCycleDefinition } = require('../../../src/agent/services/cycle-override-proposal.service');
+const { cycleOverrideParametersFromArgs, cycleOverrideAfter, CYCLE_OVERRIDE_SUMMARY } = require('../../../src/validators/cycle-override.validator');
 const { participantBatchParametersFromArgs, participantBatchAfter } = require('../../../src/validators/participant-batch.validator');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
@@ -324,5 +326,62 @@ describe('set_target', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, setTargetDefinition], create: jest.fn(), targetSetSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_participant_target).toEqual(before);
+  });
+});
+
+describe('override_cycle', () => {
+  const PARTICIPANT_ID = '55555555-5555-4555-8555-555555555555';
+  const CYCLE_ID = '66666666-6666-4666-8666-666666666666';
+  const T = '2026-11-26T10:00:00.123456+00:00';
+  const selection = (changes = {}, cycle = {}, participant = {}) => ({
+    workspace_id: WORKSPACE_ID, actor_member_id: MEMBER_ID, member_role: 'admin', workspace_base_currency: 'NGN',
+    container_id: CONTAINER_ID, container_name: 'Pool', container_type: 'recurring', container_status: 'active', container_updated_at: T,
+    cycle: { cycle_id: CYCLE_ID, cycle_number: 4, cycle_start: '2026-11-01', cycle_end: '2026-11-30', status: 'open', paid_entry_count: 0, ...cycle },
+    participant: participant === null ? null : { participant_id: PARTICIPANT_ID, workspace_member_id: OTHER_ID, display_name: 'Chika',
+      selected_member_role: 'member', selected_member_proxy: false, money_enabled: true, paid_entry_count: 0,
+      current_target: { target_id: '77777777-7777-4777-8777-777777777777', target_amount: 5000, target_currency: 'NGN', due_date: '2026-11-30', set_at: T },
+      ...participant },
+    ...changes });
+  const args = { override_type: 'adjust_target', amount: 7000, reason: 'Pay rise' };
+  const overrideCard = (before, request = args) => {
+    const parameters = cycleOverrideParametersFromArgs(before, request);
+    return { id: randomUUID(), tool: 'override_cycle', tier: 4, summary: CYCLE_OVERRIDE_SUMMARY, parameters, before,
+      after: cycleOverrideAfter(before, parameters), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = overrideCard(before);
+    const { reply } = await run(card, overrideCycleDefinition, args, { cycleOverrideSelection: before });
+    expect(reply.proposal).toEqual(card);
+    const pausing = selection({}, {}, null);
+    const pause = overrideCard(pausing, { override_type: 'pause_pool', reason: 'Holiday' });
+    const paused = await run(pause, overrideCycleDefinition, { override_type: 'pause_pool', reason: 'Holiday' }, { cycleOverrideSelection: pausing });
+    expect(paused.reply.proposal).toEqual(pause);
+  });
+
+  it.each([
+    ['another container', () => overrideCard(selection({ container_id: OTHER_ID }))],
+    ['another cycle', () => overrideCard(selection({}, { cycle_id: OTHER_ID }))],
+    ['a different cycle status', () => overrideCard(selection({}, { status: 'upcoming' }))],
+    ['different paid counts', () => overrideCard(selection({}, { paid_entry_count: 2 }))],
+    ['another participant', () => overrideCard(selection({}, {}, { participant_id: OTHER_ID }))],
+    ['a different stored cycle target', () => overrideCard(selection({}, {}, { current_target: { target_id: OTHER_ID, target_amount: 4000,
+      target_currency: 'NGN', due_date: null, set_at: T } }))],
+    ['a different amount than requested', (before) => overrideCard(before, { ...args, amount: 9000 })],
+    ['a different reason than requested', (before) => overrideCard(before, { ...args, reason: 'Something else' })],
+    ['a different override type than requested', (before) => overrideCard(before, { override_type: 'skip_member', reason: 'Pay rise' })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), overrideCycleDefinition, args, { cycleOverrideSelection: before })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Adjust their cycle target' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, overrideCycleDefinition], create: jest.fn(), cycleOverrideSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_cycle_override).toEqual(before);
   });
 });
