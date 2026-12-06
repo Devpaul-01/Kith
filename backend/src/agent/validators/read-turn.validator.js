@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
-const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, participantBatchTargetSchema, participantUpdateTargetSchema, targetSetSelectionSchema, cycleOverrideSelectionSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, containerUpdateTargetSchema, memberUpdateTargetSchema, taskReassignTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
+const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, participantBatchTargetSchema, participantUpdateTargetSchema, targetSetSelectionSchema, cycleOverrideSelectionSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, containerUpdateTargetSchema, memberUpdateTargetSchema, taskReassignTargetSchema, taskBulkTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
   modelCalls: 8,
@@ -58,6 +58,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_container_update: containerUpdateTargetSchema.optional(),
   selected_member_update: memberUpdateTargetSchema.optional(),
   selected_task_reassignment: taskReassignTargetSchema.optional(),
+  selected_task_bulk_creation: taskBulkTargetSchema.optional(),
 }).refine((input) => input.client_turn_id === undefined || input.conversation_id !== undefined, {
   message: 'client_turn_id requires conversation_id (null starts a conversation)', path: ['client_turn_id'],
 });

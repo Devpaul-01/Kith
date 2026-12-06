@@ -36,6 +36,11 @@ const {
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
 } = require('../../validators/participant-batch.validator');
 const {
+  taskBulkTargetSchema, taskBulkContextSchema, taskBulkArgumentsSchema, taskBulkParametersSchema,
+  taskBulkAfterSchema, taskBulkResultSchema, taskBulkId, taskBulkParametersFromArgs, taskBulkAfter,
+  taskBulkResultMatches, TASK_BULK_SUMMARY, TASK_BULK_MAX,
+} = require('../../validators/task-bulk-creation.validator');
+const {
   memberUpdateTargetSchema, memberUpdateContextSchema, memberUpdateArgumentsSchema,
   memberUpdateParametersSchema, memberUpdateAfterSchema, memberUpdateResultSchema,
   memberUpdateParametersFromArgs, memberUpdateAfter, memberUpdateResultMatches, MEMBER_UPDATE_SUMMARY,
@@ -837,6 +842,11 @@ const addParticipantsBatchProposalSchema = z.object({
   summary: z.literal(PARTICIPANT_BATCH_SUMMARY), parameters: participantBatchParametersSchema,
   before: participantBatchContextSchema, after: participantBatchAfterSchema, expires_at: z.string().datetime(),
 }).strict();
+const bulkCreateTasksProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('bulk_create_tasks'), tier: z.literal(3),
+  summary: z.literal(TASK_BULK_SUMMARY), parameters: taskBulkParametersSchema,
+  before: taskBulkContextSchema, after: taskBulkAfterSchema, expires_at: z.string().datetime(),
+}).strict();
 const createSelfLedgerProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('create_ledger_entry'), tier: z.literal(2),
   summary: z.literal(SELF_LEDGER_SUMMARY), parameters: selfLedgerParametersSchema,
@@ -897,6 +907,7 @@ const proposalSchema = z.union([
   updateContainerProposalSchema,
   updateMemberProposalSchema,
   addParticipantsBatchProposalSchema,
+  bulkCreateTasksProposalSchema,
   updateParticipantProposalSchema,
   setTargetProposalSchema,
   overrideCycleProposalSchema,
@@ -1124,6 +1135,14 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch addition mismatch' });
   }
+  if (value.tool === 'bulk_create_tasks') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container_id
+        && JSON.stringify(value.after) === JSON.stringify(taskBulkAfter(value.before, value.parameters, value.id));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Bulk task creation mismatch' });
+  }
   if (value.tool === 'create_ledger_entry') {
     if (value.parameters.container_id !== value.before.container_id
         || value.parameters.contributor_id !== value.before.contributor_id
@@ -1185,6 +1204,7 @@ const proposalResultSchema = z.union([
   taskReassignResultSchema,
   participantAdditionRowSchema,
   participantBatchResultSchema,
+  taskBulkResultSchema,
   participantUpdateResultSchema,
   targetSetResultSchema,
   cycleOverrideResultSchema,
@@ -1325,6 +1345,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'override_cycle'
       && !cycleOverrideResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cycle override result mismatch' });
+  } else if (record.proposal.tool === 'bulk_create_tasks'
+      && !taskBulkResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Bulk task creation result mismatch' });
   } else if (record.proposal.tool === 'add_participants_batch'
       && !participantBatchResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant batch result mismatch' });
@@ -1446,6 +1469,10 @@ const participantBatchStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('add_participants_batch'), container_id: z.string().uuid(),
   participant_ids: z.array(z.string().uuid()).min(1).max(10), workspace_member_ids: z.array(z.string().uuid()).min(1).max(10),
 }).strict();
+const taskBulkStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('bulk_create_tasks'), container_id: z.string().uuid(),
+  task_ids: z.array(z.string().uuid()).min(1).max(TASK_BULK_MAX),
+}).strict();
 const selfLedgerStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('create_ledger_entry'),
   container_id: z.string().uuid(), contributor_id: z.string().uuid(),
@@ -1558,6 +1585,15 @@ const proposalStatusSchema = z.union([
       && value.workspace_member_ids.length === value.result.participants.length
       && value.result.participants.every((row) => row.container_id === value.container_id),
   'Participant batch receipt target mismatch')),
+  ...incompleteStatuses.map((status) => taskBulkStatusFields.extend({ status: z.literal(status) })
+    .refine((value) => value.task_ids.every((id, index) => id === taskBulkId(value.proposal_id, index)),
+      'Bulk task creation receipt ID mismatch')),
+  ...['audit_pending', 'executed'].map((status) => taskBulkStatusFields.extend({
+    status: z.literal(status), result: taskBulkResultSchema,
+  }).refine((value) => value.task_ids.length === value.result.tasks.length
+      && value.task_ids.every((id, index) => id === taskBulkId(value.proposal_id, index) && id === value.result.tasks[index]?.task_id)
+      && value.result.tasks.every((row) => row.container_id === value.container_id),
+  'Bulk task creation receipt target mismatch')),
   ...incompleteStatuses.map((status) => selfLedgerStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => selfLedgerStatusFields.extend({ status: z.literal(status), result: selfLedgerResultSchema })),
   ...incompleteStatuses.map((status) => ledgerConfirmationStatusFields.extend({ status: z.literal(status) })),
@@ -1658,6 +1694,8 @@ module.exports = {
   participantBatchTargetSchema, participantBatchContextSchema, participantBatchArgumentsSchema,
   participantBatchParametersSchema, participantBatchAfterSchema, participantBatchResultSchema,
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
+  taskBulkTargetSchema, taskBulkContextSchema, taskBulkArgumentsSchema, taskBulkParametersSchema,
+  taskBulkAfterSchema, taskBulkResultSchema, taskBulkParametersFromArgs, taskBulkAfter, taskBulkResultMatches, TASK_BULK_SUMMARY,
   participantUpdateTargetSchema, participantUpdateContextSchema, participantUpdateArgumentsSchema,
   participantUpdateParametersSchema, participantUpdateAfterSchema, participantUpdateResultSchema,
   participantUpdateParametersFromArgs, participantUpdateAfter, participantUpdateResultMatches, PARTICIPANT_UPDATE_SUMMARY,
