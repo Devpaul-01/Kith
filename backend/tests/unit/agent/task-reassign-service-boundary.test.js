@@ -75,6 +75,28 @@ describe('getTaskReassignmentContext', () => {
     for (const method of ['insert', 'update', 'delete', 'upsert']) expect(db.builder[method]).not.toHaveBeenCalled();
   });
 
+  it('does not filter the new assignee by proxy status, only the acting admin', async () => {
+    script();
+    await tasks.getTaskReassignmentContext(caller());
+    const proxyFilters = db.getCalls().filter((c) => c.method === 'eq' && c.args[0] === 'is_proxy');
+    expect(proxyFilters).toEqual([{ method: 'eq', args: ['is_proxy', false] }]);
+  });
+
+  it('accepts an active proxy participant as the new assignee and records that on the card', async () => {
+    script({ assignee: rows.assignee({ is_proxy: true }) });
+    await expect(tasks.getTaskReassignmentContext(caller())).resolves.toMatchObject({ assignee: { member_id: ASSIGNEE_ID, is_proxy: true } });
+  });
+
+  it.each([
+    ['an inactive proxy', { assignee: rows.assignee({ is_proxy: true, is_active: false }) }, 'BUSINESS_RULE_VIOLATION'],
+    ['a deleted proxy row', { assignee: rows.assignee({ is_proxy: true, deleted_at: UPDATED_AT }) }, 'TASK_REASSIGN_UNAVAILABLE'],
+    ['a proxy who is not a participant', { assignee: rows.assignee({ is_proxy: true }), participant: null }, 'BUSINESS_RULE_VIOLATION'],
+    ['a proxy participant without tasks enabled', { assignee: rows.assignee({ is_proxy: true }), participant: rows.participant({ tasks_enabled: false }) }, 'BUSINESS_RULE_VIOLATION'],
+  ])('still refuses %s', async (_label, changes, code) => {
+    script(changes);
+    await expect(tasks.getTaskReassignmentContext(caller())).rejects.toMatchObject({ code });
+  });
+
   it('allows an overdue task and an unassigned one', async () => {
     script({ task: rows.task({ status: 'overdue', assigned_to: null }) });
     await expect(tasks.getTaskReassignmentContext(caller())).resolves.toMatchObject({ task: { status: 'overdue', assigned_to: null } });
@@ -133,6 +155,13 @@ describe('reassignReviewedTask', () => {
       metadata: { agent_initiated: true, proposal_id: OTHER_ID, container_id: CONTAINER_ID, previous_assigned_to: PREVIOUS_ID, assigned_to: ASSIGNEE_ID } }));
     expect(notification.send).toHaveBeenCalledWith({ type: 'task_assigned', workspaceId: actor.workspace.id, recipientIds: [ASSIGNEE_ID],
       referenceType: 'task', referenceId: TASK_ID, variables: { actor: 'Ada', task_title: 'Tent setup' } });
+  });
+
+  it('reassigns to an active proxy participant with the same conditional write, audit and in-app notification request', async () => {
+    db.mockResponses(response(rows.assignee({ is_proxy: true })), response(rows.participant()), response(updatedRow()));
+    await expect(reassign({ expected: reviewed({ assignee: { is_proxy: true } }) })).resolves.toMatchObject({ task_id: TASK_ID, assigned_to: ASSIGNEE_ID });
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: AUDIT_ACTIONS.TASK_REASSIGNED, required: true }));
+    expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'task_assigned', recipientIds: [ASSIGNEE_ID] }));
   });
 
   it('matches an unassigned task with an is-null condition', async () => {

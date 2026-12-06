@@ -86,10 +86,18 @@ it.each([{ assignee_id: OTHER_ID }, { note: 'x' }])('rejects arguments %j before
   expect(await redis.keys('*')).toEqual([]);
 });
 
+it('creates a card for an active proxy assignee that states they are a proxy', async () => {
+  const proxied = selection({ assignee: { is_proxy: true } });
+  tasks.getTaskReassignmentContext.mockResolvedValue(proxied);
+  const proposal = await create({ selection: proxied });
+  expect(proposal.before.assignee).toMatchObject({ member_id: ASSIGNEE_ID, is_proxy: true });
+  expect(proposal.after).toEqual({ task_id: TASK_ID, assigned_to: ASSIGNEE_ID });
+});
+
 it.each([
   [{ actor_member_id: OTHER_ID }], [{ workspace_id: OTHER_ID }], [{ member_role: 'member' }],
   [{ task: { status: 'in_progress' } }], [{ task: { assigned_to: ASSIGNEE_ID } }], [{ container: { status: 'archived' } }],
-  [{ assignee: { tasks_enabled: false } }], [{ assignee: { is_proxy: true } }],
+  [{ assignee: { tasks_enabled: false } }], [{ assignee: { is_active: false } }], [{ assignee: { is_proxy: 'yes' } }],
 ])('refuses a selection that is not an eligible reassignment %j', async (changes) => {
   await expect(create({ selection: selection(changes) })).rejects.toBeDefined();
   expect(await redis.keys('*')).toEqual([]);
