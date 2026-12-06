@@ -10,7 +10,6 @@
 // the CSV export from drifting out of sync.
 
 const { supabaseAdmin } = require('../config/supabase');
-const { getPagination } = require('../utils/pagination');
 
 function applyAuditLogFilters(query, { action, actor_member_id, from, to }) {
   if (action)          query = query.eq('action', action);

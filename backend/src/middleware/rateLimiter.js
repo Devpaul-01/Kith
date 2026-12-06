@@ -60,7 +60,7 @@ const createLimiter = (prefix, windowMs, max, message, { keyGenerator = perIpKey
     legacyHeaders: false,
     keyGenerator,
     message: { error: { code: 'RATE_LIMITED', message } },
-    skip: (req) => process.env.NODE_ENV === 'test',
+    skip: () => process.env.NODE_ENV === 'test',
   });
 
 // Auth endpoints: 5 / min per IP (no authenticated identity exists yet)

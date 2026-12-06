@@ -10,7 +10,7 @@ const { success } = require('../utils/response');
 const {
   signupSchema, loginSchema, registerSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
-  notificationPrefsSchema, refreshTokenSchema,
+  notificationPrefsSchema,
 } = require('../validators/auth.validator');
 const { uploadFileSchema } = require('../validators/ledger.validator');
 const authService = require('../services/auth.service');

@@ -9,7 +9,7 @@ const notification = require('./notification.service');
 const audit        = require('./audit.service');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 
-async function listDisputes({ workspaceId, statusFilter, page, perPage, offset }) {
+async function listDisputes({ workspaceId, statusFilter, perPage, offset }) {
   let query = supabaseAdmin
     .from('disputes')
     .select(`

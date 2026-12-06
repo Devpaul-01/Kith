@@ -139,7 +139,7 @@ async function signup(data) {
 
 // ── Login ─────────────────────────────────────────────────────────
 
-async function login({ data, requestId, clientIp, userAgent }) {
+async function login({ data, requestId }) {
   const startTime = Date.now();
 
   const client = getAuthClient();

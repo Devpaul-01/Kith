@@ -3,7 +3,7 @@ const { AppError } = require('../utils/errors');
 const { ZodError }  = require('zod');
 const logger        = require('../utils/logger');
 
-function errorHandler(err, req, res, next) {
+function errorHandler(err, req, res, _next) {
   // Zod validation errors
   if (err instanceof ZodError) {
     const firstError = err.errors[0];

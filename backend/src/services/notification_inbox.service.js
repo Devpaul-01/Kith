@@ -9,7 +9,7 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError } = require('../utils/errors');
 
-async function listNotifications({ memberId, page, perPage, offset, isRead, workspaceId }) {
+async function listNotifications({ memberId, perPage, offset, isRead, workspaceId }) {
   let query = supabaseAdmin
     .from('notifications')
     .select('*', { count: 'exact' })

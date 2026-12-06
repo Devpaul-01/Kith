@@ -121,7 +121,7 @@ if (process.env.BULL_BOARD_USERNAME && process.env.BULL_BOARD_PASSWORD) {
     // entries containing "/". A naive `.includes()` substring match would
     // let an allowlisted "1.2.3.4" also match "21.2.3.40". For anything
     // beyond simple IPv4 CIDR ranges, swap this helper for `ipaddr.js`.
-    function ipInCidr(ip, cidr) {
+    const ipInCidr = (ip, cidr) => {
       const [range, bitsStr] = cidr.split('/');
       const bits = parseInt(bitsStr, 10);
       const ipv4Pattern = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
@@ -129,26 +129,26 @@ if (process.env.BULL_BOARD_USERNAME && process.env.BULL_BOARD_PASSWORD) {
       const toInt = (addr) => addr.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet, 10), 0) >>> 0;
       const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
       return (toInt(ip) & mask) === (toInt(range) & mask);
-    }
+    };
 
-    function isIpAllowed(reqIp, allowedIps) {
+    const isIpAllowed = (reqIp, allowedIps) => {
       return allowedIps.some((entry) => {
         if (entry === reqIp) return true;
         if (entry.includes('/')) return ipInCidr(reqIp, entry);
         return false;
       });
-    }
+    };
 
     // crypto.timingSafeEqual guards against a timing side-channel on the
     // admin dashboard password (naive `!==` comparison is not
     // constant-time), and guards against length mismatches (which
     // timingSafeEqual itself throws on rather than returning false for).
-    function safeEqual(a, b) {
+    const safeEqual = (a, b) => {
       const bufA = Buffer.from(String(a ?? ''));
       const bufB = Buffer.from(String(b ?? ''));
       if (bufA.length !== bufB.length) return false;
       return crypto.timingSafeEqual(bufA, bufB);
-    }
+    };
 
     const bullGuard = (req, res, next) => {
       const allowedIps = (process.env.ADMIN_IP_WHITELIST || '127.0.0.1,::1')

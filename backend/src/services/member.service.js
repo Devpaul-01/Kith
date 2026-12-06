@@ -229,7 +229,7 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
   return member;
 }
 
-async function deleteMember({ workspaceId, memberId, callerMemberId, force, workspaceName, actorCtx }) {
+async function deleteMember({ workspaceId, memberId, force, workspaceName, actorCtx }) {
   const { data: target, error: fetchErr } = await supabaseAdmin
     .from('workspace_members').select('*, users:user_id(id)').eq('id', memberId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
 

@@ -23,7 +23,7 @@ if (!IDEMPOTENCY_ENABLED) {
   logger.warn('Ledger idempotency-key checking is explicitly DISABLED via IDEMPOTENCY_ENABLED=false.');
 }
 
-async function listEntries({ workspaceId, containerId, isAdmin, callerId, query, page, perPage, offset }) {
+async function listEntries({ workspaceId, containerId, isAdmin, callerId, query, perPage, offset }) {
   let dbQuery = supabaseAdmin
     .from('ledger_entries')
     .select(`
@@ -190,7 +190,7 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
 
   const contributorId = isAdmin ? data.contributor_id : callerId;
 
-  const { participant, isProxy } = await validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin });
+  const { isProxy } = await validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin });
 
   if (data.cycle_id) {
     const { data: cycle } = await supabaseAdmin

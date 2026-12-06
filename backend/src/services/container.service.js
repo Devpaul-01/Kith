@@ -451,7 +451,7 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
   };
 }
 
-async function listCycles({ containerId, statusFilter, page, perPage, offset }) {
+async function listCycles({ containerId, statusFilter, perPage, offset }) {
   let query = supabaseAdmin.from('container_cycles').select('*', { count: 'exact' }).eq('container_id', containerId).order('cycle_number', { ascending: false }).range(offset, offset + perPage - 1);
   if (statusFilter) query = query.eq('status', statusFilter);
 

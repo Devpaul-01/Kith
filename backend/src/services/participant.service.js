@@ -316,7 +316,8 @@ async function getCycleTargets({ containerId, participantId }) {
   return { participant: { ...participant, display_name: participant.workspace_members?.display_name, workspace_members: undefined }, cycle_targets: result };
 }
 
-async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMemberId, actorCtx }) {
+// (workspace ownership of containerId is enforced by middleware/containerScope.js)
+async function overrideCycle({ containerId, cycleId, data, actorMemberId, actorCtx }) {
   const { data: cycle } = await supabaseAdmin.from('container_cycles').select('*').eq('id', cycleId).eq('container_id', containerId).maybeSingle();
   if (!cycle) throw new NotFoundError('Cycle not found');
   if (!['upcoming','open'].includes(cycle.status)) throw new BusinessRuleError('Can only override upcoming or open cycles');
