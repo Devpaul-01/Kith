@@ -31,6 +31,7 @@ const { selectContainerArchive, archiveContainerDefinition } = require('./contai
 const { selectContainerUpdate, updateContainerDefinition } = require('./container-update-proposal.service');
 const { selectMemberUpdate, updateMemberDefinition } = require('./member-update-proposal.service');
 const { selectTaskReassignment, reassignTaskDefinition } = require('./task-reassign-proposal.service');
+const { selectTaskBulkCreation, bulkCreateTasksDefinition } = require('./task-bulk-creation-proposal.service');
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { selectParticipantAddition, addParticipantsDefinition } = require('./participant-addition-proposal.service');
@@ -149,6 +150,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     const taskReassignmentSelection = input.data.selected_task_reassignment === undefined ? undefined
       : await selectTaskReassignment({ context: actorContext, containerId: input.data.selected_task_reassignment.container_id,
         taskId: input.data.selected_task_reassignment.task_id, assigneeId: input.data.selected_task_reassignment.assignee_id });
+  const taskBulkCreationSelection = input.data.selected_task_bulk_creation === undefined ? undefined
+    : await selectTaskBulkCreation({ context: actorContext, containerId: input.data.selected_task_bulk_creation.container_id,
+      assigneeIds: input.data.selected_task_bulk_creation.assignee_ids });
     return {
       definitions: Object.freeze([
         ...(selection ? [markNotificationReadDefinition] : []),
@@ -180,6 +184,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(containerUpdateSelection ? [updateContainerDefinition] : []),
       ...(memberUpdateSelection ? [updateMemberDefinition] : []),
         ...(taskReassignmentSelection ? [reassignTaskDefinition] : []),
+      ...(taskBulkCreationSelection ? [bulkCreateTasksDefinition] : []),
         createContainerDefinition,
         createMemberDefinition,
       ].filter((definition) => definition.minRole === 'member'
@@ -211,6 +216,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(containerUpdateSelection ? { containerUpdateSelection } : {}),
     ...(memberUpdateSelection ? { memberUpdateSelection } : {}),
       ...(taskReassignmentSelection ? { taskReassignmentSelection } : {}),
+    ...(taskBulkCreationSelection ? { taskBulkCreationSelection } : {}),
       resolveTarget: ({ purpose, query, member_query: memberQuery }) => resolveTarget({ context: actorContext, purpose, query, memberQuery }),
       create: ({ name, args, turnId, selection: resolved }) => createProposal({
         context: actorContext, tool: name,
@@ -232,6 +238,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === updateContainerDefinition.name ? containerUpdateSelection
         : name === updateMemberDefinition.name ? memberUpdateSelection
           : name === reassignTaskDefinition.name ? taskReassignmentSelection
+        : name === bulkCreateTasksDefinition.name ? taskBulkCreationSelection
           : name === createLedgerEntryDefinition.name ? ledgerSelection
           : name === updateTaskDefinition.name ? taskSelection
           : name === adminConfirmTaskDefinition.name ? taskConfirmationSelection
