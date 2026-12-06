@@ -22,9 +22,12 @@ const taskReassignContainerSchema = z.object({
   container_id: uuid, name: z.string().min(1).max(200), status: z.literal('active'),
   enable_tasks: z.literal(true), updated_at: timestamp,
 }).strict();
+// A proxy member (an admin-managed person without an account) may receive a task when they are an active
+// participant with tasks enabled. This is local to reassignment; create_task keeps its own assignee rule.
+const taskReassignAssigneeSchema = taskCreationAssigneeSchema.extend({ is_proxy: z.boolean() });
 const taskReassignContextSchema = z.object({
   workspace_id: uuid, actor_member_id: uuid, member_role: z.literal('admin'),
-  container: taskReassignContainerSchema, task: reassignableTaskSchema, assignee: taskCreationAssigneeSchema,
+  container: taskReassignContainerSchema, task: reassignableTaskSchema, assignee: taskReassignAssigneeSchema,
 }).strict().refine((value) => value.task.assigned_to !== value.assignee.member_id,
   'The task is already assigned to this member');
 const taskReassignReadRowSchema = z.object({
@@ -36,6 +39,6 @@ const taskReassignResultSchema = z.object({ task_id: uuid, assigned_to: uuid, up
 const taskReassignRowSchema = z.object({ id: uuid, assigned_to: uuid, updated_at: timestamp }).passthrough();
 
 module.exports = {
-  taskReassignTargetSchema, taskReassignCallerSchema, reassignableTaskSchema, taskReassignContextSchema,
+  taskReassignTargetSchema, taskReassignCallerSchema, reassignableTaskSchema, taskReassignAssigneeSchema, taskReassignContextSchema,
   taskReassignReadRowSchema, taskReassignResultSchema, taskReassignRowSchema,
 };
