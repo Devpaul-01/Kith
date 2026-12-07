@@ -36,6 +36,11 @@ const {
   participantBatchParametersFromArgs, participantBatchAfter, participantBatchResultMatches, PARTICIPANT_BATCH_SUMMARY,
 } = require('../../validators/participant-batch.validator');
 const {
+  taskStatusOverrideSelectionSchema, taskStatusOverrideContextSchema, taskStatusOverrideArgumentsSchema, taskStatusOverrideParametersSchema,
+  taskStatusOverrideAfterSchema, taskStatusOverrideResultSchema, taskStatusOverrideParametersFromArgs, taskStatusOverrideAfter,
+  taskStatusOverrideResultMatches, TASK_STATUS_OVERRIDE_SUMMARY,
+} = require('../../validators/task-status-override.validator');
+const {
   taskBulkTargetSchema, taskBulkContextSchema, taskBulkArgumentsSchema, taskBulkParametersSchema,
   taskBulkAfterSchema, taskBulkResultSchema, taskBulkId, taskBulkParametersFromArgs, taskBulkAfter,
   taskBulkResultMatches, TASK_BULK_SUMMARY, TASK_BULK_MAX,
@@ -831,6 +836,12 @@ const setTargetProposalSchema = z.object({
   before: targetSetContextSchema, after: targetSetAfterSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const overrideTaskStatusProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('override_task_status'), tier: z.literal(4),
+  summary: z.literal(TASK_STATUS_OVERRIDE_SUMMARY), parameters: taskStatusOverrideParametersSchema,
+  before: taskStatusOverrideContextSchema, after: taskStatusOverrideAfterSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const overrideCycleProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('override_cycle'), tier: z.literal(4),
   summary: z.literal(CYCLE_OVERRIDE_SUMMARY), parameters: cycleOverrideParametersSchema,
@@ -911,6 +922,7 @@ const proposalSchema = z.union([
   updateParticipantProposalSchema,
   setTargetProposalSchema,
   overrideCycleProposalSchema,
+  overrideTaskStatusProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1117,6 +1129,15 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target mismatch' });
   }
+  if (value.tool === 'override_task_status') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container.container_id
+        && value.parameters.task_id === value.before.task.task_id
+        && JSON.stringify(value.after) === JSON.stringify(taskStatusOverrideAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task status override mismatch' });
+  }
   if (value.tool === 'override_cycle') {
     let consistent = false;
     try {
@@ -1202,6 +1223,7 @@ const proposalResultSchema = z.union([
   containerUpdateResultSchema,
   memberUpdateResultSchema,
   taskReassignResultSchema,
+  taskStatusOverrideResultSchema,
   participantAdditionRowSchema,
   participantBatchResultSchema,
   taskBulkResultSchema,
@@ -1342,6 +1364,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'set_target'
       && !targetSetResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Target result mismatch' });
+  } else if (record.proposal.tool === 'override_task_status'
+      && !taskStatusOverrideResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task status override result mismatch' });
   } else if (record.proposal.tool === 'override_cycle'
       && !cycleOverrideResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cycle override result mismatch' });
@@ -1461,6 +1486,9 @@ const participantUpdateStatusFields = z.object({
 const targetSetStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('set_target'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
 }).strict();
+const overrideTaskStatusStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('override_task_status'), container_id: z.string().uuid(), task_id: z.string().uuid(),
+}).strict();
 const overrideCycleStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('override_cycle'), container_id: z.string().uuid(), cycle_id: z.string().uuid(),
   participant_id: z.string().uuid().nullable(),
@@ -1569,6 +1597,12 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: targetSetResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
   'Target receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => overrideTaskStatusStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => overrideTaskStatusStatusFields.extend({
+    status: z.literal(status), result: taskStatusOverrideResultSchema,
+  }).refine((value) => value.container_id === value.result.task.container_id && value.task_id === value.result.task.task_id,
+  'Task status override receipt target mismatch')),
   ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
     .map((status) => overrideCycleStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => overrideCycleStatusFields.extend({
@@ -1704,6 +1738,9 @@ module.exports = {
   cycleOverrideSelectionSchema, cycleOverrideContextSchema, cycleOverrideArgumentsSchema, cycleOverrideParametersSchema,
   cycleOverrideAfterSchema, cycleOverrideResultSchema, cycleOverrideParametersFromArgs, cycleOverrideAfter, cycleOverrideResultMatches,
   CYCLE_OVERRIDE_SUMMARY,
+  taskStatusOverrideSelectionSchema, taskStatusOverrideContextSchema, taskStatusOverrideArgumentsSchema, taskStatusOverrideParametersSchema,
+  taskStatusOverrideAfterSchema, taskStatusOverrideResultSchema, taskStatusOverrideParametersFromArgs, taskStatusOverrideAfter,
+  taskStatusOverrideResultMatches, TASK_STATUS_OVERRIDE_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
