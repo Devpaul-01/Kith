@@ -29,6 +29,7 @@ describe('Groq streaming transport', () => {
     const wire = JSON.parse(fetchImpl.mock.calls[0][1].body);
     expect(wire).toMatchObject({ stream: true, n: 1 });
     expect(wire).not.toHaveProperty('disable_tool_validation');
+    expect(wire).toMatchObject({ stream_options: { include_usage: true } });
     expect(wire).not.toHaveProperty('onText');
   });
 
