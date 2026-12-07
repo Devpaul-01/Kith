@@ -32,6 +32,7 @@ const { selectContainerUpdate, updateContainerDefinition } = require('./containe
 const { selectMemberUpdate, updateMemberDefinition } = require('./member-update-proposal.service');
 const { selectTaskReassignment, reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { selectTaskBulkCreation, bulkCreateTasksDefinition } = require('./task-bulk-creation-proposal.service');
+const { selectTaskStatusOverride, overrideTaskStatusDefinition } = require('./task-status-override-proposal.service');
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { selectParticipantAddition, addParticipantsDefinition } = require('./participant-addition-proposal.service');
@@ -153,6 +154,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const taskBulkCreationSelection = input.data.selected_task_bulk_creation === undefined ? undefined
     : await selectTaskBulkCreation({ context: actorContext, containerId: input.data.selected_task_bulk_creation.container_id,
       assigneeIds: input.data.selected_task_bulk_creation.assignee_ids });
+  const taskStatusOverrideSelection = input.data.selected_task_status_override === undefined ? undefined
+    : await selectTaskStatusOverride({ context: actorContext, containerId: input.data.selected_task_status_override.container_id,
+      taskId: input.data.selected_task_status_override.task_id });
     return {
       definitions: Object.freeze([
         ...(selection ? [markNotificationReadDefinition] : []),
@@ -185,6 +189,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(memberUpdateSelection ? [updateMemberDefinition] : []),
         ...(taskReassignmentSelection ? [reassignTaskDefinition] : []),
       ...(taskBulkCreationSelection ? [bulkCreateTasksDefinition] : []),
+      ...(taskStatusOverrideSelection ? [overrideTaskStatusDefinition] : []),
         createContainerDefinition,
         createMemberDefinition,
       ].filter((definition) => definition.minRole === 'member'
@@ -217,6 +222,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(memberUpdateSelection ? { memberUpdateSelection } : {}),
       ...(taskReassignmentSelection ? { taskReassignmentSelection } : {}),
     ...(taskBulkCreationSelection ? { taskBulkCreationSelection } : {}),
+    ...(taskStatusOverrideSelection ? { taskStatusOverrideSelection } : {}),
       resolveTarget: ({ purpose, query, member_query: memberQuery }) => resolveTarget({ context: actorContext, purpose, query, memberQuery }),
       create: ({ name, args, turnId, selection: resolved }) => createProposal({
         context: actorContext, tool: name,
@@ -239,6 +245,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === updateMemberDefinition.name ? memberUpdateSelection
           : name === reassignTaskDefinition.name ? taskReassignmentSelection
         : name === bulkCreateTasksDefinition.name ? taskBulkCreationSelection
+        : name === overrideTaskStatusDefinition.name ? taskStatusOverrideSelection
           : name === createLedgerEntryDefinition.name ? ledgerSelection
           : name === updateTaskDefinition.name ? taskSelection
           : name === adminConfirmTaskDefinition.name ? taskConfirmationSelection
@@ -250,7 +257,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === overrideCycleDefinition.name ? cycleOverrideSelection
           : name === deleteContactDefinition.name ? contactSelection : selection,
         args, turnId, actorCtx, signal,
-      ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name, setTargetDefinition.name, overrideCycleDefinition.name].includes(name)
+      ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name, setTargetDefinition.name, overrideCycleDefinition.name, overrideTaskStatusDefinition.name].includes(name)
           ? { conversationId: proposalConversationId } : {}),
       }),
     };
