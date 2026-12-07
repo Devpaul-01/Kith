@@ -1,9 +1,12 @@
-# Dispute broadening: schema/RPC patch proposal (NOT APPLIED)
+# Dispute broadening to recurring-cycle entries: schema/RPC patch
 
-Status: **proposal for approval.** Nothing here is applied, wired or exposed.
-The proposed SQL is in `DISPUTE_RECURRING_RPC_PATCH.sql` (deliberately outside
-`migrations/`). Step 6 of the build order is gated on this review because the
-reviewed raise and resolve dispute RPCs hard-code the current scope.
+Status: **approved and applied (recurring-cycle entries only).** Paul approved the
+recommended scope by instructing Step 6 to start. The patch is now in
+`migrations/001_schema.sql` (both reviewed RPCs, marked "Step 6"); the original
+proposal SQL remains in `DISPUTE_RECURRING_RPC_PATCH.sql` for reference. Proxy-owned
+entries are **not** covered and remain excluded (see the open question below).
+The Node side shipped in the same change; database-level coverage is in
+`tests/integration/database/dispute-recurring-atomic.test.js`.
 
 ## What the RPCs enforce today
 

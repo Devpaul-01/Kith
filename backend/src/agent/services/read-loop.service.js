@@ -87,6 +87,7 @@ const { addDisputeNoteDefinition } = require('./dispute-note-proposal.service');
 const { archiveContainerDefinition } = require('./container-archive-proposal.service');
 const { reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { resolutionContextMatches } = require('../../validators/dispute-resolve.validator');
+const { disputeScopeConsistent } = require('../../validators/dispute-raise.validator');
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { addParticipantsDefinition } = require('./participant-addition-proposal.service');
@@ -354,6 +355,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
               || proposalSupport.disputeSelection.actor_member_id !== context.member.id
               || proposalSupport.disputeSelection.member_role !== context.member.role
               || proposalSupport.disputeSelection.workspace_id !== context.workspace.id
+              || !disputeScopeConsistent(proposalSupport.disputeSelection)
               || proposalSupport.disputeSelection.entry.workspace_id !== context.workspace.id
               || proposalSupport.disputeSelection.entry.container_id !== proposalSupport.disputeSelection.container_id
               || proposalSupport.disputeSelection.entry.contributor_id !== context.member.id

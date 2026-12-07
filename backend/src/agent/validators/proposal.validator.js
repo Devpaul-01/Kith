@@ -3,6 +3,7 @@ const {
   raiseDisputeTargetSchema, raiseDisputeDataSchema, raiseDisputeContextSchema,
   raisedDisputeStateSchema, disputedEntrySchema, raiseDisputeResultSchema,
   plannedDisputeState,
+  disputeScopeConsistent,
 } = require('../../validators/dispute-raise.validator');
 const {
   resolveDisputeTargetSchema, resolveDisputeDataSchema, resolveDisputeContextSchema,
@@ -861,7 +862,8 @@ const proposalSchema = z.union([
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task creation mismatch' });
   }
   if (value.tool === 'raise_dispute'
-      && (value.parameters.container_id !== value.before.container_id
+      && (!disputeScopeConsistent(value.before)
+        || value.parameters.container_id !== value.before.container_id
         || value.parameters.entry_id !== value.before.entry.entry_id
         || value.before.entry.workspace_id !== value.before.workspace_id
         || value.before.entry.container_id !== value.before.container_id
