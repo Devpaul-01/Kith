@@ -1423,6 +1423,8 @@ BEGIN
 END;
 $$;
 
+-- Step 6 (approved): also accepts confirmed base-currency contributions in RECURRING containers whose
+-- cycle belongs to that container; event containers still require no cycle. Proxy owners remain excluded.
 CREATE OR REPLACE FUNCTION public.raise_dispute_reviewed_atomic(
     p_workspace_id uuid,
     p_user_id uuid,
@@ -1466,7 +1468,7 @@ BEGIN
        OR v_actor.role NOT IN ('member', 'admin')
        OR NOT v_actor.is_active OR v_actor.is_proxy OR v_actor.deleted_at IS NOT NULL
        OR v_container.id IS NULL OR v_container.workspace_id <> p_workspace_id
-       OR v_container.container_type <> 'event' OR v_container.status <> 'active'
+       OR v_container.container_type NOT IN ('event', 'recurring') OR v_container.status <> 'active'
        OR NOT v_container.enable_money OR v_container.deleted_at IS NOT NULL
        OR v_entry.id IS NULL OR v_entry.workspace_id <> p_workspace_id
        OR v_entry.container_id <> v_container.id
@@ -1475,7 +1477,13 @@ BEGIN
        OR v_entry.original_amount <= 0
        OR v_entry.original_currency <> v_workspace.base_currency
        OR v_entry.original_amount <> v_entry.base_amount OR v_entry.is_crypto
-       OR v_entry.payment_method = 'crypto' OR v_entry.cycle_id IS NOT NULL
+       OR v_entry.payment_method = 'crypto'
+       -- An event entry has no cycle; a recurring entry belongs to a cycle of THIS container.
+       OR (v_container.container_type = 'event' AND v_entry.cycle_id IS NOT NULL)
+       OR (v_container.container_type = 'recurring'
+           AND (v_entry.cycle_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM public.container_cycles c
+                WHERE c.id = v_entry.cycle_id AND c.container_id = v_container.id)))
        OR v_entry.corrects_entry_id IS NOT NULL
        OR v_entry.confirmed_at IS NULL OR v_entry.confirmed_by IS NULL
        OR EXISTS (SELECT 1 FROM public.disputes
@@ -1691,6 +1699,8 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 
+-- Step 6 (approved): also accepts confirmed base-currency contributions in RECURRING containers whose
+-- cycle belongs to that container; event containers still require no cycle. Proxy owners remain excluded.
 CREATE OR REPLACE FUNCTION public.resolve_dispute_reviewed_atomic(
     p_workspace_id uuid,
     p_dispute_id uuid,
@@ -1748,7 +1758,7 @@ BEGIN
        OR v_owner.id IS NULL OR v_owner.workspace_id <> p_workspace_id
        OR NOT v_owner.is_active OR v_owner.is_proxy OR v_owner.deleted_at IS NOT NULL
        OR v_container.id IS NULL OR v_container.workspace_id <> p_workspace_id
-       OR v_container.container_type <> 'event' OR v_container.status <> 'active'
+       OR v_container.container_type NOT IN ('event', 'recurring') OR v_container.status <> 'active'
        OR NOT v_container.enable_money OR v_container.deleted_at IS NOT NULL
        OR v_entry.id IS NULL OR v_entry.workspace_id <> p_workspace_id
        OR v_entry.container_id <> v_container.id
@@ -1757,7 +1767,13 @@ BEGIN
        OR v_entry.original_amount <= 0
        OR v_entry.original_currency <> v_workspace.base_currency
        OR v_entry.original_amount <> v_entry.base_amount OR v_entry.is_crypto
-       OR v_entry.payment_method = 'crypto' OR v_entry.cycle_id IS NOT NULL
+       OR v_entry.payment_method = 'crypto'
+       -- An event entry has no cycle; a recurring entry belongs to a cycle of THIS container.
+       OR (v_container.container_type = 'event' AND v_entry.cycle_id IS NOT NULL)
+       OR (v_container.container_type = 'recurring'
+           AND (v_entry.cycle_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM public.container_cycles c
+                WHERE c.id = v_entry.cycle_id AND c.container_id = v_container.id)))
        OR v_entry.corrects_entry_id IS NOT NULL
        OR v_entry.confirmed_at IS NULL OR v_entry.confirmed_by IS NULL
        OR v_dispute.id IS NULL OR v_dispute.workspace_id <> p_workspace_id
