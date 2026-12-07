@@ -113,7 +113,6 @@ describe('Groq provider', () => {
     expect(options.body).not.toContain(API_KEY);
     expect(body).not.toHaveProperty('max_tokens');
     expect(body).not.toHaveProperty('disable_tool_validation');
-    expect(body).not.toHaveProperty('stream_options');
     expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({
       provider: 'groq', model: MODEL, httpStatus: 200,
       usage: USAGE, durationMs: expect.any(Number),

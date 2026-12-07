@@ -93,8 +93,6 @@ function createGroqProvider({
         messages: input.data.messages,
         ...(definitions.length ? { tools: definitions, tool_choice: 'auto' } : {}),
         stream: Boolean(onText),
-        // OpenAI-compatible streams only report usage when asked to.
-        ...(onText ? { stream_options: { include_usage: true } } : {}),
         n: 1,
         temperature: 0,
         max_completion_tokens: config.maxCompletionTokens,
