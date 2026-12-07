@@ -1183,6 +1183,13 @@ An admin's verified current member/event pair adds Tier 3 `add_participants`.
 Both IDs come from `selected_participant_addition`; the model supplies only
 requested tracking flags. Search results, historical selections and receipts
 cannot offer or approve the tool on a later request.
+An admin's verified current `selected_task_bulk_creation: { container_id, assignee_ids? }`
+(up to 10 distinct assignees) offers Tier 3 `bulk_create_tasks`: an explicit list of
+new tasks created as one all-or-nothing batch (a single multi-row insert with
+fixed per-task IDs, one required audit, best-effort assignee notifications).
+Cards must fit the 16 KiB stored record (about 10 short tasks) and are rejected
+before any mutation if larger, never split. See
+[bulk task creation](PROPOSALS.md#bulk-task-creation).
 An admin's verified current `selected_task_creation` adds Tier 3 `create_task`.
 Its container and optional assignee come only from the current client
 selection. The server freezes the selection and nested assignee; the loop

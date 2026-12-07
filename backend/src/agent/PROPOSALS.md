@@ -432,9 +432,10 @@ to at most 2,000 characters, with omitted or empty descriptions becoming
 null. NUL and unpaired surrogates are rejected. Dates must be valid explicit
 `YYYY-MM-DD` calendar dates or null; omitted dates become null and explicit
 past dates are allowed. Relative or ambiguous dates require clarification.
-Proxies, bulk creation, proof uploads, custom sorting and status/admin
+Proxies, proof uploads, custom sorting and status/admin
 overrides are outside this tool's scope. Each separately approved card
-represents one new task.
+represents one new task; several tasks use the separate atomic
+[`bulk_create_tasks`](#bulk-task-creation).
 
 The full Tier 3 `before` card contains workspace identity/name/version,
 authenticated admin, container name/type/status/task setting/version,
@@ -1793,6 +1794,69 @@ the new assignee; both required). It takes no arguments.
 - **Limit:** the participant re-check and the update are separate statements, so a
   participant removed in that instant could still receive the task, as with the
   ordinary route; a database function would be needed to close it.
+
+## Bulk task creation
+
+`bulk_create_tasks` is a Tier 3 admin proposal that creates an explicit list of new
+tasks in one active task-enabled event or recurring container as an **opt-in atomic
+batch**. It is a separate tool beside `create_task` (unchanged) and is *not* the
+ordinary bulk endpoint: that endpoint keeps its per-row partial success
+(`created`/`failed`); this tool never reports or produces a partial result.
+The container and the people tasks may be assigned to come only from
+`selected_task_bulk_creation: { container_id, assignee_ids?: [0..10 distinct] }`;
+the model supplies `tasks: [1..50 entries]` and nothing else.
+
+- **Per-task input:** `title` (1–200, trimmed), optional `description` (2,000),
+  optional explicit `due_date` (`YYYY-MM-DD`, or null) and optional `assignee_id`.
+  An `assignee_id` must be one of the selected assignees; asking for anyone else
+  needs a new selection. Status, creator, ID, proofs, completion/admin fields and
+  custom sort order are not settable. Each task's list position is its
+  `sort_order`, as in the ordinary bulk endpoint.
+- **Eligibility:** the container rules of `create_task`. Every selected assignee is
+  an active, non-deleted, **non-proxy** workspace member (member or admin; unlinked
+  records are fine) who participates in the container with `tasks_enabled`. Proxies
+  stay excluded here, as for `create_task`; `reassign_task` is the tool that may
+  give a task to an active proxy participant.
+- **Card:** `before` is the workspace, authenticated admin, container and
+  assignee snapshot with versions. `after` lists every task in order with its fixed
+  UUID (derived from the proposal ID and the list index, so it is known before
+  approval), assignee, due date, `status: "pending"`, empty proofs, null
+  completion/admin fields, the real creator, `sort_order` and
+  `created_at`/`updated_at: "on_approval"`. Counts are not model input: the task
+  count is the length of `after.tasks` (also the `created_count` in the audit) and
+  every assignment is shown per row.
+- **Size bound:** the stored record holds the card three times (parameters, after
+  and result) and is limited to 16 KiB, so in practice about 10 short tasks fit
+  (roughly 1.2 KiB per task). A card whose worst-case record is too large is
+  rejected with a validation error **before any mutation**, and one approval is
+  never silently split into several batches. The validator itself accepts up to 50
+  entries; raising the practical bound needs a decision about the shared record
+  limit, which this tool does not change. The model argument limit (8,000
+  characters) also applies.
+- **Revalidation:** the workspace, admin, container and every assignee snapshot
+  are re-read in the same order at approval; any difference is
+  `AGENT_PROPOSAL_STALE`.
+- **Execution:** `bulkCreateTasks` with a `reviewedCreation` argument runs the
+  reviewed path (calls without it keep the ordinary partial-success behavior).
+  It re-reads eligibility, compares it with the reviewed context (any difference is
+  a definite conflict), then performs **one multi-row `INSERT`**, a single SQL
+  statement, so every task is created or none is. No schema change or database
+  function is needed because the row IDs are fixed in advance. Every returned row
+  is compared column by column with the plan and one shared timestamp; anything
+  that cannot be certified, a transport error or a primary-key conflict is
+  indeterminate and retained, never replayed, so a task can never be duplicated.
+  The deterministic IDs let a receipt locate exactly the tasks that were meant to
+  exist. One required `task.bulk_created` audit (count, task IDs, proposal ID)
+  follows; failure at that point is indeterminate. Assigned members are then
+  notified best-effort, one deduplicated in-app notification per assigned task
+  (`task_assigned:<task-id>`).
+- **Receipt:** `status` carries `container_id` and the ordered `task_ids`, which
+  must equal the IDs derived from the proposal; an executed receipt carries every
+  created task and is checked against the stored card.
+
+Out of scope: proxies as assignees, status or sort-order overrides, uploads/proofs,
+templates, splitting or paging a list across approvals, and any partial-success
+mode.
 
 ## Approve or reject
 

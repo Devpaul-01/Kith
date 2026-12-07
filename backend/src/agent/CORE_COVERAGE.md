@@ -53,7 +53,8 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `add_participants_batch` | 3 | Exact set of 1-10 selected members (proxies allowed) in an active event or recurring container; per-member flags, role label, notes | Initial targets via `set_target` (Step 5) |
 | `set_target` | 4 | Base target of one money-enabled participant in an active event or recurring container; workspace base currency only; optional due date | Foreign currency, existing per-cycle targets, clearing a target, cycle overrides (`override_cycle`) |
 | `override_cycle` | 4 | One upcoming/open cycle of an active recurring pool: `pause_pool` (cycle skipped, targets kept; no paid entries), `skip_member` (member's cycle target removed; member not paid) or `adjust_target` (member's cycle target replaced in base currency, same due date); required reason | Foreign currency, creating cycle targets, base targets (`set_target`), reopening a paused cycle, target-history and cycle-target reads |
-| `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Separate reassignment/batch tools; proxy eligibility decision |
+| `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Reassignment and batches are separate tools; non-proxy assignees only |
+| `bulk_create_tasks` | 3 | Explicit list of new tasks (validator max 50; card must fit the 16 KiB record, ~10 short tasks) in one active task-enabled event/recurring container; selected non-proxy task-enabled participants; one atomic multi-row insert with fixed IDs, one `task.bulk_created` audit | Partial-success mode, proxies, status/sort overrides, splitting; practical size bound needs a shared record-limit decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
 | `record_contribution_for_member` | 4 | Admin records a base-currency contribution for another member of an active event container; confirmed immediately (stated on the card); proxy only by its manager with a proxy action record; typed confirmation; stable key | Recurring/cycle on-behalf, expenses, foreign currency; proxy scope relaxation to any admin; RPC for atomic entry+proxy audit |
 | `create_invite` | 3 | Admin creates a 7-day invite; link delivered once in the approval response only; ID-idempotent; native audit | A lost response cannot be recovered (revoke and recreate) |
@@ -87,7 +88,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Tier 3 `add_participants_batch` (exact multi-member sets, recurring, proxies, role labels/notes; no targets).
 - [x] Tier 3 `update_participant` (flags, role label, notes; reviewed value-based compare-and-set; `container.participant_updated` audit; no schema change).
 - [x] Tier 3 `reassign_task` (reviewed compare-and-set, no schema change; active proxy participants with tasks enabled are valid assignees).
-- [ ] Tier 3 tasks: `bulk_create_tasks`.
+- [x] Tier 3 `bulk_create_tasks` (opt-in atomic reviewed batch; single multi-row insert with fixed IDs; oversized cards rejected before mutation; no schema change).
 - [x] Tier 3 groups: `create_group`, `update_group`, `add_group_members`.
 - [x] Tier 3 invitations: `create_invite` (one-time response hook in the orchestrator).
 - [x] Tier 4 ledger: on-behalf/proxy contributions (`record_contribution_for_member`).
