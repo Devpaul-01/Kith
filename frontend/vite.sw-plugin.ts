@@ -94,9 +94,27 @@ export function serviceWorkers(): Plugin {
       precache = [...collectPrecache(bundle), ...PUBLIC_PRECACHE];
     },
 
-    // Dev: serve the FCM worker so push can be exercised on localhost.
-    // Rebuilt per request so edits show up on the next worker update.
+    // Dev: serve both workers. The FCM worker so push can be exercised on localhost, and
+    // the app-shell worker for `npm run dev:pwa` (it is only REGISTERED when asked for; see
+    // src/pwa/pwa.ts). Rebuilt per request so edits show up on the next worker update check.
     configureServer(server) {
+      server.middlewares.use(`/${APP_SW.fileName}`, async (_req, res) => {
+        try {
+          // The dev server has no hashed bundle to precache; the shell, offline page and
+          // public files are enough to exercise install, update and offline behaviour.
+          const code = await bundleWorker(root, APP_SW, {
+            write: false,
+            define: { __KITH_BUILD_ID__: JSON.stringify('dev'), __KITH_PRECACHE__: JSON.stringify(PUBLIC_PRECACHE) },
+          });
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(code);
+        } catch (err) {
+          res.statusCode = 500;
+          res.end(`// failed to build service worker: ${(err as Error).message}`);
+        }
+      });
+
       server.middlewares.use(`/${FIREBASE_SW.fileName}`, async (_req, res) => {
         try {
           const code = await bundleWorker(root, FIREBASE_SW, { write: false });

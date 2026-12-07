@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { usePwaStore, trackRegistration, applyUpdate, promptInstall, registerAppServiceWorker, initPwa, __resetPwaForTests } from './pwa';
+import { usePwaStore, trackRegistration, applyUpdate, promptInstall, registerAppServiceWorker, initPwa, serviceWorkerEnabled, removeLeftoverDevWorker, __resetPwaForTests } from './pwa';
 
 type Listener = (...a: any[]) => void;
 function fakeWorker(state = 'installing') {
@@ -180,5 +180,50 @@ describe('install prompt', () => {
 
   it('promptInstall without a captured event is "unavailable" (e.g. iOS, already installed)', async () => {
     expect(await promptInstall()).toBe('unavailable');
+  });
+});
+
+describe('serviceWorkerEnabled (dev opt-in)', () => {
+  it('is on in production builds', () => expect(serviceWorkerEnabled({ PROD: true, MODE: 'production' })).toBe(true));
+  it('is OFF in plain development', () => expect(serviceWorkerEnabled({ PROD: false, MODE: 'development' })).toBe(false));
+  it('is on for `npm run dev:pwa` (mode "pwa")', () => expect(serviceWorkerEnabled({ PROD: false, MODE: 'pwa' })).toBe(true));
+  it('is on when VITE_PWA_DEV=true, and only for exactly that', () => {
+    expect(serviceWorkerEnabled({ PROD: false, MODE: 'development', VITE_PWA_DEV: 'true' })).toBe(true);
+    expect(serviceWorkerEnabled({ PROD: false, MODE: 'development', VITE_PWA_DEV: 'false' })).toBe(false);
+    expect(serviceWorkerEnabled({ PROD: false, MODE: 'development', VITE_PWA_DEV: '' })).toBe(false);
+  });
+});
+
+describe('removeLeftoverDevWorker', () => {
+  const reg = (scriptURL: string | undefined, unregister = vi.fn(async () => true)) => ({ active: scriptURL ? { scriptURL } : null, waiting: null, installing: null, unregister }) as any;
+  let cacheNames: string[]; let deleted: string[];
+  beforeEach(() => {
+    cacheNames = ['kith-precache-dev', 'kith-runtime', 'someone-elses-cache']; deleted = [];
+    (globalThis as any).caches = { keys: async () => cacheNames, delete: async (n: string) => { deleted.push(n); return true; } };
+  });
+
+  it('unregisters the app-shell worker and deletes only Kith\'s caches', async () => {
+    const mine = reg('http://localhost:5173/sw.js');
+    (swContainer as any).getRegistrations = async () => [mine];
+
+    expect(await removeLeftoverDevWorker()).toBe(true);
+    expect(mine.unregister).toHaveBeenCalledTimes(1);
+    expect(deleted.sort()).toEqual(['kith-precache-dev', 'kith-runtime']);
+  });
+
+  it('leaves the Firebase messaging worker (and other workers) alone', async () => {
+    const fcm = reg('http://localhost:5173/firebase-messaging-sw.js?apiKey=x');
+    const other = reg('http://localhost:5173/some-other-sw.js');
+    (swContainer as any).getRegistrations = async () => [fcm, other];
+    cacheNames = [];
+
+    expect(await removeLeftoverDevWorker()).toBe(false);
+    expect(fcm.unregister).not.toHaveBeenCalled();
+    expect(other.unregister).not.toHaveBeenCalled();
+  });
+
+  it('is a no-op without service worker support', async () => {
+    delete (navigator as any).serviceWorker;
+    expect(await removeLeftoverDevWorker()).toBe(false);
   });
 });

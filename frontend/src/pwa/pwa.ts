@@ -97,6 +97,37 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
 
 let initialised = false;
 
+/**
+ * Whether to register the app-shell worker: always in production builds, and in
+ * development only on request (`npm run dev:pwa`, or VITE_PWA_DEV=true). It is not
+ * on by default in dev because a registered worker outlives the dev server and
+ * would linger in the browser under localhost:<port> for whatever runs there next.
+ */
+export function serviceWorkerEnabled(env: { PROD?: boolean; MODE?: string; VITE_PWA_DEV?: string } = import.meta.env): boolean {
+  return !!env.PROD || env.MODE === 'pwa' || env.VITE_PWA_DEV === 'true';
+}
+
+/**
+ * Dev-only hygiene for plain `npm run dev`: remove a Kith app-shell worker (and its
+ * caches) left behind by an earlier `dev:pwa` session, so it can't serve stale files.
+ * Leaves the Firebase messaging worker alone; that one is intentionally active in dev.
+ */
+export async function removeLeftoverDevWorker(): Promise<boolean> {
+  if (!('serviceWorker' in navigator)) return false;
+  let removed = false;
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  for (const r of registrations) {
+    const script = (r.active ?? r.waiting ?? r.installing)?.scriptURL;
+    if (script && new URL(script).pathname === '/sw.js') { await r.unregister(); removed = true; }
+  }
+  if (typeof caches !== 'undefined') {
+    for (const name of await caches.keys()) {
+      if (name.startsWith('kith-precache-') || name === 'kith-runtime') { await caches.delete(name); removed = true; }
+    }
+  }
+  return removed;
+}
+
 function onBeforeInstallPrompt(e: Event) {
   e.preventDefault(); // hold it so the app can offer install at a sensible moment
   usePwaStore.setState({ installEvent: e as BeforeInstallPromptEvent });
@@ -107,8 +138,8 @@ function onAppInstalled() {
 
 /**
  * Call once, as early as possible: `beforeinstallprompt` can fire before React
- * mounts, and is lost if nobody is listening. The service worker is only
- * registered in production builds; in dev it would cache stale modules.
+ * mounts, and is lost if nobody is listening. The service worker is registered in
+ * production builds, and in dev only when asked for (see serviceWorkerEnabled).
  */
 export function initPwa(): void {
   if (initialised || typeof window === 'undefined') return;
@@ -117,9 +148,11 @@ export function initPwa(): void {
   window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
   window.addEventListener('appinstalled', onAppInstalled);
 
-  if (import.meta.env.PROD) {
+  if (serviceWorkerEnabled()) {
     if (document.readyState === 'complete') void registerAppServiceWorker();
     else window.addEventListener('load', () => { void registerAppServiceWorker(); }, { once: true });
+  } else if (import.meta.env.DEV) {
+    void removeLeftoverDevWorker().catch(() => { /* best effort */ });
   }
 }
 

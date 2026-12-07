@@ -4,6 +4,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL: string;
   readonly VITE_SUPABASE_URL: string;
   readonly VITE_SUPABASE_ANON_KEY: string;
+  /** 'true' registers the app-shell service worker in dev (same as `npm run dev:pwa`). */
+  readonly VITE_PWA_DEV?: string;
   // Firebase web push (all optional; push is hidden when any are unset)
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
