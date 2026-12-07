@@ -663,7 +663,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
   });
 
   it('fails unconfigured chat with 503 while other workspace endpoints remain usable', async () => {
-    delete process.env.GROQ_API_KEY;
+    delete process.env.GROQ_MODEL;
     const chat = await postChat();
     expect(chat.status).toBe(503);
     expect(chat.body.error.code).toBe('AGENT_PROVIDER_CONFIGURATION');

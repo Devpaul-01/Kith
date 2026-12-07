@@ -7,7 +7,7 @@ jest.mock('../../../src/services/search.service', () => ({
 
 const { z } = require('zod');
 const { ReadableStream } = require('stream/web');
-const { createGroqProvider, AGENT_ROUTER_MODEL } = require('../../../src/agent/providers/groq.provider');
+const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
 const { GROQ_LIMITS } = require('../../../src/agent/validators/groq.validator');
 const { runReadTurn } = require('../../../src/agent/services/read-loop.service');
 const { ValidationError } = require('../../../src/utils/errors');
@@ -192,19 +192,18 @@ describe('Groq provider', () => {
     expect(JSON.stringify(logger.info.mock.calls)).not.toContain('PRIVATE_TRACE_VALUE');
   });
 
-  it('loads server settings from the environment and uses the AgentRouter model', async () => {
+  it('loads server settings from the environment without choosing a default model', async () => {
     const keys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'GROQ_MAX_COMPLETION_TOKENS'];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     try {
       process.env.GROQ_API_KEY = API_KEY;
-      process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
+      process.env.GROQ_MODEL = MODEL;
       process.env.GROQ_TIMEOUT_MS = '1500';
       process.env.GROQ_MAX_COMPLETION_TOKENS = '256';
       const fetchImpl = jest.fn().mockResolvedValue(response());
       await createGroqProvider({ fetchImpl }).chat(request);
-      expect(AGENT_ROUTER_MODEL).toBe('gpt-6.2-sol');
-      expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ model: 'gpt-6.2-sol', max_completion_tokens: 256 });
-      delete process.env.GROQ_API_KEY;
+      expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ model: MODEL, max_completion_tokens: 256 });
+      delete process.env.GROQ_MODEL;
       expect(() => createGroqProvider({ fetchImpl })).toThrow(expect.objectContaining({ code: 'AGENT_PROVIDER_CONFIGURATION' }));
     } finally {
       for (const key of keys) {
