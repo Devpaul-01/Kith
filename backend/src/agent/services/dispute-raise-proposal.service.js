@@ -1,5 +1,5 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
-const { disputeEntryState, raisedDisputeState, disputeExecutionTraceSchema } = require('../../validators/dispute-raise.validator');
+const { disputeEntryState, raisedDisputeState, disputeExecutionTraceSchema, disputeScopeConsistent } = require('../../validators/dispute-raise.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
@@ -20,7 +20,8 @@ function assertSelection(context, selection) {
   assertAgentContext(context);
   if (selection.workspace_id !== context.workspace.id || selection.actor_member_id !== context.member.id
       || selection.member_role !== context.member.role || selection.entry.workspace_id !== context.workspace.id
-      || selection.entry.container_id !== selection.container_id || selection.entry.contributor_id !== context.member.id) {
+      || selection.entry.container_id !== selection.container_id || selection.entry.contributor_id !== context.member.id
+      || !disputeScopeConsistent(selection)) {
     throw new ForbiddenError('Only the contribution owner can create this dispute');
   }
   if (selection.entry.original_currency !== selection.base_currency

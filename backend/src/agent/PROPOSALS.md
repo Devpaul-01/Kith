@@ -1009,6 +1009,22 @@ Resolved disputes keep accepting notes through that HTTP route; the agent
 requires an open dispute. Audit uses the generic proposal stages targeting the
 dispute; there is no separate note audit action.
 
+## Disputes on recurring contributions
+
+`raise_dispute` and `resolve_dispute` now also accept a confirmed base-currency
+contribution in an active, money-enabled **recurring** container whose `cycle_id`
+belongs to that container; event containers still require no cycle. The cycle's own
+status (open or closed) does not matter: a dispute concerns a confirmed money record,
+and resolving one changes no amounts (both records end `resolved`).
+
+The rule is enforced in four places that must agree: the reviewed database functions
+(under lock, patched in `migrations/001_schema.sql`), the dispute service reads (the
+cycle row must belong to the container), the card/selection validation
+(`disputeScopeConsistent`: event => no cycle, recurring => a cycle) and the read-loop
+selection check. The card shows the cycle on the entry in both `before` and `after`.
+Proxy-owned entries stay out: `disputes.raised_by` is tied to the entry owner and a
+proxy has no login, so that needs a product decision about who the disputing party is.
+
 ## Contributions recorded for another member
 
 `record_contribution_for_member` is an admin-only Tier 4 tool enabled by the
