@@ -17,6 +17,9 @@ const { cycleOverrideParametersFromArgs, cycleOverrideAfter, CYCLE_OVERRIDE_SUMM
 const { participantBatchParametersFromArgs, participantBatchAfter } = require('../../../src/validators/participant-batch.validator');
 const { addDisputeNoteDefinition } = require('../../../src/agent/services/dispute-note-proposal.service');
 const { reassignTaskDefinition } = require('../../../src/agent/services/task-reassign-proposal.service');
+const { bulkCreateTasksDefinition } = require('../../../src/agent/services/task-bulk-creation-proposal.service');
+const { taskBulkParametersFromArgs, taskBulkAfter, TASK_BULK_SUMMARY } = require('../../../src/validators/task-bulk-creation.validator');
+const bulk = require('../../helpers/agent-task-bulk');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
@@ -383,5 +386,54 @@ describe('override_cycle', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, overrideCycleDefinition], create: jest.fn(), cycleOverrideSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_cycle_override).toEqual(before);
+  });
+});
+
+describe('bulk_create_tasks', () => {
+  const A = bulk.MEMBER_A;
+  const B = bulk.MEMBER_B;
+  const selection = (changes = {}) => bulk.bulkContext({ assignees: [bulk.assignee(A), bulk.assignee(B)], ...changes });
+  const args = { tasks: [{ title: 'Buy groceries', assignee_id: A }, { title: 'Book venue', assignee_id: B, due_date: '2099-03-01' }, { title: 'Clean up' }] };
+  const bulkCard = (before, request = args) => {
+    const parameters = taskBulkParametersFromArgs(before, request);
+    const id = randomUUID();
+    return { id, tool: 'bulk_create_tasks', tier: 3, summary: TASK_BULK_SUMMARY, parameters, before,
+      after: taskBulkAfter(before, parameters, id), expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = bulkCard(before);
+    const { reply } = await run(card, bulkCreateTasksDefinition, args, { taskBulkCreationSelection: before });
+    expect(reply.proposal).toEqual(card);
+  });
+
+  it.each([
+    ['another container', () => bulkCard(selection({ container_id: OTHER_ID }), { tasks: [{ title: 'Buy groceries' }] })],
+    ['a different version', () => bulkCard(selection({ container_updated_at: '2026-11-26T10:30:00.000000+00:00' }))],
+    ['different assignees than requested', (before) => bulkCard(before, { tasks: [{ title: 'Buy groceries', assignee_id: B }, args.tasks[1], args.tasks[2]] })],
+    ['different dates than requested', (before) => bulkCard(before, { tasks: [args.tasks[0], { ...args.tasks[1], due_date: '2099-03-02' }, args.tasks[2]] })],
+    ['an omitted task', (before) => bulkCard(before, { tasks: args.tasks.slice(0, 2) })],
+    ['an added task', (before) => bulkCard(before, { tasks: [...args.tasks, { title: 'Extra' }] })],
+    ['reordered tasks', (before) => bulkCard(before, { tasks: [args.tasks[1], args.tasks[0], args.tasks[2]] })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), bulkCreateTasksDefinition, args, { taskBulkCreationSelection: before })).rejects.toBeDefined();
+  });
+
+  it('rejects a card when the current selection has a different assignee set', async () => {
+    const before = selection();
+    const card = bulkCard(before);
+    await expect(run(card, bulkCreateTasksDefinition, args, { taskBulkCreationSelection: selection({ assignees: [bulk.assignee(A)] }) }))
+      .rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Create tasks' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, bulkCreateTasksDefinition], create: jest.fn(), taskBulkCreationSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_task_bulk_creation).toEqual(before);
   });
 });
