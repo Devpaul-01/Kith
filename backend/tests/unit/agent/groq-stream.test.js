@@ -27,8 +27,7 @@ describe('Groq streaming transport', () => {
     expect(result).toEqual({ text: '₦123.40 — Adaeze 🙂', toolCalls: [], usage: normalizedUsage });
     expect(onText).toHaveBeenCalledWith('₦123.40 — Adaeze 🙂');
     const wire = JSON.parse(fetchImpl.mock.calls[0][1].body);
-    expect(wire).toMatchObject({ stream: true, n: 1 });
-    expect(wire).not.toHaveProperty('disable_tool_validation');
+    expect(wire).toMatchObject({ stream: true, n: 1, disable_tool_validation: false });
     expect(wire).not.toHaveProperty('onText');
   });
 
