@@ -784,7 +784,8 @@ async function createReviewedTaskBatch({ workspaceId, containerId, tasks, actorM
   // INSERT uncertainty, including a primary-key conflict, must retain the execution claim.
   const byId = new Map(inserted.map((row) => [row?.id, row]));
   const rows = planned.map((plan) => taskBulkRowSchema.safeParse(taskBulkState(byId.get(plan.task_id))));
-  if (inserted.length !== planned.length || byId.size !== planned.length
+  // Every planned ID must come back exactly once: the count matches and each plan maps to its own certified row.
+  if (inserted.length !== planned.length
       || rows.some((row, index) => !row.success || Date.parse(row.data.created_at) !== Date.parse(createdAt)
         || Date.parse(row.data.updated_at) !== Date.parse(createdAt)
         || Object.keys(planned[index]).some((field) => JSON.stringify(row.data[field]) !== JSON.stringify(planned[index][field])))) {

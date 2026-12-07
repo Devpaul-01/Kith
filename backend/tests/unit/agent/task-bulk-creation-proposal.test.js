@@ -323,6 +323,10 @@ it('rejects changed full-card projections and corrupted stored results and recei
   expect(proposalSchema.safeParse({ ...proposal, parameters: { ...proposal.parameters, container_id: OTHER_ID } }).success).toBe(false);
   const outside = { ...proposal.parameters, tasks: proposal.parameters.tasks.map((row, i) => (i === 2 ? { ...row, assigned_to: OTHER_ID } : row)) };
   expect(proposalSchema.safeParse({ ...proposal, parameters: outside }).success).toBe(false);
+  const pending = await status(proposal);
+  expect(proposalStatusSchema.safeParse(pending).success).toBe(true);
+  expect(proposalStatusSchema.safeParse({ ...pending, task_ids: [...pending.task_ids].reverse() }).success).toBe(false);
+  expect(proposalStatusSchema.safeParse({ ...pending, task_ids: [OTHER_ID] }).success).toBe(false);
   await decide(proposal);
   const receipt = await status(proposal);
   expect(proposalStatusSchema.safeParse({ ...receipt, container_id: OTHER_ID }).success).toBe(false);
