@@ -1257,11 +1257,10 @@ const reply = await runReadTurn({ data: { message }, context, provider });
 This low-level example omits budgeting. Production HTTP chat uses
 `runChatTurn`, which supplies the authenticated workspace budget to the adapter.
 
-The adapter calls AgentRouter's OpenAI-compatible API
-(`https://agentrouter.org/v1/chat/completions`) with the fixed model
-`gpt-6.2-sol`. Set `GROQ_API_KEY` on the server to an AgentRouter key; the
-variable keeps its original name so deployments need no rename. Only
-function definitions already selected by the loop are sent to the provider, and
+Set `GROQ_API_KEY` and `GROQ_MODEL` on the server; both are required. Choose a
+standard model that supports function calling. Compound model IDs are rejected
+because those systems can execute provider-hosted tools outside Kith. Only
+function definitions already selected by the loop are sent to Groq, and
 responses that contain provider-executed or undeclared tools are rejected.
 
 The adapter converts Zod input schemas using `zod-to-json-schema`. This gives
@@ -1274,16 +1273,15 @@ and response-body read. `GROQ_MAX_COMPLETION_TOKENS` defaults to 2048 (maximum
 8192). Requests are capped at 384 KiB and JSON response bodies at 256 KiB. SSE responses
 are capped at 2 MiB including framing, with a 256 KiB per-event limit; existing
 reply and tool-argument limits also apply to the assembled completion. The
-endpoint is fixed to AgentRouter's HTTPS chat-completions API, redirects are rejected,
+endpoint is fixed to Groq's HTTPS chat-completions API, redirects are rejected,
 and requests use one completion with no automatic retries. The server-only
 second argument `chat(request, { onText, signal })` enables streaming through
 an awaited text callback and supports cancellation. Neither control is sent
 to the provider. Without `onText`, requests remain non-streaming.
 
 Streaming requires a validated terminal completion and `[DONE]` before tool
-execution or final success. Streamed requests set
-`stream_options.include_usage` so the gateway sends a final top-level `usage`
-report (Groq-style `x_groq.usage` is still accepted), while rejecting inconsistent reports,
+execution or final success. The adapter supports Groq's `x_groq.usage` and
+compatible top-level `usage` reports, while rejecting inconsistent reports,
 provider-executed tools, upstream error chunks, and incomplete tool fragments.
 The request deadline covers both transport and response consumption.
 
@@ -1293,9 +1291,11 @@ and rate-limit codes survive the loop boundary, but upstream messages, bodies,
 reasoning fields, and credentials are not exposed to callers or logs. Provider
 token usage, model, HTTP status, latency, and server trace IDs are logged.
 
-Unit tests use synthetic OpenAI-compatible responses, Web Streams, and the real read loop.
+Unit tests use synthetic Groq responses, Web Streams, and the real read loop.
 They do not make live model calls or verify a deployed model's behavior.
-Reference: [AgentRouter docs](https://github.com/agentrouter-org/docs).
+Reference: [Groq chat API](https://console.groq.com/docs/api-reference#chat-create)
+and [tool use](https://console.groq.com/docs/tool-use).
+Streaming wire types: [Groq SDK chat completions](https://github.com/groq/groq-typescript/blob/main/src/resources/chat/completions.ts).
 
 ## Database and verification
 
