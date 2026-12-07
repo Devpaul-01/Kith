@@ -29,6 +29,21 @@ async function readResponseJson(response) {
   }
 }
 
+/**
+ * Groq explains rejections (e.g. 413 "Request too large ... TPM: Limit 8000,
+ * Requested N") in the JSON body. Read a small bounded slice for the server log
+ * only; it is never returned to clients or trusted as an error code.
+ */
+async function readUpstreamError(response) {
+  try {
+    const text = (await response.text()).slice(0, 2048);
+    const message = JSON.parse(text)?.error?.message;
+    return typeof message === 'string' ? message.slice(0, 300) : text.slice(0, 300);
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeReply(payload, allowedNames, usage, trace) {
   const parsed = groqResponseSchema.safeParse(payload);
   if (!parsed.success) throw providerError('AGENT_INVALID_RESPONSE');
@@ -100,7 +115,7 @@ function createGroqProvider({
 
       const startedAt = Date.now();
       const controller = new AbortController();
-      const trace = { ...input.data.trace, provider: 'groq', model: config.model };
+      const trace = { ...input.data.trace, provider: 'groq', model: config.model, requestBytes: Buffer.byteLength(body, 'utf8') };
       // A byte-based estimate, not a model-specific tokenizer. JSON and English
       // text average about four bytes per token; three keeps a safety margin.
       // Settlement replaces the hold with the provider's reported usage.
@@ -138,6 +153,7 @@ function createGroqProvider({
             redirect: 'error',
           });
           trace.httpStatus = response.status;
+          if (!response.ok) trace.upstreamError = await readUpstreamError(response);
           if (response.status === 429) throw providerError('AGENT_PROVIDER_RATE_LIMITED');
           if (!response.ok) throw providerError('AGENT_PROVIDER_UNAVAILABLE');
           assertNotCancelled(controller.signal);
