@@ -120,6 +120,20 @@ async function readReviewedDisputeRow(operation, unavailable = disputeRaiseUnava
   } catch { throw unavailable(); }
 }
 
+// An event entry has no cycle; a recurring entry must belong to a cycle of THIS container
+// (the reviewed database functions re-check the same rule under lock).
+async function assertEntryCycleScope(container, entry, unavailable) {
+  if (container.container_type === 'event') {
+    if (entry.cycle_id !== null) throw new BusinessRuleError('Event contributions cannot belong to a cycle');
+    return;
+  }
+  if (entry.cycle_id === null) throw new BusinessRuleError('Recurring contributions must belong to a cycle');
+  const cycle = await readReviewedDisputeRow(() => supabaseAdmin.from('container_cycles')
+    .select('id, container_id').eq('id', entry.cycle_id).eq('container_id', container.id).maybeSingle(), unavailable);
+  if (!cycle) throw new BusinessRuleError('The contribution\'s cycle does not belong to this container');
+  if (cycle.id !== entry.cycle_id || cycle.container_id !== container.id) throw unavailable();
+}
+
 /** Fresh ownership and eligibility for the caller's explicitly selected confirmed contribution. */
 async function getRaiseDisputeContext({ workspaceId, containerId, entryId, callerId, userId, isAdmin }) {
   if (!raiseDisputeCallerSchema.safeParse({ workspaceId, containerId, entryId, callerId, userId, isAdmin }).success) {
@@ -146,8 +160,8 @@ async function getRaiseDisputeContext({ workspaceId, containerId, entryId, calle
   if (!container) throw new NotFoundError('Container not found');
   if (!disputeRaiseContainerRowSchema.safeParse(container).success) throw disputeRaiseUnavailable();
   if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw disputeRaiseUnavailable();
-  if (container.container_type !== 'event' || container.status !== 'active' || container.enable_money !== true) {
-    throw new BusinessRuleError('Dispute creation requires an active event container with money tracking enabled');
+  if (!['event', 'recurring'].includes(container.container_type) || container.status !== 'active' || container.enable_money !== true) {
+    throw new BusinessRuleError('Dispute creation requires an active event or recurring container with money tracking enabled');
   }
   const entry = await readReviewedDisputeRow(() => supabaseAdmin.from('ledger_entries').select(reviewedEntryColumns)
     .eq('id', entryId).eq('workspace_id', workspaceId).eq('container_id', containerId).maybeSingle());
@@ -161,6 +175,7 @@ async function getRaiseDisputeContext({ workspaceId, containerId, entryId, calle
       || snapshot.data.original_amount !== snapshot.data.base_amount) {
     throw new BusinessRuleError('Only confirmed base-currency contributions are supported');
   }
+  await assertEntryCycleScope(container, snapshot.data, disputeRaiseUnavailable);
   const open = await readReviewedDisputeRow(() => supabaseAdmin.from('disputes')
     .select('id, workspace_id, ledger_entry_id, status').eq('workspace_id', workspaceId)
     .eq('ledger_entry_id', entryId).eq('status', 'open').maybeSingle());
@@ -442,9 +457,10 @@ async function getResolveDisputeContext({ workspaceId, disputeId, callerId, user
   if (!container) throw new NotFoundError('Container not found');
   if (!disputeRaiseContainerRowSchema.safeParse(container).success || container.id !== snapshot.data.container_id
       || container.workspace_id !== workspaceId || container.deleted_at !== null) throw disputeResolveUnavailable();
-  if (container.container_type !== 'event' || container.status !== 'active' || container.enable_money !== true) {
-    throw new BusinessRuleError('Dispute resolution requires an active event container with money tracking enabled');
+  if (!['event', 'recurring'].includes(container.container_type) || container.status !== 'active' || container.enable_money !== true) {
+    throw new BusinessRuleError('Dispute resolution requires an active event or recurring container with money tracking enabled');
   }
+  await assertEntryCycleScope(container, snapshot.data, disputeResolveUnavailable);
   const contributor = await readReviewedDisputeRow(() => supabaseAdmin.from('workspace_members')
     .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name, updated_at, deleted_at')
     .eq('id', snapshot.data.contributor_id).eq('workspace_id', workspaceId)
