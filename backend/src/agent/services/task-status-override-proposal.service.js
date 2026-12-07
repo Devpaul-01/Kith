@@ -69,7 +69,7 @@ function assertRecordFits(proposal) {
   const { task } = proposal.after;
   const record = proposalRecordSchema.parse({
     version: 1, scope: '0'.repeat(64), proposal, state: 'executed', turnId: proposal.id,
-    conversationId: proposal.id, secondaryConfirmation: { token: proposal.id, confirmedAt: maxTimestamp },
+    conversationId: proposal.id, secondaryConfirmation: { token: proposal.id, confirmedAt: '9999-12-31T23:59:59.999999999Z' },
     auditIds: Object.fromEntries(['proposed', 'approved', 'confirmed', 'executed', 'rejected', 'failed']
       .map((stage) => [stage, proposal.id])),
     result: { task: { ...task, completed_at: task.completed_at === null ? null : maxTimestamp, updated_at: maxTimestamp } },
