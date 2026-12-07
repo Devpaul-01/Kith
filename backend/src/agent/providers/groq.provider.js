@@ -103,7 +103,7 @@ function createGroqProvider({
 
       const startedAt = Date.now();
       const controller = new AbortController();
-      const trace = { ...input.data.trace, provider: 'agentrouter', model: config.model };
+      const trace = { ...input.data.trace, provider: 'groq', model: config.model };
       // A byte-based estimate, not a model-specific tokenizer. JSON and English
       // text average about four bytes per token; three keeps a safety margin.
       // Settlement replaces the hold with the provider's reported usage.
@@ -159,14 +159,14 @@ function createGroqProvider({
           return normalizeReply(payload, new Set(input.data.tools.map((tool) => tool.name)), usage, trace);
         })();
         const reply = await Promise.race([operation, deadline, cancelled]);
-        logger.info('Agent provider chat completed', { ...trace, usage, durationMs: Date.now() - startedAt });
+        logger.info('Groq chat completed', { ...trace, usage, durationMs: Date.now() - startedAt });
         return reply;
       } catch (err) {
         controller.abort();
         if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
         const normalized = normalizeProviderError(err);
         const error = providerError(timedOut ? 'AGENT_PROVIDER_TIMEOUT' : normalized.code, usage || normalized.usage);
-        logger.warn('Agent provider chat failed', { ...trace, usage: error.usage ?? null, errorCode: error.code, durationMs: Date.now() - startedAt });
+        logger.warn('Groq chat failed', { ...trace, usage: error.usage ?? null, errorCode: error.code, durationMs: Date.now() - startedAt });
         throw error;
       } finally {
         clearTimeout(timer);

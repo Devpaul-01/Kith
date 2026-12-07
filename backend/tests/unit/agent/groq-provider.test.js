@@ -114,8 +114,8 @@ describe('Groq provider', () => {
     expect(body).not.toHaveProperty('max_tokens');
     expect(body).not.toHaveProperty('disable_tool_validation');
     expect(body).not.toHaveProperty('stream_options');
-    expect(logger.info).toHaveBeenCalledWith('Agent provider chat completed', expect.objectContaining({
-      provider: 'agentrouter', model: MODEL, httpStatus: 200,
+    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({
+      provider: 'groq', model: MODEL, httpStatus: 200,
       usage: USAGE, durationMs: expect.any(Number),
     }));
   });
@@ -151,7 +151,7 @@ describe('Groq provider', () => {
     const payload = { ...completion(), usage };
     const reply = await provider(jest.fn().mockResolvedValue(response(payload))).chat(request);
     expect(reply.usage).toBeNull();
-    expect(logger.info).toHaveBeenCalledWith('Agent provider chat completed', expect.objectContaining({ usage: null }));
+    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({ usage: null }));
   });
 
   it.each([
@@ -163,7 +163,7 @@ describe('Groq provider', () => {
     const error = await provider(jest.fn().mockResolvedValue(response({ ...completion(), usage }))).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
     expect(error.usage).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledWith('Agent provider chat failed', expect.objectContaining({ usage: null }));
+    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed', expect.objectContaining({ usage: null }));
   });
 
   it.each(['length', 'invalid'])('retains valid usage even when a completion is rejected: %s', async (kind) => {
@@ -173,14 +173,14 @@ describe('Groq provider', () => {
     const error = await provider(jest.fn().mockResolvedValue(response(payload))).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: kind === 'length' ? 'AGENT_RESPONSE_TRUNCATED' : 'AGENT_INVALID_RESPONSE', usage: USAGE, details: null });
     expect(JSON.stringify(error)).not.toContain('usage');
-    expect(logger.warn).toHaveBeenCalledWith('Agent provider chat failed', expect.objectContaining({ usage: USAGE }));
+    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed', expect.objectContaining({ usage: USAGE }));
   });
 
   it('uses server tracing metadata only for local logs', async () => {
     const trace = { requestId: 'req_test', turnId: 'turn_test', workspaceId: 'workspace_test', actorUserId: 'user_test', actorMemberId: 'member_test', modelCall: 2 };
     const fetchImpl = jest.fn().mockResolvedValue(response());
     await provider(fetchImpl).chat({ ...request, trace });
-    expect(logger.info).toHaveBeenCalledWith('Agent provider chat completed', expect.objectContaining(trace));
+    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining(trace));
     const body = fetchImpl.mock.calls[0][1].body;
     expect(JSON.parse(body)).not.toHaveProperty('trace');
     for (const id of ['req_test', 'turn_test', 'workspace_test', 'user_test', 'member_test']) expect(body).not.toContain(id);
