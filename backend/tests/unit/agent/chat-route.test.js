@@ -721,7 +721,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(requestId).not.toBe('CLIENT_CONTROLLED_ID');
     const turn = logger.info.mock.calls.find(([message]) => message === 'Agent read turn completed')[1];
     expect(turn).toMatchObject({ requestId, workspaceId: WORKSPACE_ID, actorUserId: USER_ID, usage: { knownTotalTokens: 58, complete: true } });
-    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({ requestId, turnId: turn.turnId, workspaceId: WORKSPACE_ID, modelCall: 1 }));
+    expect(logger.info).toHaveBeenCalledWith('Agent provider chat completed', expect.objectContaining({ requestId, turnId: turn.turnId, workspaceId: WORKSPACE_ID, modelCall: 1 }));
     expect(logger.info).toHaveBeenCalledWith('Agent read tool completed', expect.objectContaining({ turnId: turn.turnId }));
     expect(res.body.data).not.toHaveProperty('usage');
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).not.toHaveProperty('trace');
