@@ -95,7 +95,7 @@ describe('Groq provider', () => {
     await expect(provider(fetchImpl).chat(request)).resolves.toEqual({ text: 'Here is your dashboard.', toolCalls: [], usage: USAGE });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, options] = fetchImpl.mock.calls[0];
-    expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(url).toBe('https://agentrouter.org/v1/chat/completions');
     expect(options).toMatchObject({
       method: 'POST', redirect: 'error',
       headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
@@ -104,7 +104,7 @@ describe('Groq provider', () => {
     const body = JSON.parse(options.body);
     expect(body).toMatchObject({
       model: MODEL, messages: request.messages, n: 1, stream: false, temperature: 0,
-      max_completion_tokens: 512, tool_choice: 'auto', disable_tool_validation: false,
+      max_completion_tokens: 512, tool_choice: 'auto',
     });
     expect(body.tools).toEqual([{ type: 'function', function: {
       name: 'get_dashboard', description: tool.description,
@@ -112,6 +112,7 @@ describe('Groq provider', () => {
     } }]);
     expect(options.body).not.toContain(API_KEY);
     expect(body).not.toHaveProperty('max_tokens');
+    expect(body).not.toHaveProperty('disable_tool_validation');
     expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({
       provider: 'groq', model: MODEL, httpStatus: 200,
       usage: USAGE, durationMs: expect.any(Number),

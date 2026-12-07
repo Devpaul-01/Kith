@@ -7,7 +7,8 @@ const { providerError, normalizeProviderError } = require('./provider-errors');
 const { readStreamReply } = require('./groq-stream');
 const { assertNotCancelled } = require('../utils/cancellation');
 
-const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
+// AgentRouter is an OpenAI-compatible gateway: https://agentrouter.org/v1
+const AGENT_ROUTER_CHAT_URL = 'https://agentrouter.org/v1/chat/completions';
 
 async function readResponseJson(response) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -90,7 +91,6 @@ function createGroqProvider({
         model: config.model,
         messages: input.data.messages,
         ...(definitions.length ? { tools: definitions, tool_choice: 'auto' } : {}),
-        disable_tool_validation: false,
         stream: Boolean(onText),
         n: 1,
         temperature: 0,
@@ -130,7 +130,7 @@ function createGroqProvider({
       try {
         const operation = (async () => {
           assertNotCancelled(signal);
-          response = await fetchImpl(GROQ_CHAT_URL, {
+          response = await fetchImpl(AGENT_ROUTER_CHAT_URL, {
             method: 'POST',
             headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
             body,
