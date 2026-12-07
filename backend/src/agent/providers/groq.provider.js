@@ -9,6 +9,7 @@ const { assertNotCancelled } = require('../utils/cancellation');
 
 // AgentRouter is an OpenAI-compatible gateway: https://agentrouter.org/v1
 const AGENT_ROUTER_CHAT_URL = 'https://agentrouter.org/v1/chat/completions';
+const AGENT_ROUTER_MODEL = 'gpt-6.2-sol';
 
 async function readResponseJson(response) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -66,7 +67,7 @@ function normalizeReply(payload, allowedNames, usage, trace) {
  */
 function createGroqProvider({
   apiKey = process.env.GROQ_API_KEY,
-  model = process.env.GROQ_MODEL,
+  model = AGENT_ROUTER_MODEL,
   timeoutMs = process.env.GROQ_TIMEOUT_MS ?? 30000,
   maxCompletionTokens = process.env.GROQ_MAX_COMPLETION_TOKENS ?? 2048,
   fetchImpl = globalThis.fetch,
@@ -188,4 +189,4 @@ function estimateReservedTokens(body, maxCompletionTokens) {
   return Math.ceil(Buffer.byteLength(body, 'utf8') / RESERVATION_BYTES_PER_TOKEN) + maxCompletionTokens;
 }
 
-module.exports = { createGroqProvider, estimateReservedTokens };
+module.exports = { createGroqProvider, estimateReservedTokens, AGENT_ROUTER_MODEL };
