@@ -15,6 +15,7 @@ const participantBatch = require('./participant-batch-proposal.service');
 const participantUpdate = require('./participant-update-proposal.service');
 const participantTarget = require('./participant-target-proposal.service');
 const cycleOverride = require('./cycle-override-proposal.service');
+const taskStatusOverride = require('./task-status-override-proposal.service');
 const taskReassign = require('./task-reassign-proposal.service');
 const taskBulkCreation = require('./task-bulk-creation-proposal.service');
 const ledger = require('./ledger-proposal.service');
@@ -31,7 +32,7 @@ const containerCreation = require('./container-creation-proposal.service');
 const memberCreation = require('./member-creation-proposal.service');
 const participantAddition = require('./participant-addition-proposal.service');
 
-const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride]);
+const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride]);
 const definitions = Object.freeze(domains.flatMap((domain) => domain.definitions));
 const entries = new Map();
 for (const domain of domains) {
