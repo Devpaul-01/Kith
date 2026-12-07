@@ -14,6 +14,10 @@ const {
   buildTaskCreationState, taskCreationState,
 } = require('../validators/task-creation.validator');
 const {
+  taskStatusOverrideCallerSchema, taskStatusOverrideContextSchema, taskStatusOverrideReadRowSchema, reviewedTaskStatusOverrideSchema,
+  taskStatusOverrideAfter, taskStatusOverrideState, taskStatusOverrideResultSchema, taskStatusOverrideResultMatches,
+} = require('../validators/task-status-override.validator');
+const {
   taskBulkContextSchema, taskBulkRowSchema, taskBulkResultSchema, taskBulkCallerSchema, reviewedTaskBulkCreationSchema,
   taskBulkParametersSchema, taskBulkId, taskBulkRowState, taskBulkState, TASK_BULK_MAX,
 } = require('../validators/task-bulk-creation.validator');
@@ -503,6 +507,120 @@ async function reassignReviewedTask({ workspaceId, containerId, taskId, expected
   return result.data;
 }
 
+const statusOverrideUnavailable = () => new AppError('Task status information is unavailable. Please try again.', 503, 'TASK_STATUS_OVERRIDE_UNAVAILABLE');
+
+async function statusOverrideRead(operation) {
+  let response;
+  try { response = await operation(); } catch { throw statusOverrideUnavailable(); }
+  if (!response || response.error || !Object.hasOwn(response, 'data')) throw statusOverrideUnavailable();
+  return response.data ?? null;
+}
+
+/** Fresh admin authority, active task-enabled container and the exact stored task for one selected task. */
+async function getTaskStatusOverrideContext({ workspaceId, containerId, taskId, callerId, userId }) {
+  if (!taskStatusOverrideCallerSchema.safeParse({ workspaceId, containerId, taskId, callerId, userId }).success) {
+    throw new ValidationError('Invalid task status override context');
+  }
+  const workspace = await statusOverrideRead(() => supabaseAdmin.from('workspaces')
+    .select('id, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null) throw statusOverrideUnavailable();
+  const actor = await statusOverrideRead(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Active workspace admin membership required');
+  }
+  const container = await statusOverrideRead(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, status, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw statusOverrideUnavailable();
+  if (container.status !== 'active' || container.enable_tasks !== true) {
+    throw new BusinessRuleError('Task status overrides require an active container with task tracking enabled');
+  }
+  // Tasks have no workspace_id: the workspace-scoped container above is the scope check.
+  const row = await statusOverrideRead(() => supabaseAdmin.from('container_tasks')
+    .select('id, container_id, title, assigned_to, status, completed_at, completed_by, completion_note, admin_confirmed_at, admin_confirmed_by, admin_note, proofs, deleted_at, updated_at')
+    .eq('id', taskId).eq('container_id', containerId).is('deleted_at', null).maybeSingle());
+  if (row === null) throw new NotFoundError('Task not found');
+  const task = taskStatusOverrideReadRowSchema.safeParse(row);
+  if (!task.success || task.data.id !== taskId || task.data.container_id !== containerId) throw statusOverrideUnavailable();
+  const context = taskStatusOverrideContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: container.id, name: container.name, status: container.status,
+      enable_tasks: container.enable_tasks, updated_at: container.updated_at },
+    task: { task_id: task.data.id, title: task.data.title, assigned_to: task.data.assigned_to, status: task.data.status,
+      completed_at: task.data.completed_at, completed_by: task.data.completed_by, completion_note: task.data.completion_note,
+      admin_confirmed_at: task.data.admin_confirmed_at, admin_confirmed_by: task.data.admin_confirmed_by,
+      admin_note: task.data.admin_note, proof_count: task.data.proofs.length, updated_at: task.data.updated_at },
+  });
+  if (!context.success) throw statusOverrideUnavailable();
+  return context.data;
+}
+
+/**
+ * Applies exactly the reviewed status transition with ONE conditional update that matches the approved
+ * status, completion and confirmation fields and updated_at. Zero matched rows prove nothing was written;
+ * any other failure or an answer that is not exactly the reviewed state is uncertain and never retried.
+ * The completion time is the execution time (never a reviewed or stored one), the confirmation fields are
+ * cleared and proofs are not touched. The ordinary route keeps its own unreviewed behavior.
+ */
+async function overrideReviewedTaskStatus({ workspaceId, containerId, taskId, expected, parameters, actorCtx, proposalId }) {
+  const reviewed = reviewedTaskStatusOverrideSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected, parameters });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.container.container_id !== containerId || reviewed.data.expected.task.task_id !== taskId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed task status override details are required');
+  }
+  const { expected: context, parameters: requested, userId } = reviewed.data;
+  let plan;
+  try { plan = taskStatusOverrideAfter(context, requested); } catch { throw new ValidationError('Valid reviewed task status override details are required'); }
+  let current;
+  try {
+    current = await getTaskStatusOverrideContext({ workspaceId, containerId, taskId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed task status override is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The task changed since review');
+
+  const now = new Date().toISOString();
+  const { task } = plan;
+  const updates = { status: task.status, completed_at: task.completed_at === null ? null : now, completed_by: task.completed_by,
+    completion_note: task.completion_note, admin_confirmed_at: null, admin_confirmed_by: null, admin_note: null, updated_at: now };
+  const previous = context.task;
+  const match = (query, column, value) => (value === null ? query.is(column, null) : query.eq(column, value));
+  let query = supabaseAdmin.from('container_tasks').update(updates)
+    .eq('id', taskId).eq('container_id', containerId).is('deleted_at', null)
+    .eq('status', previous.status).eq('updated_at', previous.updated_at);
+  for (const column of ['completed_at', 'completed_by', 'completion_note', 'admin_confirmed_at', 'admin_confirmed_by', 'admin_note']) {
+    query = match(query, column, previous[column]);
+  }
+  let response;
+  try {
+    response = await query.select('id, container_id, title, assigned_to, status, completed_at, completed_by, completion_note, admin_confirmed_at, admin_confirmed_by, admin_note, updated_at')
+      .maybeSingle();
+  } catch { throw statusOverrideUnavailable(); }
+  if (response && response.error === null && response.data === null) throw new ConflictError('The task changed and its status can no longer be overridden');
+  const result = taskStatusOverrideResultSchema.safeParse({ task: taskStatusOverrideState(response?.error === null ? response.data : undefined) });
+  if (!result.success || !taskStatusOverrideResultMatches({ after: plan }, result.data)
+      || Date.parse(result.data.task.updated_at) !== Date.parse(now)) {
+    throw statusOverrideUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.TASK_STATUS_OVERRIDDEN, targetType: 'task', targetId: taskId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, container_id: containerId,
+        previous_status: previous.status, status: task.status, completion: plan.effect.completion,
+        admin_confirmation: plan.effect.admin_confirmation, proof_count: plan.effect.proof_count } });
+  } catch { throw statusOverrideUnavailable(); }
+  return result.data;
+}
+
 // overrideTaskStatus is an admin-only hard override; enforced via
 // requireAdmin at the route level.
 async function overrideTaskStatus({ containerId, taskId, status, note, actorMemberId }) {
@@ -919,6 +1037,8 @@ module.exports = {
   createTask,
   getTaskCreationContext,
   getTaskBulkCreationContext,
+  getTaskStatusOverrideContext,
+  overrideReviewedTaskStatus,
   updateTask,
   reassignTask,
   getTaskReassignmentContext,
