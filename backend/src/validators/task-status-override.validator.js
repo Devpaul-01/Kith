@@ -50,14 +50,15 @@ const taskStatusOverrideReadRowSchema = z.object({
   proofs: z.array(z.unknown()).max(1000), deleted_at: z.null(), updated_at: timestamp,
 }).strip();
 
-// parameters carry the RESOLVED completion note so the card shows exactly what will be stored.
+// parameters carry the RESOLVED completion note so the card shows exactly what will be stored. A kept stored
+// note may be longer than a newly requested one (up to the stored 2000), so only the request is limited to 500.
 const taskStatusOverrideParametersSchema = z.object({
-  container_id: uuid, task_id: uuid, status: z.enum(OVERRIDE_STATUSES), completion_note: note.nullable(),
+  container_id: uuid, task_id: uuid, status: z.enum(OVERRIDE_STATUSES), completion_note: text(2000).nullable(),
 }).strict();
 
 const stateFields = {
   task_id: uuid, container_id: uuid, title: z.string().min(1).max(200), assigned_to: uuid.nullable(),
-  status: z.enum(OVERRIDE_STATUSES), completed_by: uuid.nullable(), completion_note: note.nullable(),
+  status: z.enum(OVERRIDE_STATUSES), completed_by: uuid.nullable(), completion_note: text(2000).nullable(),
   admin_confirmed_at: z.null(), admin_confirmed_by: z.null(), admin_note: z.null(),
 };
 const consistentCompletion = (value) => (value.status === 'completed')
