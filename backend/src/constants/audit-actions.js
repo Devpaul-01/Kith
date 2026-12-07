@@ -64,6 +64,7 @@ const AUDIT_ACTIONS = Object.freeze({
   TASK_CONFIRMED: 'task.confirmed',
   TASK_REASSIGNED: 'task.reassigned',
   TASKS_BULK_CREATED: 'task.bulk_created',
+  TASK_STATUS_OVERRIDDEN: 'task.status_overridden',
 });
 
 // Human-readable description used by the workspace activity feed. Kept
@@ -111,6 +112,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.TASK_CONFIRMED]:                   'confirmed a task',
   [AUDIT_ACTIONS.TASK_REASSIGNED]:                  'reassigned a task',
   [AUDIT_ACTIONS.TASKS_BULK_CREATED]:               'created tasks in bulk',
+  [AUDIT_ACTIONS.TASK_STATUS_OVERRIDDEN]:           'overrode a task status',
 });
 
 /**
