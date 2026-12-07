@@ -15,6 +15,8 @@ const raiseDisputeTargetSchema = z.object({
 // Confirmed-entry financial fields are immutable. Mutable proof metadata and
 // private idempotency keys are outside this dispute approval projection.
 const confirmedDisputeEntrySchema = entryConfirmationSnapshotSchema.omit({ proofs: true }).extend({
+  // Event entries have no cycle; recurring entries belong to a cycle of their container.
+  cycle_id: z.string().uuid().nullable(),
   status: z.literal('confirmed'), confirmed_at: timestamp.nullable(), confirmed_by: z.string().uuid().nullable(),
   recorded_by: z.string().uuid().nullable(), recorded_at: timestamp,
 });
@@ -28,13 +30,21 @@ const disputeEntryReadSchema = confirmedDisputeEntrySchema.extend({
   status: z.enum(['pending', 'proof_uploaded', 'confirmed', 'disputed', 'resolved', 'reversed']),
 });
 const disputedEntrySchema = confirmedDisputeEntrySchema.extend({ status: z.literal('disputed') });
+// Cross-field rule the strict objects cannot express: an event entry carries no cycle and a
+// recurring entry always does. (The service also proves the cycle belongs to the container.)
+function disputeScopeConsistent(context) {
+  const cycle = context?.entry?.cycle_id;
+  if (context?.container_type === 'event') return cycle === null;
+  if (context?.container_type === 'recurring') return typeof cycle === 'string';
+  return false;
+}
 const raiseDisputeContextSchema = z.object({
   workspace_id: z.string().uuid(), workspace_name: z.string().min(1).max(200), workspace_updated_at: timestamp,
   base_currency: confirmedDisputeEntrySchema.shape.original_currency,
   actor_member_id: z.string().uuid(), member_role: z.enum(['member', 'admin']),
   actor_display_name: z.string().min(1).max(200), member_updated_at: timestamp,
   container_id: z.string().uuid(), container_name: z.string().min(1).max(200),
-  container_type: z.literal('event'), container_status: z.literal('active'), enable_money: z.literal(true),
+  container_type: z.enum(['event', 'recurring']), container_status: z.literal('active'), enable_money: z.literal(true),
   container_updated_at: timestamp, entry: confirmedDisputeEntrySchema, dispute: z.null(),
 }).strict();
 const disputeRaiseWorkspaceRowSchema = z.object({
@@ -93,5 +103,5 @@ module.exports = {
   raiseDisputeContextSchema, raisedDisputeStateSchema, raiseDisputeResultSchema,
   disputeRaiseWorkspaceRowSchema, disputeRaiseMemberRowSchema, disputeRaiseContainerRowSchema, disputeRaiseOpenRowSchema,
   raiseDisputeCallerSchema, disputeExecutionTraceSchema, reviewedDisputeRaiseSchema,
-  disputeEntryState, raisedDisputeState, plannedDisputeState,
+  disputeEntryState, raisedDisputeState, plannedDisputeState, disputeScopeConsistent,
 };
