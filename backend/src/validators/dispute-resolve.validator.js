@@ -2,6 +2,7 @@ const { z } = require('zod');
 const { resolveDisputeSchema } = require('./ledger.validator');
 const {
   disputedEntrySchema, raisedDisputeStateSchema, raiseDisputeContextSchema, disputeExecutionTraceSchema,
+  disputeScopeConsistent,
 } = require('./dispute-raise.validator');
 
 const timestamp = z.string().max(35).datetime({ offset: true });
@@ -52,7 +53,8 @@ function disputeResolutionState(row) {
     .map((field) => [field, field === 'dispute_id' ? row?.id : row?.[field]]));
 }
 function resolutionContextMatches(selection) {
-  return selection.entry.workspace_id === selection.workspace_id
+  return disputeScopeConsistent(selection)
+    && selection.entry.workspace_id === selection.workspace_id
     && selection.entry.container_id === selection.container_id
     && selection.dispute.workspace_id === selection.workspace_id
     && selection.dispute.ledger_entry_id === selection.entry.entry_id
