@@ -2,14 +2,14 @@ jest.mock('../../../src/services/search.service', () => ({ findMembers: jest.fn(
 jest.mock('../../../src/services/dashboard.service', () => ({ getDashboardData: jest.fn(), getOverdueSummaryData: jest.fn() }));
 jest.mock('../../../src/services/container.service', () => ({ getSummary: jest.fn() }));
 jest.mock('../../../src/config/redis', () => ({ getRedis: jest.fn() }));
-jest.mock('../../../src/agent/providers/groq.provider', () => ({ createGroqProvider: jest.fn() }));
+jest.mock('../../../src/agent/providers', () => ({ createAgentProvider: jest.fn() }));
 jest.mock('../../../src/agent/services/budget.service', () => ({ createWorkspaceBudget: jest.fn(() => ({})) }));
 
 const { __memory: memory } = require('../../../src/agent/services/conversation-store');
 const { runReadTurn, runReadTurnWithHistory } = require('../../../src/agent/services/read-loop.service');
 const { runChatTurn } = require('../../../src/agent/services/chat.service');
 const { getRedis } = require('../../../src/config/redis');
-const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
+const { createAgentProvider } = require('../../../src/agent/providers');
 const { createWorkspaceBudget } = require('../../../src/agent/services/budget.service');
 const search = require('../../../src/services/search.service');
 const dashboard = require('../../../src/services/dashboard.service');
@@ -45,7 +45,7 @@ beforeEach(() => {
   container.getSummary.mockReset().mockResolvedValue({ total_confirmed: '12.50' });
   search.findContainers.mockReset();
   getRedis.mockReset();
-  createGroqProvider.mockReset();
+  createAgentProvider.mockReset();
 });
 
 it('carries an ambiguous lookup into a clarification turn and re-reads the selected container', async () => {
@@ -151,7 +151,7 @@ it('keeps the existing stateless response shape and rejects history in client da
 it('pins chat identity before waiting on conversation storage and uses the existing budget/provider composition', async () => {
   const actor = context();
   const model = provider({ toolCalls: [call('get_dashboard')] }, { text: 'The reported total is 12.50.' });
-  createGroqProvider.mockReturnValue(model);
+  createAgentProvider.mockReturnValue(model);
   const acquire = memory.acquire;
   const spy = jest.spyOn(memory, 'acquire').mockImplementation((args) => {
     actor.userId = 'different-user';
@@ -165,14 +165,14 @@ it('pins chat identity before waiting on conversation storage and uses the exist
     expect(dashboard.getDashboardData).toHaveBeenCalledWith({ workspaceId: WORKSPACE_ID, memberId: context().member.id, isAdmin: false });
     expect(model.chat.mock.calls[0][0].tools.map((tool) => tool.name)).not.toContain('get_overdue_summary');
     expect(createWorkspaceBudget).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ workspace: expect.objectContaining({ id: WORKSPACE_ID }) }) }));
-    expect(createGroqProvider).toHaveBeenCalledWith({ budget: expect.any(Object) });
+    expect(createAgentProvider).toHaveBeenCalledWith({ budget: expect.any(Object) });
     expect(spy.mock.calls[0][0].owner).toEqual({ workspaceId: WORKSPACE_ID, memberId: context().member.id, userId: context().userId });
     expect(spy.mock.calls[0][0].role).toBe('member');
   } finally { spy.mockRestore(); }
 });
 
 it('does not use conversation storage for a stateless chat request', async () => {
-  createGroqProvider.mockReturnValue(provider({ text: 'Hello.' }));
+  createAgentProvider.mockReturnValue(provider({ text: 'Hello.' }));
   await expect(runChatTurn({ data: { message: 'Hello' }, context: context() })).resolves.toEqual({ text: 'Hello.', modelCalls: 1, toolCalls: 1 });
   expect(getRedis).not.toHaveBeenCalled();
   expect(memory.calls).toHaveLength(0);

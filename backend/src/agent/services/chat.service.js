@@ -4,7 +4,7 @@ const { ValidationError } = require('../../utils/errors');
 const { chatInputSchema } = require('../validators/read-turn.validator');
 const { runReadTurn, runReadTurnWithHistory } = require('./read-loop.service');
 const { runConversationTurn } = require('./conversation.service');
-const { createGroqProvider } = require('../providers/groq.provider');
+const { createAgentProvider } = require('../providers');
 const { createWorkspaceBudget } = require('./budget.service');
 const {
   selectNotification, markNotificationReadDefinition, markAllNotificationsReadDefinition,
@@ -45,7 +45,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     period: process.env.AGENT_BUDGET_PERIOD ?? 'day',
     timeoutMs: process.env.AGENT_BUDGET_TIMEOUT_MS ?? 3000,
   });
-  const provider = createGroqProvider({ budget });
+  const provider = createAgentProvider({ budget });
   const turnData = { message: input.data.message };
   const viewedContainer = input.data.viewed_container_id === undefined ? undefined
     : await getViewedContainerContext({ context: actorContext, containerId: input.data.viewed_container_id });

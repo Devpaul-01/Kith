@@ -9,7 +9,7 @@ jest.mock('../../../src/config/redis', () => {
   const client = { status: 'ready', eval: jest.fn().mockResolvedValue([1, 0, 0]), set: jest.fn().mockResolvedValue(null) };
   return { getRedis: () => client };
 });
-jest.mock('../../../src/agent/providers/groq.provider', () => ({ createGroqProvider: jest.fn() }));
+jest.mock('../../../src/agent/providers', () => ({ createAgentProvider: jest.fn() }));
 jest.mock('../../../src/services/membership-cache.service', () => ({
   getCachedMembership: jest.fn(), setCachedMembership: jest.fn(), invalidateMembership: jest.fn(), invalidateWorkspace: jest.fn(),
 }));
@@ -23,7 +23,7 @@ const app = require('../../../src/app');
 const db = require('../../../src/config/supabase').__mockInstance;
 const membership = require('../../../src/services/membership-cache.service');
 const dashboard = require('../../../src/services/dashboard.service');
-const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
+const { createAgentProvider } = require('../../../src/agent/providers');
 const { __memory: memory } = require('../../../src/agent/services/conversation-store');
 const logger = require('../../../src/utils/logger');
 const { parseEvents } = require('../../helpers/agent-stream');
@@ -71,7 +71,7 @@ describe('model-shaped tool call failures', () => {
     db.reset();
     memory.reset();
     provider.chat.mockReset();
-    createGroqProvider.mockReset().mockReturnValue(provider);
+    createAgentProvider.mockReset().mockReturnValue(provider);
     membership.getCachedMembership.mockReset().mockResolvedValue(null);
     membership.setCachedMembership.mockResolvedValue();
     dashboard.getDashboardData.mockReset().mockResolvedValue({ member_count: 2 });

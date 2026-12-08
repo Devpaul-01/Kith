@@ -133,7 +133,7 @@ describe('chat composition', () => {
     jest.doMock('../../../src/agent/services/conversation.service', () => conversation);
     jest.doMock('../../../src/agent/services/read-tools.service', () => tools);
     jest.doMock('../../../src/agent/services/budget.service', () => ({ createWorkspaceBudget: jest.fn() }));
-    jest.doMock('../../../src/agent/providers/groq.provider', () => ({ createGroqProvider: jest.fn(() => ({ chat: jest.fn() })) }));
+    jest.doMock('../../../src/agent/providers', () => ({ createAgentProvider: jest.fn(() => ({ chat: jest.fn() })) }));
     return { loop, tools, chat: require('../../../src/agent/services/chat.service') };
   };
 

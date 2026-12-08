@@ -191,7 +191,7 @@ describe('chat composition', () => {
     jest.doMock('../../../src/agent/services/proposal.service', () => proposals);
     jest.doMock('../../../src/agent/services/target-resolution.service', () => resolver);
     jest.doMock('../../../src/agent/services/budget.service', () => ({ createWorkspaceBudget: jest.fn() }));
-    jest.doMock('../../../src/agent/providers/groq.provider', () => ({ createGroqProvider: jest.fn(() => ({ chat: jest.fn() })) }));
+    jest.doMock('../../../src/agent/providers', () => ({ createAgentProvider: jest.fn(() => ({ chat: jest.fn() })) }));
     return { captured, proposals, resolver, chat: require('../../../src/agent/services/chat.service') };
   };
 
