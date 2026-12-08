@@ -1902,8 +1902,10 @@ reassignment or deletion.
   conditional `UPDATE`** that matches the reviewed status, `updated_at` and every
   completion/confirmation column. Zero matched rows prove nothing was written and
   are a definite conflict. The returned row is rebuilt from known fields only and
-  certified against the card (including `completed_at === updated_at` when
-  completed); anything else, a transport error or a failed required audit is
+  certified against the card (`completed_at` must be exactly this execution's time
+  when completed, and `updated_at` must have moved forward; the `tasks_updated_at`
+  trigger sets `updated_at` from the database clock, so it is never compared with the
+  application clock); anything else, a transport error or a failed required audit is
   indeterminate and never replayed. A required `task.status_overridden` audit
   (target `task`; previous/new status, completion and confirmation effects, proof
   count, proposal ID) follows. No notification is sent. No schema change is needed.
