@@ -20,6 +20,9 @@ const { reassignTaskDefinition } = require('../../../src/agent/services/task-rea
 const { bulkCreateTasksDefinition } = require('../../../src/agent/services/task-bulk-creation-proposal.service');
 const { taskBulkParametersFromArgs, taskBulkAfter, TASK_BULK_SUMMARY } = require('../../../src/validators/task-bulk-creation.validator');
 const bulk = require('../../helpers/agent-task-bulk');
+const { overrideTaskStatusDefinition } = require('../../../src/agent/services/task-status-override-proposal.service');
+const { taskStatusOverrideParametersFromArgs, taskStatusOverrideAfter, TASK_STATUS_OVERRIDE_SUMMARY } = require('../../../src/validators/task-status-override.validator');
+const statusH = require('../../helpers/agent-task-status-override');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
@@ -435,5 +438,54 @@ describe('bulk_create_tasks', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, bulkCreateTasksDefinition], create: jest.fn(), taskBulkCreationSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_task_bulk_creation).toEqual(before);
+  });
+});
+
+describe('override_task_status', () => {
+  const args = { status: 'completed', note: 'All collected' };
+  const selection = (task = {}, changes = {}) => statusH.overrideContext(task, changes);
+  const statusCard = (before, request = args) => {
+    const parameters = taskStatusOverrideParametersFromArgs(before, request);
+    return { id: randomUUID(), tool: 'override_task_status', tier: 4, summary: TASK_STATUS_OVERRIDE_SUMMARY, parameters, before,
+      after: taskStatusOverrideAfter(before, parameters), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = statusCard(before);
+    const { reply } = await run(card, overrideTaskStatusDefinition, args, { taskStatusOverrideSelection: before });
+    expect(reply.proposal).toEqual(card);
+    expect(reply.text).toBe('Review the proposal. Approve it, then use the separate typed confirmation control to apply the task status override.');
+  });
+
+  it.each([
+    ['another task', () => statusCard(selection({ task_id: OTHER_ID }))],
+    ['a different stored status', () => statusCard(selection({ status: 'pending' }))],
+    ['a different task version', () => statusCard(selection({ updated_at: '2026-12-02T09:30:00.000Z' }))],
+    ['a different proof count', () => statusCard(selection({ proof_count: 3 }))],
+    ['a different stored confirmation', () => statusCard(selection({ admin_note: 'confirmed' }))],
+    ['another container', () => { const other = selection(); other.container.container_id = OTHER_ID; return statusCard(other); }],
+    ['a different container version', () => { const other = selection(); other.container.updated_at = '2026-12-02T09:30:00.000Z'; return statusCard(other); }],
+    ['a different status than requested', (before) => statusCard(before, { status: 'cancelled', note: 'All collected' })],
+    ['a different note than requested', (before) => statusCard(before, { status: 'completed', note: 'Something else' })],
+    ['an omitted note when one was requested', (before) => statusCard(before, { status: 'completed' })],
+  ])('rejects a card for %s', async (_label, build) => {
+    const before = selection();
+    await expect(run(build(before), overrideTaskStatusDefinition, args, { taskStatusOverrideSelection: before })).rejects.toBeDefined();
+  });
+
+  it('rejects a card when the current selection differs from the card', async () => {
+    const before = selection();
+    const card = statusCard(before);
+    await expect(run(card, overrideTaskStatusDefinition, args, { taskStatusOverrideSelection: selection({ title: 'Renamed' }) })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Mark the task completed' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, overrideTaskStatusDefinition], create: jest.fn(), taskStatusOverrideSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_task_status_override).toEqual(before);
   });
 });
