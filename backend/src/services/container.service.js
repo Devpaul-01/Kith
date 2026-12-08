@@ -21,6 +21,10 @@ const {
   containerUpdateReadRowSchema, containerUpdateWorkspaceRowSchema, containerUpdateChangesSchema,
   containerUpdateResultSchema, containerUpdateRowSchema, containerUpdateChanges, recurrenceEndIsInPast,
 } = require('../validators/container-update.validator');
+const {
+  containerCompletionCallerSchema, containerCompletionContextSchema, containerCompletionReadRowSchema,
+  reviewedContainerCompletionSchema, containerCompletionAfter, containerCompletionResultSchema,
+} = require('../validators/container-completion.validator');
 const { disputeRaiseMemberRowSchema } = require('../validators/dispute-raise.validator');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl }   = require('./storage.service');
@@ -580,6 +584,149 @@ async function archiveReviewedContainer({ workspaceId, containerId, expected, ac
   return result.data;
 }
 
+const containerCompletionUnavailable = () => new AppError('Container completion information is unavailable. Please try again.', 503, 'CONTAINER_COMPLETION_UNAVAILABLE');
+const COMPLETION_OPEN_TASK_STATUSES = Object.freeze(['pending', 'in_progress', 'overdue']);
+const COMPLETION_UNSETTLED_ENTRY_STATUSES = Object.freeze(['pending', 'proof_uploaded', 'disputed']);
+
+/** Fresh admin authority, eligibility and server-counted effects for completing one explicitly selected container. */
+async function getContainerCompletionContext({ workspaceId, containerId, callerId, userId }) {
+  if (!containerCompletionCallerSchema.safeParse({ workspaceId, containerId, callerId, userId }).success) {
+    throw new ValidationError('Invalid container completion context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerCompletionUnavailable(); }
+    if (!response || response.error || !Object.prototype.hasOwnProperty.call(response, 'data')) throw containerCompletionUnavailable();
+    return response.data ?? null;
+  };
+  const countOf = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerCompletionUnavailable(); }
+    if (!response || response.error || !Number.isInteger(response.count) || response.count < 0) throw containerCompletionUnavailable();
+    return response.count;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name, updated_at, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (actor && !disputeRaiseMemberRowSchema.safeParse(actor).success) throw containerCompletionUnavailable();
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Only an active workspace admin can complete containers');
+  }
+  const row = await read(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, completed_at, outcome_details, outcome_files, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!row) throw new NotFoundError('Container not found');
+  const parsed = containerCompletionReadRowSchema.safeParse(row);
+  if (!parsed.success || parsed.data.id !== containerId || parsed.data.workspace_id !== workspaceId) throw containerCompletionUnavailable();
+  if (parsed.data.status !== 'active') throw new BusinessRuleError('Only active containers can be completed');
+  if (parsed.data.completed_at !== null || parsed.data.outcome_details !== null || parsed.data.outcome_files.length > 0) {
+    throw new BusinessRuleError('The container already has completion data and cannot be completed by the agent');
+  }
+  const participantCount = await countOf(() => supabaseAdmin.from('container_participants')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId));
+  const openTaskCount = await countOf(() => supabaseAdmin.from('container_tasks')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId).is('deleted_at', null)
+    .in('status', COMPLETION_OPEN_TASK_STATUSES));
+  const unsettledCount = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId).in('status', COMPLETION_UNSETTLED_ENTRY_STATUSES));
+  const selected = containerCompletionContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: parsed.data.id, name: parsed.data.name, container_type: parsed.data.container_type, status: parsed.data.status,
+      enable_money: parsed.data.enable_money, enable_tasks: parsed.data.enable_tasks, updated_at: parsed.data.updated_at },
+    effects: { participant_count: participantCount, open_task_count: openTaskCount, unsettled_entry_count: unsettledCount },
+  });
+  if (!selected.success) throw containerCompletionUnavailable();
+  return selected.data;
+}
+
+/**
+ * Completes exactly the reviewed container version with one conditional update, then performs the
+ * ordinary orchestration as best-effort follow-ups: a "<name> completed" milestone (fixed ID, so a
+ * receipt can locate it) and participant notifications. Zero matched rows prove nothing was written
+ * (stale); any error, unverifiable result or failed required audit is uncertain and never retried.
+ * Outcome files are never written. updated_at is set by a database trigger and is not compared
+ * with the application clock; completed_at is ours and must match it exactly.
+ */
+async function completeReviewedContainer({ workspaceId, containerId, expected, parameters, actorCtx, proposalId }) {
+  const reviewed = reviewedContainerCompletionSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected, parameters });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.container.container_id !== containerId || reviewed.data.parameters.container_id !== containerId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed container completion details are required');
+  }
+  const { expected: context, parameters: requested, userId } = reviewed.data;
+  let plan;
+  try { plan = containerCompletionAfter(context, requested, proposalId); } catch { throw new ValidationError('Valid reviewed container completion details are required'); }
+  let current;
+  try {
+    current = await getContainerCompletionContext({ workspaceId, containerId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed container completion is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The container changed since review');
+
+  const now = new Date().toISOString();
+  let response;
+  try {
+    response = await supabaseAdmin.from('containers')
+      .update({ status: 'completed', completed_at: now, outcome_details: requested.outcome_details, updated_at: now })
+      .eq('id', containerId).eq('workspace_id', workspaceId)
+      .eq('status', 'active').eq('updated_at', context.container.updated_at)
+      .is('deleted_at', null).is('completed_at', null).is('outcome_details', null)
+      .select('id, status, completed_at, outcome_details, updated_at').maybeSingle();
+  } catch { throw containerCompletionUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The container changed and can no longer be completed');
+  }
+  const row = response?.error === null ? response.data : undefined;
+  const milestoneId = plan.effects.milestone.milestone_id;
+  const certified = containerCompletionResultSchema.safeParse(row && typeof row === 'object' ? {
+    container_id: row.id, status: row.status, completed_at: row.completed_at, updated_at: row.updated_at,
+    outcome_details: row.outcome_details, milestone: { milestone_id: milestoneId, outcome: 'unconfirmed' } } : undefined);
+  if (!certified.success || certified.data.container_id !== containerId
+      || Date.parse(certified.data.completed_at) !== Date.parse(now)
+      || !(Date.parse(certified.data.updated_at) > Date.parse(context.container.updated_at))
+      || certified.data.outcome_details !== requested.outcome_details) {
+    throw containerCompletionUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_COMPLETED, targetType: 'container', targetId: containerId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, previous_status: 'active', milestone_id: milestoneId,
+        participant_count: context.effects.participant_count, open_task_count: context.effects.open_task_count,
+        unsettled_entry_count: context.effects.unsettled_entry_count } });
+  } catch { throw containerCompletionUnavailable(); }
+
+  // Best-effort follow-ups of the certified completion; neither can fail or undo it.
+  let milestoneOutcome = 'unconfirmed';
+  try {
+    const milestone = await supabaseAdmin.from('milestones').insert({
+      id: milestoneId, workspace_id: workspaceId, title: plan.effects.milestone.title, milestone_date: now.split('T')[0],
+      description: requested.outcome_details, milestone_type: 'custom', created_by: context.actor_member_id,
+    }).select('id').maybeSingle();
+    if (milestone && milestone.error === null && milestone.data && milestone.data.id === milestoneId) milestoneOutcome = 'created';
+    else logger.error('Failed to confirm the milestone created on agent container completion', { containerId, proposalId });
+  } catch (err) {
+    logger.error('Failed to auto-create milestone on agent container completion', { containerId, proposalId, error: err?.message });
+  }
+  try {
+    const participants = await supabaseAdmin.from('container_participants').select('workspace_member_id').eq('container_id', containerId);
+    const recipientIds = participants && participants.error === null && Array.isArray(participants.data)
+      ? participants.data.map((participant) => participant.workspace_member_id).filter(Boolean) : [];
+    if (recipientIds.length > 0) {
+      await notification.send({ type: 'container_completed', workspaceId, recipientIds, referenceType: 'container', referenceId: containerId,
+        variables: { container: context.container.name } });
+    }
+  } catch (err) {
+    logger.error('Failed to notify participants of agent container completion', { containerId, proposalId, error: err?.message });
+  }
+  return { ...certified.data, milestone: { milestone_id: milestoneId, outcome: milestoneOutcome } };
+}
+
 const containerUpdateUnavailable = () => new AppError('Container update information is unavailable. Please try again.', 503, 'CONTAINER_UPDATE_UNAVAILABLE');
 const CONTAINER_UPDATE_READ_COLUMNS = 'id, workspace_id, name, subtitle, description, container_type, status, event_date, event_type, event_type_category, recurrence_start, recurrence_end, carry_forward_unpaid, budget_target, budget_currency, public_show_names, enable_money, enable_tasks, updated_at, deleted_at';
 
@@ -902,6 +1049,8 @@ module.exports = {
   archiveContainer,
   getContainerArchiveContext,
   archiveReviewedContainer,
+  getContainerCompletionContext,
+  completeReviewedContainer,
   getContainerUpdateContext,
   updateReviewedContainer,
   generatePublicLink,
