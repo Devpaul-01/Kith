@@ -69,9 +69,9 @@ const afterTaskSchema = z.object({
 }).strict().refine(consistentCompletion, 'Completion fields must match the status');
 const resultTaskSchema = z.object({
   ...stateFields, completed_at: timestamp.nullable(), updated_at: timestamp,
-}).strict().refine(consistentCompletion, 'Completion fields must match the status')
-  .refine((value) => value.completed_at === null || Date.parse(value.completed_at) === Date.parse(value.updated_at),
-    'The completion time must be the update time');
+}).strict().refine(consistentCompletion, 'Completion fields must match the status');
+// containers/tasks have a BEFORE UPDATE trigger that sets updated_at = NOW() (database clock), so updated_at
+// is never compared with the application clock; the service checks completed_at against its own clock instead.
 const taskStatusOverrideAfterSchema = z.object({
   task: afterTaskSchema,
   effect: z.object({

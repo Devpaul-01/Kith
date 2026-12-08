@@ -608,8 +608,11 @@ async function overrideReviewedTaskStatus({ workspaceId, containerId, taskId, ex
   } catch { throw statusOverrideUnavailable(); }
   if (response && response.error === null && response.data === null) throw new ConflictError('The task changed and its status can no longer be overridden');
   const result = taskStatusOverrideResultSchema.safeParse({ task: taskStatusOverrideState(response?.error === null ? response.data : undefined) });
+  // The tasks_updated_at trigger overwrites updated_at with the database clock, so it is only required to have
+  // moved forward; completed_at is not touched by the trigger and must be exactly this execution's time.
   if (!result.success || !taskStatusOverrideResultMatches({ after: plan }, result.data)
-      || Date.parse(result.data.task.updated_at) !== Date.parse(now)) {
+      || !(Date.parse(result.data.task.updated_at) > Date.parse(previous.updated_at))
+      || (task.completed_at !== null && Date.parse(result.data.task.completed_at) !== Date.parse(now))) {
     throw statusOverrideUnavailable();
   }
   try {
