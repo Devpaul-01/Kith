@@ -1858,6 +1858,67 @@ Out of scope: proxies as assignees, status or sort-order overrides, uploads/proo
 templates, splitting or paging a list across approvals, and any partial-success
 mode.
 
+## Task status overrides
+
+`override_task_status` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that forces **one existing task** to a requested status. The
+container and task come only from
+`selected_task_status_override: { container_id, task_id }`; the model supplies only
+`status` and, optionally, `note`. It is not the task owner updating their own
+progress (`update_task`), not admin confirmation (`admin_confirm_task`) and not
+reassignment or deletion.
+
+- **Input:** `status` is `pending`, `in_progress`, `completed` or `cancelled`
+  (`overdue` is time-derived and not requestable, although a task may be moved
+  *out of* `overdue`). `note` is optional (1–500 trimmed characters, no control or
+  lone surrogate characters): omitted keeps the stored completion note, `null`
+  clears it and text replaces it, whatever the new status. The resolved note is
+  shown on the card. A request for the status the task already has is rejected as a
+  business rule, so a note-only change is not supported. The model cannot supply a
+  task, container, member, timestamp, confirmation or proof field.
+- **Eligibility:** a current non-proxy admin; an active, non-deleted container with
+  task tracking enabled; a non-deleted task of that container (tasks have no
+  workspace column, so the workspace-scoped container is the scope check).
+- **Card:** `before` is the container (with its version) and the exact stored task:
+  status, assignee, completion time/completer/note, admin confirmation
+  time/confirmer/note, the **number** of proofs and `updated_at`. `after` states
+  every field the transition leaves behind:
+  - entering `completed`: `completed_at` is `"on_approval"` and `completed_by` is
+    the acting admin; the real time is the execution time, never a reviewed or stored
+    one;
+  - any other status: `completed_at` and `completed_by` are cleared, so no stale
+    completion timestamp survives;
+  - the admin confirmation (`admin_confirmed_at`, `admin_confirmed_by`,
+    `admin_note`) is **always cleared**, because an override is never a
+    confirmation and a confirmation of a completion that no longer stands must not
+    survive;
+  - an `effect` summarises `completion` (`set`, `cleared`, `unchanged`),
+    `admin_confirmation` (`cleared`, `unchanged`), the unchanged `proof_count` and
+    `proofs: "unchanged_unverified"`.
+- **Proofs:** never read as content, changed, opened or treated as verified. The
+  card shows only how many exist; completing a task does not verify them.
+- **Execution:** `overrideReviewedTaskStatus` re-reads the whole context and compares
+  it with the card (a difference is a definite conflict), then performs **one
+  conditional `UPDATE`** that matches the reviewed status, `updated_at` and every
+  completion/confirmation column. Zero matched rows prove nothing was written and
+  are a definite conflict. The returned row is rebuilt from known fields only and
+  certified against the card (including `completed_at === updated_at` when
+  completed); anything else, a transport error or a failed required audit is
+  indeterminate and never replayed. A required `task.status_overridden` audit
+  (target `task`; previous/new status, completion and confirmation effects, proof
+  count, proposal ID) follows. No notification is sent. No schema change is needed.
+- **Existing behaviour that is unchanged:** the ordinary admin route
+  (`overrideTaskStatus`) still never clears completion or confirmation fields,
+  stamps completion only when completing and writes no audit; it is out of scope
+  here. Moving a confirmed task through that route can leave a stale confirmation,
+  which this tool never does.
+- **Receipt:** `status` carries `container_id` and `task_id`; an executed receipt
+  carries the resulting task and is checked against the stored card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in
+  the unit project. The single conditional update's row-level atomicity needs live
+  integration coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:

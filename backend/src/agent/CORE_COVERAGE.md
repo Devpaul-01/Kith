@@ -54,6 +54,7 @@ and `git diff --check`. These checks do not execute the integration cases.
 | `set_target` | 4 | Base target of one money-enabled participant in an active event or recurring container; workspace base currency only; optional due date | Foreign currency, existing per-cycle targets, clearing a target, cycle overrides (`override_cycle`) |
 | `override_cycle` | 4 | One upcoming/open cycle of an active recurring pool: `pause_pool` (cycle skipped, targets kept; no paid entries), `skip_member` (member's cycle target removed; member not paid) or `adjust_target` (member's cycle target replaced in base currency, same due date); required reason | Foreign currency, creating cycle targets, base targets (`set_target`), reopening a paused cycle, target-history and cycle-target reads |
 | `create_task` | 3 | Assigned/unassigned task in active task-enabled event/recurring container | Reassignment and batches are separate tools; non-proxy assignees only |
+| `override_task_status` | 4 | One task of an active task-enabled container moved to `pending`/`in_progress`/`completed`/`cancelled` (not `overdue`); completion time/completer set at execution or cleared, admin confirmation always cleared, proofs untouched and never verified; optional note; one conditional update, required `task.status_overridden` audit | Note-only changes, same-status requests, notifications, proof verification, the ordinary override route (unchanged) |
 | `bulk_create_tasks` | 3 | Explicit list of new tasks (validator max 50; card must fit the 16 KiB record, ~10 short tasks) in one active task-enabled event/recurring container; selected non-proxy task-enabled participants; one atomic multi-row insert with fixed IDs, one `task.bulk_created` audit | Partial-success mode, proxies, status/sort overrides, splitting; practical size bound needs a shared record-limit decision |
 | `admin_confirm_task` | 3 | Completed unconfirmed task, exact existing attachment metadata | Transactional hardening, never upload finalization |
 | `record_contribution_for_member` | 4 | Admin records a base-currency contribution for another member of an active event container; confirmed immediately (stated on the card); proxy only by its manager with a proxy action record; typed confirmation; stable key | Recurring/cycle on-behalf, expenses, foreign currency; proxy scope relaxation to any admin; RPC for atomic entry+proxy audit |
@@ -96,7 +97,8 @@ spoken/chat “confirm” do not grant selection or approval.
 - [ ] Dispute broadening to proxy-owned entries: needs a product rule for the disputing party; excluded.
 - [x] Tier 4 `set_target` (base-currency base target via `set_contributor_target_atomic`; certified previous/new rows; `container.target_set` audit; no schema change; never claims existing cycle targets changed).
 - [x] Tier 4 `override_cycle` (pause/skip/adjust on an existing cycle via the new `apply_cycle_override_atomic` RPC ([patch](OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md), approved, **not deployed**); certified override/cycle/target rows; `cycle.override_applied` audit; RPC integration suite written but not run).
-- [ ] Tier 4 tasks: `override_task_status`, `delete_task`.
+- [x] Tier 4 `override_task_status` (reviewed transition with cleared stale completion/confirmation fields; single conditional update; `task.status_overridden` audit; no schema change).
+- [ ] Tier 4 tasks: `delete_task`.
 - [ ] Tier 4 lifecycle: `delete_container`, `complete_container`, `delete_member`,
   `remove_participant`, `delete_milestone`. (`revoke_invite` and `delete_group` are built.)
 

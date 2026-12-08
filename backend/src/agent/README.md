@@ -1176,6 +1176,12 @@ open cycle, optionally with one participant who has a current target in it) adds
 Tier 4 `override_cycle`, which takes only `override_type`, a required `reason` and,
 for `adjust_target`, an `amount` in the workspace base currency. See
 [cycle overrides](PROPOSALS.md#cycle-overrides).
+An admin's verified current `selected_task_status_override` (a container and one task in
+an active task-enabled container) adds Tier 4 `override_task_status`, which takes only
+a `status` (not `overdue`) and an optional `note`. The card states the exact fields the
+transition leaves behind: completion time and completer set at approval or cleared,
+admin confirmation always cleared, proofs untouched and never verified. See
+[task status overrides](PROPOSALS.md#task-status-overrides).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
