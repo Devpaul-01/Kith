@@ -132,3 +132,22 @@ describe('lenient tool-call parsing for OpenAI-compatible providers', () => {
     });
   });
 });
+
+describe('prepareMessages hook', () => {
+  it('lets a provider reshape validated messages without changing the caller\'s copy', async () => {
+    const messages = [{ role: 'user', content: 'Read the dashboard.' }];
+    const prepared = [{ role: 'user', content: 'Read the dashboard. (prepared)' }];
+    const prepareMessages = jest.fn().mockReturnValue(prepared);
+    const fetchImpl = jest.fn().mockResolvedValue(json(completion({ content: 'Hello.' }, 'stop')));
+    await createChatCompletionsProvider({ ...spec({}), prepareMessages }, options(fetchImpl)).chat({ messages, tools: [] });
+    expect(prepareMessages).toHaveBeenCalledWith(messages);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).messages).toEqual(prepared);
+    expect(messages).toEqual([{ role: 'user', content: 'Read the dashboard.' }]);
+  });
+
+  it('sends the validated messages unchanged when a provider has no hook', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(completion({ content: 'Hello.' }, 'stop')));
+    await compat(fetchImpl).chat(request);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).messages).toEqual(request.messages);
+  });
+});

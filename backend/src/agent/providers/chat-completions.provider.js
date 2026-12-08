@@ -79,8 +79,10 @@ function normalizeReply(payload, allowedNames, usage, trace, quirks) {
 
 /**
  * Server-only factory for an OpenAI-style chat completions provider. The spec
- * is fixed in code per provider ({ name, label, url, configSchema, buildBody });
- * the model and credentials never come from chat data. fetchImpl is injectable
+ * is fixed in code per provider ({ name, label, url, configSchema, buildBody,
+ * and optionally quirks and prepareMessages }); the model and credentials never
+ * come from chat data. prepareMessages may reshape already-validated messages
+ * for a provider's wire rules, and must return new objects, not mutate. fetchImpl is injectable
  * for tests; the production endpoint is fixed by the spec.
  */
 function createChatCompletionsProvider(spec, {
@@ -104,7 +106,7 @@ function createChatCompletionsProvider(spec, {
       const definitions = serializeToolDefinitions(input.data.tools);
       const body = JSON.stringify(spec.buildBody({
         model: config.model,
-        messages: input.data.messages,
+        messages: spec.prepareMessages ? spec.prepareMessages(input.data.messages) : input.data.messages,
         tools: definitions,
         stream: Boolean(onText),
         maxCompletionTokens: config.maxCompletionTokens,
