@@ -6,7 +6,7 @@ const { serializeToolDefinitions } = require('./tool-definitions');
 const { providerError, normalizeProviderError } = require('./provider-errors');
 const { readStreamReply } = require('./chat-stream');
 const { assertNotCancelled } = require('../utils/cancellation');
-const { NO_QUIRKS, adaptWireToolCalls, resolveFinishReason } = require('./chat-quirks');
+const { NO_QUIRKS, adaptUsage, adaptWireToolCalls, resolveFinishReason } = require('./chat-quirks');
 
 async function readResponseJson(response) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -163,7 +163,7 @@ function createChatCompletionsProvider(spec, {
             });
           } else {
             payload = await readResponseJson(response);
-            const parsedUsage = chatUsageSchema.safeParse(payload?.usage);
+            const parsedUsage = chatUsageSchema.safeParse(adaptUsage(payload?.usage, quirks));
             if (!parsedUsage.success) throw providerError('AGENT_INVALID_RESPONSE');
             usage = parsedUsage.data ?? null;
           }

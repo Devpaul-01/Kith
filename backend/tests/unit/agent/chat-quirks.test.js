@@ -14,7 +14,7 @@ const spec = (quirks) => ({
   configSchema: providerConfigSchema(), quirks,
   buildBody: ({ model, messages, stream, maxCompletionTokens }) => ({ model, messages, stream, max_tokens: maxCompletionTokens }),
 });
-const lenient = { lenientToolCalls: true };
+const lenient = { lenientToolCalls: true, lenientUsage: true };
 const options = (fetchImpl) => ({ apiKey: 'FAKE_COMPAT_KEY', model: 'compat-model', timeoutMs: 5000, maxCompletionTokens: 256, fetchImpl });
 const compat = (fetchImpl, quirks = lenient) => createChatCompletionsProvider(spec(quirks), options(fetchImpl));
 const stream = (events, quirks) => compat(jest.fn().mockResolvedValue(sseResponse(events)), quirks).chat(request, { onText: jest.fn() });
@@ -88,5 +88,47 @@ describe('lenient tool-call parsing for OpenAI-compatible providers', () => {
     await expect(stream(events, {})).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
     const groq = createGroqProvider({ apiKey: 'FAKE_GROQ_KEY', model: 'llama-3.3-70b-versatile', fetchImpl: jest.fn().mockResolvedValue(sseResponse(events)) });
     await expect(groq.chat(request, { onText: jest.fn() })).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
+  });
+
+  describe('lenient usage', () => {
+    const textEvents = (...usages) => [
+      chunk({ role: 'assistant', content: 'Hello.' }),
+      ...usages.map((value) => ({ ...chunk({}), usage: value })),
+      chunk({}, 'stop'), '[DONE]',
+    ];
+
+    it('takes the last usage when a stream repeats it with growing counts', async () => {
+      const result = await stream(textEvents(
+        { prompt_tokens: 50, completion_tokens: 2, total_tokens: 52 },
+        { prompt_tokens: 50, completion_tokens: 8, total_tokens: 58 },
+      ));
+      expect(result.usage).toEqual({ promptTokens: 50, completionTokens: 8, totalTokens: 58 });
+    });
+
+    it('bills tokens that are only in the total as completion tokens', async () => {
+      const result = await stream(textEvents({ prompt_tokens: 50, completion_tokens: 8, total_tokens: 90 }));
+      expect(result.usage).toEqual({ promptTokens: 50, completionTokens: 40, totalTokens: 90 });
+    });
+
+    it('raises a total that is below prompt plus completion', async () => {
+      const payload = completion({ content: 'Hello.' }, 'stop');
+      payload.usage = { prompt_tokens: 50, completion_tokens: 8, total_tokens: 10 };
+      const result = await compat(jest.fn().mockResolvedValue(json(payload))).chat(request);
+      expect(result.usage).toEqual({ promptTokens: 50, completionTokens: 8, totalTokens: 58 });
+    });
+
+    it('still rejects malformed usage', async () => {
+      await expect(stream(textEvents({ prompt_tokens: -1, completion_tokens: 8, total_tokens: 7 })))
+        .rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
+    });
+
+    it('stays strict unless a provider opts in', async () => {
+      await expect(stream(textEvents(
+        { prompt_tokens: 50, completion_tokens: 2, total_tokens: 52 },
+        { prompt_tokens: 50, completion_tokens: 8, total_tokens: 58 },
+      ), {})).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
+      await expect(stream(textEvents({ prompt_tokens: 50, completion_tokens: 8, total_tokens: 90 }), {}))
+        .rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
+    });
   });
 });

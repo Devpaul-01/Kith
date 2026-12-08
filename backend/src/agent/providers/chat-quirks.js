@@ -9,6 +9,9 @@ const { randomBytes } = require('crypto');
  *   lenientToolCalls  tool calls may omit `index`, `type` or `id`, may carry
  *                     vendor fields such as `extra_content`, and may finish
  *                     with finish_reason "stop" instead of "tool_calls".
+ *   lenientUsage      usage may repeat on several stream chunks (the last one
+ *                     wins) and its total may not equal prompt + completion,
+ *                     e.g. when hidden reasoning tokens are only in the total.
  */
 const NO_QUIRKS = Object.freeze({});
 
@@ -57,4 +60,16 @@ function resolveFinishReason(finishReason, hasCalls, quirks) {
   return quirks.lenientToolCalls && finishReason === 'stop' && hasCalls ? 'tool_calls' : finishReason;
 }
 
-module.exports = { NO_QUIRKS, adaptStreamToolCalls, adaptWireToolCalls, resolveFinishReason };
+/**
+ * Make a reported usage self-consistent. Tokens beyond prompt + completion are
+ * billed as completion, so the workspace budget never under-counts.
+ */
+function adaptUsage(usage, quirks) {
+  if (!quirks.lenientUsage || usage === null || typeof usage !== 'object') return usage;
+  const { prompt_tokens: prompt, completion_tokens: completion, total_tokens: total } = usage;
+  if (![prompt, completion, total].every(Number.isSafeInteger)) return usage;
+  const completionTokens = Math.max(completion, total - prompt);
+  return { ...usage, completion_tokens: completionTokens, total_tokens: prompt + completionTokens };
+}
+
+module.exports = { NO_QUIRKS, adaptStreamToolCalls, adaptWireToolCalls, adaptUsage, resolveFinishReason };
