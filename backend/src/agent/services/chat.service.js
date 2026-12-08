@@ -33,6 +33,7 @@ const { selectMemberUpdate, updateMemberDefinition } = require('./member-update-
 const { selectTaskReassignment, reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { selectTaskBulkCreation, bulkCreateTasksDefinition } = require('./task-bulk-creation-proposal.service');
 const { selectTaskStatusOverride, overrideTaskStatusDefinition } = require('./task-status-override-proposal.service');
+const { selectContainerCompletion, completeContainerDefinition } = require('./container-completion-proposal.service');
 const { createContainerDefinition } = require('./container-creation-proposal.service');
 const { createMemberDefinition } = require('./member-creation-proposal.service');
 const { selectParticipantAddition, addParticipantsDefinition } = require('./participant-addition-proposal.service');
@@ -157,6 +158,8 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const taskStatusOverrideSelection = input.data.selected_task_status_override === undefined ? undefined
     : await selectTaskStatusOverride({ context: actorContext, containerId: input.data.selected_task_status_override.container_id,
       taskId: input.data.selected_task_status_override.task_id });
+  const containerCompletionSelection = input.data.selected_container_completion === undefined ? undefined
+    : await selectContainerCompletion({ context: actorContext, containerId: input.data.selected_container_completion.container_id });
     return {
       definitions: Object.freeze([
         ...(selection ? [markNotificationReadDefinition] : []),
@@ -190,6 +193,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         ...(taskReassignmentSelection ? [reassignTaskDefinition] : []),
       ...(taskBulkCreationSelection ? [bulkCreateTasksDefinition] : []),
       ...(taskStatusOverrideSelection ? [overrideTaskStatusDefinition] : []),
+      ...(containerCompletionSelection ? [completeContainerDefinition] : []),
         createContainerDefinition,
         createMemberDefinition,
       ].filter((definition) => definition.minRole === 'member'
@@ -223,6 +227,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(taskReassignmentSelection ? { taskReassignmentSelection } : {}),
     ...(taskBulkCreationSelection ? { taskBulkCreationSelection } : {}),
     ...(taskStatusOverrideSelection ? { taskStatusOverrideSelection } : {}),
+    ...(containerCompletionSelection ? { containerCompletionSelection } : {}),
       resolveTarget: ({ purpose, query, member_query: memberQuery }) => resolveTarget({ context: actorContext, purpose, query, memberQuery }),
       create: ({ name, args, turnId, selection: resolved }) => createProposal({
         context: actorContext, tool: name,
@@ -246,6 +251,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
           : name === reassignTaskDefinition.name ? taskReassignmentSelection
         : name === bulkCreateTasksDefinition.name ? taskBulkCreationSelection
         : name === overrideTaskStatusDefinition.name ? taskStatusOverrideSelection
+        : name === completeContainerDefinition.name ? containerCompletionSelection
           : name === createLedgerEntryDefinition.name ? ledgerSelection
           : name === updateTaskDefinition.name ? taskSelection
           : name === adminConfirmTaskDefinition.name ? taskConfirmationSelection
@@ -257,7 +263,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === overrideCycleDefinition.name ? cycleOverrideSelection
           : name === deleteContactDefinition.name ? contactSelection : selection,
         args, turnId, actorCtx, signal,
-      ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name, setTargetDefinition.name, overrideCycleDefinition.name, overrideTaskStatusDefinition.name].includes(name)
+      ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name, setTargetDefinition.name, overrideCycleDefinition.name, overrideTaskStatusDefinition.name, completeContainerDefinition.name].includes(name)
           ? { conversationId: proposalConversationId } : {}),
       }),
     };
