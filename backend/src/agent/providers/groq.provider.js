@@ -32,13 +32,15 @@ async function readResponseJson(response) {
 /**
  * Groq explains rejections (e.g. 413 "Request too large ... TPM: Limit 8000,
  * Requested N") in the JSON body. Read a small bounded slice for the server log
- * only; it is never returned to clients or trusted as an error code.
+ * only; it is never returned to clients or trusted as an error code. The API
+ * key is redacted in case an upstream message ever echoes it.
  */
-async function readUpstreamError(response) {
+async function readUpstreamError(response, secret) {
   try {
     const text = (await response.text()).slice(0, 2048);
     const message = JSON.parse(text)?.error?.message;
-    return typeof message === 'string' ? message.slice(0, 300) : text.slice(0, 300);
+    const bounded = (typeof message === 'string' ? message : text).slice(0, 300);
+    return secret ? bounded.split(secret).join('[redacted]') : bounded;
   } catch {
     return undefined;
   }
@@ -153,7 +155,7 @@ function createGroqProvider({
             redirect: 'error',
           });
           trace.httpStatus = response.status;
-          if (!response.ok) trace.upstreamError = await readUpstreamError(response);
+          if (!response.ok) trace.upstreamError = await readUpstreamError(response, config.apiKey);
           if (response.status === 429) throw providerError('AGENT_PROVIDER_RATE_LIMITED');
           if (!response.ok) throw providerError('AGENT_PROVIDER_UNAVAILABLE');
           assertNotCancelled(controller.signal);

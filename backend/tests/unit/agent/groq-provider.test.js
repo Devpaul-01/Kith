@@ -238,8 +238,11 @@ describe('Groq provider', () => {
     const fetchImpl = jest.fn().mockResolvedValue(response({ error: { message: `${API_KEY} PRIVATE_UPSTREAM_BODY` } }, { status }));
     const error = await provider(fetchImpl).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: status === 429 ? 'AGENT_PROVIDER_RATE_LIMITED' : 'AGENT_PROVIDER_UNAVAILABLE', statusCode: 503 });
+    // The upstream message is for the server log only, with the key redacted.
     expect(error.message).not.toMatch(/FAKE_GROQ_KEY|PRIVATE_UPSTREAM_BODY/);
-    expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/FAKE_GROQ_KEY|PRIVATE_UPSTREAM_BODY/);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(API_KEY);
+    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed',
+      expect.objectContaining({ httpStatus: status, upstreamError: '[redacted] PRIVATE_UPSTREAM_BODY' }));
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
