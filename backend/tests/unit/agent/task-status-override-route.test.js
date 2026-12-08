@@ -371,7 +371,6 @@ describe('HTTP Tier 4 admin override_task_status', () => {
     ['native transport, race or required audit', null],
     ['a different status', { status: 'cancelled', completed_at: null, completed_by: null }],
     ['a surviving confirmation', { admin_note: 'Looks good' }],
-    ['a stale completion time', { completed_at: h.COMPLETED_AT }],
     ['a different completer', { completed_by: SESSION_ID }],
     ['a different task', { task_id: SESSION_ID }],
     ['a different note', { completion_note: 'other' }],

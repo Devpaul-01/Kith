@@ -130,6 +130,12 @@ describe('overrideReviewedTaskStatus', () => {
     expect(notification.send).not.toHaveBeenCalled();
   });
 
+  it('accepts the database-clock update time set by the updated_at trigger, which differs from the application clock', async () => {
+    scriptWrite(response(h.updatedRow({ updated_at: '2026-12-07T10:00:00.731Z' })));
+    await expect(apply()).resolves.toEqual(h.result({ updated_at: '2026-12-07T10:00:00.731Z' }));
+    expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+
   it('builds the receipt only from known fields, so extra returned columns never reach it', async () => {
     scriptWrite(response({ ...h.updatedRow(), proofs: [{ url: 'https://example.test/a.jpg' }], secret: 'PRIVATE' }));
     const result = await apply();
@@ -215,7 +221,8 @@ describe('overrideReviewedTaskStatus', () => {
     ['a different completer', response(h.updatedRow({ completed_by: h.ASSIGNEE_ID }))],
     ['a surviving confirmation', response(h.updatedRow({ admin_confirmed_at: h.CONFIRMED_AT, admin_confirmed_by: h.ACTOR_ID }))],
     ['a surviving confirmation note', response(h.updatedRow({ admin_note: 'Looks good' }))],
-    ['a stale update time', response(h.updatedRow({ updated_at: h.TASK_UPDATED_AT, completed_at: h.TASK_UPDATED_AT }))],
+    ['an update time that did not move forward', response(h.updatedRow({ updated_at: h.TASK_UPDATED_AT }))],
+    ['an earlier update time', response(h.updatedRow({ updated_at: '2026-11-01T00:00:00.000Z' }))],
     ['a changed title', response(h.updatedRow({ title: 'Renamed' }))], ['a changed assignee', response(h.updatedRow({ assigned_to: null }))],
   ])('keeps %s uncertain with no audit', async (_label, write) => {
     scriptWrite(write);

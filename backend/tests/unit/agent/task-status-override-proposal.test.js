@@ -309,7 +309,7 @@ it.each([
   { status: 'cancelled' }, { status: 'in_progress' }, { completed_by: OTHER_ID }, { completed_by: null }, { completed_at: null },
   { completion_note: 'other' }, { title: 'Renamed' }, { assigned_to: null }, { task_id: OTHER_ID }, { container_id: OTHER_ID },
   { admin_confirmed_at: h.CONFIRMED_AT }, { admin_confirmed_by: h.ACTOR_ID }, { admin_note: 'Looks good' },
-  { completed_at: h.COMPLETED_AT, updated_at: h.EXECUTION_TIME }, { completed_at: 'on_approval' }, { updated_at: 'on_approval' }, { extra: 'PRIVATE' },
+  { completed_at: 'on_approval' }, { updated_at: 'on_approval' }, { extra: 'PRIVATE' },
 ])('never certifies a result that differs from the reviewed card: %j', async (changes) => {
   const proposal = await create(); const challenge = await approve(proposal);
   setNative(async () => ({ task: { ...h.result().task, ...changes } }));

@@ -150,10 +150,11 @@ describe('after and result schemas', () => {
     expect(v.taskStatusOverrideAfterSchema.safeParse(h.after({}, { extra: 1 })).success).toBe(false);
     expect(v.taskStatusOverrideAfterSchema.safeParse({ ...h.after(), extra: 1 }).success).toBe(false);
   });
-  it('requires the result completion time to equal the update time', () => {
+  it('requires completion fields matching the status and allows a database update time that differs from the completion time', () => {
     expect(v.taskStatusOverrideResultSchema.safeParse(h.result()).success).toBe(true);
     expect(v.taskStatusOverrideResultSchema.safeParse(h.reopenResult()).success).toBe(true);
-    expect(v.taskStatusOverrideResultSchema.safeParse(h.result({ completed_at: h.COMPLETED_AT })).success).toBe(false);
+    // The tasks_updated_at trigger sets updated_at from the database clock, so it legitimately differs.
+    expect(v.taskStatusOverrideResultSchema.safeParse(h.result({ updated_at: '2026-12-07T10:00:00.250Z' })).success).toBe(true);
     expect(v.taskStatusOverrideResultSchema.safeParse(h.result({ completed_at: null })).success).toBe(false);
     expect(v.taskStatusOverrideResultSchema.safeParse(h.reopenResult({ completed_at: h.EXECUTION_TIME })).success).toBe(false);
     expect(v.taskStatusOverrideResultSchema.safeParse(h.result({ completed_at: '2026-12-07T11:00:00+01:00' })).success).toBe(true);
