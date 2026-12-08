@@ -2,6 +2,7 @@ const { CHAT_LIMITS, chatUsageSchema, chatStreamChunkSchema } = require('../vali
 const { READ_TURN_LIMITS } = require('../validators/read-turn.validator');
 const { providerError } = require('./provider-errors');
 const { assertNotCancelled } = require('../utils/cancellation');
+const { NO_QUIRKS, adaptStreamToolCalls, resolveFinishReason } = require('./chat-quirks');
 
 const invalid = () => providerError('AGENT_INVALID_RESPONSE');
 
@@ -60,7 +61,7 @@ async function* dataEvents(response, signal) {
   }
 }
 
-async function readStreamReply(response, { signal, onText, onUsage }) {
+async function readStreamReply(response, { signal, onText, onUsage, quirks = NO_QUIRKS }) {
   let text = '';
   let refusal = '';
   let finish = null;
@@ -71,13 +72,14 @@ async function readStreamReply(response, { signal, onText, onUsage }) {
     assertNotCancelled(signal);
     if (event === '[DONE]') {
       if (!finish) throw invalid();
-      return { choices: [{ index: 0, finish_reason: finish, message: {
+      return { choices: [{ index: 0, finish_reason: resolveFinishReason(finish, calls.size > 0, quirks), message: {
         role: 'assistant', content: text || null, refusal: refusal || null,
         tool_calls: [...calls.values()],
       } }] };
     }
     let raw;
     try { raw = JSON.parse(event); } catch { throw invalid(); }
+    adaptStreamToolCalls(raw, calls, quirks);
     // Groq reports usage in x_groq; compatibility deployments use usage.
     // Retain valid usage even when the accompanying completion is rejected.
     for (const value of [raw?.usage, raw?.x_groq?.usage]) {

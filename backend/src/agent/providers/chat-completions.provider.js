@@ -6,6 +6,7 @@ const { serializeToolDefinitions } = require('./tool-definitions');
 const { providerError, normalizeProviderError } = require('./provider-errors');
 const { readStreamReply } = require('./chat-stream');
 const { assertNotCancelled } = require('../utils/cancellation');
+const { NO_QUIRKS, adaptWireToolCalls, resolveFinishReason } = require('./chat-quirks');
 
 async function readResponseJson(response) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -44,15 +45,17 @@ async function readUpstreamError(response, secret) {
   }
 }
 
-function normalizeReply(payload, allowedNames, usage, trace) {
+function normalizeReply(payload, allowedNames, usage, trace, quirks) {
+  adaptWireToolCalls(payload, quirks);
   const parsed = chatResponseSchema.safeParse(payload);
   if (!parsed.success) throw providerError('AGENT_INVALID_RESPONSE');
   const choice = parsed.data.choices[0];
-  if (choice.finish_reason === 'length') throw providerError('AGENT_RESPONSE_TRUNCATED');
-
   const calls = choice.message.tool_calls || [];
   const hasCalls = calls.length > 0;
-  if ((choice.finish_reason === 'tool_calls') !== hasCalls || (hasCalls && choice.message.refusal)) {
+  const finishReason = resolveFinishReason(choice.finish_reason, hasCalls, quirks);
+  if (choice.finish_reason === 'length') throw providerError('AGENT_RESPONSE_TRUNCATED');
+
+  if ((finishReason === 'tool_calls') !== hasCalls || (hasCalls && choice.message.refusal)) {
     throw providerError('AGENT_INVALID_RESPONSE');
   }
   if (new Set(calls.map((call) => call.id)).size !== calls.length) {
@@ -89,6 +92,7 @@ function createChatCompletionsProvider(spec, {
     throw providerError('AGENT_BUDGET_CONFIGURATION');
   }
   const config = parsed.data;
+  const quirks = spec.quirks ?? NO_QUIRKS;
 
   return Object.freeze({
     async chat(request, { onText, signal } = {}) {
@@ -154,7 +158,7 @@ function createChatCompletionsProvider(spec, {
           let payload;
           if (onText) {
             payload = await readStreamReply(response, {
-              signal: controller.signal, onText,
+              signal: controller.signal, onText, quirks,
               onUsage: (value) => { usage = value; },
             });
           } else {
@@ -163,7 +167,7 @@ function createChatCompletionsProvider(spec, {
             if (!parsedUsage.success) throw providerError('AGENT_INVALID_RESPONSE');
             usage = parsedUsage.data ?? null;
           }
-          return normalizeReply(payload, new Set(input.data.tools.map((tool) => tool.name)), usage, trace);
+          return normalizeReply(payload, new Set(input.data.tools.map((tool) => tool.name)), usage, trace, quirks);
         })();
         const reply = await Promise.race([operation, deadline, cancelled]);
         logger.info(`${spec.label} chat completed`, { ...trace, usage, durationMs: Date.now() - startedAt });
