@@ -1,4 +1,4 @@
-const { GROQ_LIMITS, groqUsageSchema, groqStreamChunkSchema } = require('../validators/groq.validator');
+const { CHAT_LIMITS, chatUsageSchema, chatStreamChunkSchema } = require('../validators/chat-wire.validator');
 const { READ_TURN_LIMITS } = require('../validators/read-turn.validator');
 const { providerError } = require('./provider-errors');
 const { assertNotCancelled } = require('../utils/cancellation');
@@ -9,7 +9,7 @@ const invalid = () => providerError('AGENT_INVALID_RESPONSE');
 async function* dataEvents(response, signal) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (contentType !== 'text/event-stream' || !response.body
-      || Number(response.headers.get('content-length')) > GROQ_LIMITS.streamBytes) throw invalid();
+      || Number(response.headers.get('content-length')) > CHAT_LIMITS.streamBytes) throw invalid();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0;
   let buffer = '';
@@ -26,7 +26,7 @@ async function* dataEvents(response, signal) {
       assertNotCancelled(signal);
       if (done) break;
       bytes += chunk.byteLength;
-      if (bytes > GROQ_LIMITS.streamBytes) throw invalid();
+      if (bytes > CHAT_LIMITS.streamBytes) throw invalid();
       try { buffer += decoder.decode(chunk, { stream: true }); } catch { throw invalid(); }
       while (buffer.length) {
         if (skipLf) {
@@ -39,7 +39,7 @@ async function* dataEvents(response, signal) {
         skipLf = buffer[end] === '\r';
         buffer = buffer.slice(end + 1);
         eventBytes += Buffer.byteLength(line, 'utf8') + 1;
-        if (eventBytes > GROQ_LIMITS.responseBytes) throw invalid();
+        if (eventBytes > CHAT_LIMITS.responseBytes) throw invalid();
         if (line === '') {
           if (data.length) yield data.join('\n');
           data = [];
@@ -48,7 +48,7 @@ async function* dataEvents(response, signal) {
           data.push(line === 'data' ? '' : line.slice(5).replace(/^ /, ''));
         }
       }
-      if (eventBytes + Buffer.byteLength(buffer, 'utf8') > GROQ_LIMITS.responseBytes) throw invalid();
+      if (eventBytes + Buffer.byteLength(buffer, 'utf8') > CHAT_LIMITS.responseBytes) throw invalid();
     }
     // A complete stream must end with a dispatched [DONE] event, never an EOF
     // fragment. The consumer also requires a terminal completion before it.
@@ -81,7 +81,7 @@ async function readStreamReply(response, { signal, onText, onUsage }) {
     // Groq reports usage in x_groq; compatibility deployments use usage.
     // Retain valid usage even when the accompanying completion is rejected.
     for (const value of [raw?.usage, raw?.x_groq?.usage]) {
-      const parsedUsage = groqUsageSchema.safeParse(value);
+      const parsedUsage = chatUsageSchema.safeParse(value);
       if (!parsedUsage.success) throw invalid();
       if (parsedUsage.data) {
         if (usage && JSON.stringify(usage) !== JSON.stringify(parsedUsage.data)) throw invalid();
@@ -89,7 +89,7 @@ async function readStreamReply(response, { signal, onText, onUsage }) {
         onUsage(usage);
       }
     }
-    const parsed = groqStreamChunkSchema.safeParse(raw);
+    const parsed = chatStreamChunkSchema.safeParse(raw);
     if (!parsed.success) throw invalid();
     const choice = parsed.data.choices[0];
     if (!choice) {

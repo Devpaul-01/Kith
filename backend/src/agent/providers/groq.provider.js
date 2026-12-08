@@ -1,10 +1,11 @@
 const { ValidationError } = require('../../utils/errors');
 const logger = require('../../utils/logger');
-const { GROQ_LIMITS, groqConfigSchema, groqRequestSchema, groqResponseSchema, groqUsageSchema } = require('../validators/groq.validator');
+const { CHAT_LIMITS, chatRequestSchema, chatResponseSchema, chatUsageSchema } = require('../validators/chat-wire.validator');
+const { groqConfigSchema } = require('../validators/groq.validator');
 const { readProviderReplySchema } = require('../validators/read-turn.validator');
 const { serializeToolDefinitions } = require('./tool-definitions');
 const { providerError, normalizeProviderError } = require('./provider-errors');
-const { readStreamReply } = require('./groq-stream');
+const { readStreamReply } = require('./chat-stream');
 const { assertNotCancelled } = require('../utils/cancellation');
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -12,14 +13,14 @@ const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 async function readResponseJson(response) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const declaredSize = Number(response.headers.get('content-length'));
-  if (contentType !== 'application/json' || declaredSize > GROQ_LIMITS.responseBytes || !response.body) {
+  if (contentType !== 'application/json' || declaredSize > CHAT_LIMITS.responseBytes || !response.body) {
     throw providerError('AGENT_INVALID_RESPONSE');
   }
   const chunks = [];
   let bytes = 0;
   for await (const chunk of response.body) {
     bytes += chunk.byteLength;
-    if (bytes > GROQ_LIMITS.responseBytes) throw providerError('AGENT_INVALID_RESPONSE');
+    if (bytes > CHAT_LIMITS.responseBytes) throw providerError('AGENT_INVALID_RESPONSE');
     chunks.push(Buffer.from(chunk));
   }
   try {
@@ -47,7 +48,7 @@ async function readUpstreamError(response, secret) {
 }
 
 function normalizeReply(payload, allowedNames, usage, trace) {
-  const parsed = groqResponseSchema.safeParse(payload);
+  const parsed = chatResponseSchema.safeParse(payload);
   if (!parsed.success) throw providerError('AGENT_INVALID_RESPONSE');
   const choice = parsed.data.choices[0];
   if (choice.finish_reason === 'length') throw providerError('AGENT_RESPONSE_TRUNCATED');
@@ -97,7 +98,7 @@ function createGroqProvider({
 
   return Object.freeze({
     async chat(request, { onText, signal } = {}) {
-      const input = groqRequestSchema.safeParse(request);
+      const input = chatRequestSchema.safeParse(request);
       if (!input.success) throw new ValidationError('Invalid provider request');
       if ((onText !== undefined && typeof onText !== 'function')
           || (signal !== undefined && !(signal instanceof AbortSignal))) throw new ValidationError('Invalid provider controls');
@@ -113,7 +114,7 @@ function createGroqProvider({
         temperature: 0,
         max_completion_tokens: config.maxCompletionTokens,
       });
-      if (Buffer.byteLength(body, 'utf8') > GROQ_LIMITS.requestBytes) throw providerError('AGENT_CONTEXT_LIMIT');
+      if (Buffer.byteLength(body, 'utf8') > CHAT_LIMITS.requestBytes) throw providerError('AGENT_CONTEXT_LIMIT');
 
       const startedAt = Date.now();
       const controller = new AbortController();
@@ -167,7 +168,7 @@ function createGroqProvider({
             });
           } else {
             payload = await readResponseJson(response);
-            const parsedUsage = groqUsageSchema.safeParse(payload?.usage);
+            const parsedUsage = chatUsageSchema.safeParse(payload?.usage);
             if (!parsedUsage.success) throw providerError('AGENT_INVALID_RESPONSE');
             usage = parsedUsage.data ?? null;
           }

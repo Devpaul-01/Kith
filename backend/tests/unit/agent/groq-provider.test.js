@@ -8,7 +8,7 @@ jest.mock('../../../src/services/search.service', () => ({
 const { z } = require('zod');
 const { ReadableStream } = require('stream/web');
 const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
-const { GROQ_LIMITS } = require('../../../src/agent/validators/groq.validator');
+const { CHAT_LIMITS } = require('../../../src/agent/validators/chat-wire.validator');
 const { runReadTurn } = require('../../../src/agent/services/read-loop.service');
 const { ValidationError } = require('../../../src/utils/errors');
 const dashboard = require('../../../src/services/dashboard.service');
@@ -315,7 +315,7 @@ describe('Groq provider', () => {
   });
 
   it('rejects an oversized declared body before consuming it', async () => {
-    const res = response(completion(), { headers: { 'Content-Type': 'application/json', 'Content-Length': `${GROQ_LIMITS.responseBytes + 1}` } });
+    const res = response(completion(), { headers: { 'Content-Type': 'application/json', 'Content-Length': `${CHAT_LIMITS.responseBytes + 1}` } });
     const cancel = jest.spyOn(res.body, 'cancel');
     await expect(provider(jest.fn().mockResolvedValue(res)).chat(request)).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
     expect(cancel).toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe('Groq provider', () => {
     const cancel = jest.fn();
     const stream = new ReadableStream({
       start(controller) {
-        controller.enqueue(new Uint8Array(GROQ_LIMITS.responseBytes));
+        controller.enqueue(new Uint8Array(CHAT_LIMITS.responseBytes));
         controller.enqueue(new Uint8Array(1));
       },
       cancel,

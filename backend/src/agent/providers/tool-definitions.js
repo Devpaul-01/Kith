@@ -1,6 +1,6 @@
 const { zodToJsonSchema } = require('zod-to-json-schema');
 const { ValidationError } = require('../../utils/errors');
-const { toolDefinitionsSchema } = require('../validators/groq.validator');
+const { toolDefinitionsSchema } = require('../validators/chat-wire.validator');
 
 /** Convert only the definitions already filtered by the read loop's role gate. */
 function serializeToolDefinitions(tools) {

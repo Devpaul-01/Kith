@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const { ReadableStream } = require('stream/web');
 const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
-const { GROQ_LIMITS } = require('../../../src/agent/validators/groq.validator');
+const { CHAT_LIMITS } = require('../../../src/agent/validators/chat-wire.validator');
 const { READ_TURN_LIMITS } = require('../../../src/agent/validators/read-turn.validator');
 const { usage, chunk, frame, textChunks, toolChunks, sseResponse } = require('../../helpers/agent-stream');
 const logger = require('../../../src/utils/logger');
@@ -156,7 +156,7 @@ describe('Groq streaming transport', () => {
   it.each([
     [chunk({ content: 'x'.repeat(READ_TURN_LIMITS.replyChars) }), chunk({ content: 'x' }), chunk({}, 'stop'), '[DONE]'],
     toolChunks('get_dashboard', 'x'.repeat(READ_TURN_LIMITS.argumentChars + 1)),
-    [chunk({ reasoning: 'x'.repeat(GROQ_LIMITS.responseBytes) })],
+    [chunk({ reasoning: 'x'.repeat(CHAT_LIMITS.responseBytes) })],
   ])('bounds text, arguments and individual SSE frames: %#', async (...events) => {
     await expect(chat(events)).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
   });
