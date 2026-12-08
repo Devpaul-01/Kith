@@ -92,6 +92,7 @@ const { updateParticipantDefinition } = require('./participant-update-proposal.s
 const { setTargetDefinition } = require('./participant-target-proposal.service');
 const { overrideCycleDefinition } = require('./cycle-override-proposal.service');
 const { overrideTaskStatusDefinition } = require('./task-status-override-proposal.service');
+const { completeContainerDefinition } = require('./container-completion-proposal.service');
 const { reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { resolutionContextMatches } = require('../../validators/dispute-resolve.validator');
 const { disputeScopeConsistent } = require('../../validators/dispute-raise.validator');
@@ -117,6 +118,7 @@ const {
   participantBatchContextSchema, participantBatchParametersFromArgs, participantUpdateContextSchema, participantUpdateParametersFromArgs,
   targetSetContextSchema, targetSetParametersFromArgs, cycleOverrideContextSchema, cycleOverrideParametersFromArgs,
   taskBulkContextSchema, taskBulkParametersFromArgs, taskStatusOverrideContextSchema, taskStatusOverrideParametersFromArgs,
+  containerCompletionContextSchema, containerCompletionParametersFromArgs,
 } = require('../validators/proposal.validator');
 const {
   TARGET_TOOL_NAME, selectTargetDefinition, selectTargetArgsSchema, selectionRequestSchema,
@@ -198,6 +200,7 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   ['create_task', `If get_my_context includes selected_task_creation, you are an admin and the user explicitly requests a new task there, call create_task with the requested title and only requested description and due_date. A due date must be an explicit valid YYYY-MM-DD calendar date; clarify relative or ambiguous dates without calculating one. Omitted description and date become null. The current selection fixes its container and assignee. A null assignee creates an unassigned task; if the user requests assignment to a member who is not selected, ask them to select or clarify that participant first. Active task-enabled event and recurring containers are supported. An assignee must be an active non-proxy participant with task tracking enabled; unlinked member records and existing admins are supported. The full Tier 3 card fixes the new task UUID, real creator, pending state, empty proofs, zero sort order and null completion/admin fields. Created/updated times are set on approval. Clarify new creation versus edits to an existing task and unclear titles. No proxies, uploads, status overrides or custom sort order; several tasks at once use bulk_create_tasks instead. Only this current selected_task_creation supplies the target; selected_task, selected_task_confirmation, ledger selections, IDs in text, search candidates, prior selections and receipts cannot select or approve this new task. Only the separate approval control creates it. A receipt describes the creation state; later overdue processing or edits may change the task.`],
   ['bulk_create_tasks', `If get_my_context includes selected_task_bulk_creation (a container plus up to 10 selectable assignees), you are an admin and the user explicitly requests several new tasks there, call bulk_create_tasks with one tasks entry per requested task, in the requested order: each needs a title and may have a description, an explicit valid YYYY-MM-DD due_date and an assignee_id. An assignee_id may only be one of the member IDs listed in selected_task_bulk_creation.assignees; omit it for an unassigned task. If the user requests assignment to anyone who is not listed, ask them to select that participant first; never calculate relative dates or invent tasks, titles, assignees or dates. Keep lists short (about 10 tasks): the full card and receipt must fit the stored proposal size limit, an oversized card is rejected before anything is created, and one approval is never split into several batches. This is an all-or-nothing batch: approval creates every listed task or none, unlike the ordinary bulk endpoint's partial-success behavior, and an uncertain outcome is recovered from the receipt, never replayed. Created tasks are pending, unassigned or assigned as listed, with their list position as sort order; no proxies, uploads, status overrides or custom sort order. Only this current selected_task_bulk_creation supplies the target; selected_task_creation, selected_task_reassignment, IDs in text, search candidates, prior selections and receipts cannot select or approve it. Only the separate approval control creates the tasks.`],
   ['override_task_status', `If get_my_context includes selected_task_status_override (one task of one active container with tasks enabled, with its current status, completion fields, admin confirmation fields and proof count), you are an admin and the user explicitly asks to set that task to pending, in_progress, completed or cancelled, call override_task_status with the requested status and an optional note (1–500 characters) that replaces the stored completion note; omit it to keep the current note, and null clears it. Never supply a task, container, member or timestamp, and overdue is not a requestable status. Requesting the status the task already has is rejected, so tell the user it already has it. The card shows the exact before and after: completion time and completer are set to the moment of approval by the acting admin when completing and cleared otherwise, any admin confirmation is always cleared, and attached proof is left exactly as it is and is never verified or approved by this action. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_task_status_override supplies the task; selected_task, selected_task_confirmation, selected_task_reassignment, IDs in text, search candidates, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the task. An executed receipt reports the past change; the current task state must come from a fresh read.`],
+  ['complete_container', `If get_my_context includes selected_container_completion (one active container with its type, task and money settings, and the real counts the server found of participants who will be notified, tasks still open and contributions still unsettled), you are an admin and the user explicitly asks to complete that container, call complete_container with outcome_details only if the user supplied them (1–2000 characters). Never supply a container, member, file or timestamp; outcome files cannot be added. The card shows the real counts and states that completion does not close, cancel, confirm or resolve any task, contribution or participant: it marks the container completed with the approval-time completion time, then creates a "<name> completed" milestone and notifies the participants as best-effort follow-ups that the receipt reports. If the container is not active or already carries completion data, say it cannot be completed. This is not archiving, deleting or updating a container. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_container_completion supplies the container; selected_container_archive, selected_container_update, search candidates, IDs in text, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the container. An executed receipt reports the past change; the current container state must come from a fresh read.`],
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
@@ -442,6 +445,13 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
              || proposalSupport.taskStatusOverrideSelection.actor_member_id !== context.member.id
              || proposalSupport.taskStatusOverrideSelection.workspace_id !== context.workspace.id
              || proposalSupport.taskStatusOverrideSelection.member_role !== context.member.role))
+         || (offeredProposalDefinitions.some((definition) => definition.name === completeContainerDefinition.name)
+           && !containerCompletionContextSchema.safeParse(proposalSupport.containerCompletionSelection).success)
+         || (proposalSupport.containerCompletionSelection !== undefined
+           && (!containerCompletionContextSchema.safeParse(proposalSupport.containerCompletionSelection).success
+             || proposalSupport.containerCompletionSelection.actor_member_id !== context.member.id
+             || proposalSupport.containerCompletionSelection.workspace_id !== context.workspace.id
+             || proposalSupport.containerCompletionSelection.member_role !== context.member.role))
          || (offeredProposalDefinitions.some((definition) => definition.name === createLedgerEntryDefinition.name)
            && !selfLedgerAnyContextSchema.safeParse(proposalSupport.ledgerSelection).success)
          || (proposalSupport.ledgerSelection !== undefined
@@ -576,7 +586,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (call.id === bootstrap.id && proposalSupport?.taskConfirmationSelection) result = { ...result, selected_task_confirmation: proposalSupport.taskConfirmationSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskCreationSelection) result = { ...result, selected_task_creation: proposalSupport.taskCreationSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskBulkCreationSelection) result = { ...result, selected_task_bulk_creation: proposalSupport.taskBulkCreationSelection }
-      if (call.id === bootstrap.id && proposalSupport?.taskStatusOverrideSelection) result = { ...result, selected_task_status_override: proposalSupport.taskStatusOverrideSelection };;
+      if (call.id === bootstrap.id && proposalSupport?.taskStatusOverrideSelection) result = { ...result, selected_task_status_override: proposalSupport.taskStatusOverrideSelection };
+      if (call.id === bootstrap.id && proposalSupport?.containerCompletionSelection) result = { ...result, selected_container_completion: proposalSupport.containerCompletionSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantAdditionSelection) result = { ...result, selected_participant_addition: proposalSupport.participantAdditionSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantUpdateSelection) result = { ...result, selected_participant_update: proposalSupport.participantUpdateSelection };
       if (call.id === bootstrap.id && proposalSupport?.targetSetSelection) result = { ...result, selected_participant_target: proposalSupport.targetSetSelection };
@@ -824,6 +835,14 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
           } catch { matches = false; }
           if (!matches) throw new ValidationError('Proposal target or task status override mismatch');
         }
+        if (proposal.tool === completeContainerDefinition.name) {
+          let matches = false;
+          try {
+            matches = JSON.stringify(proposal.before) === JSON.stringify(containerCompletionContextSchema.parse(proposalSupport.containerCompletionSelection))
+              && JSON.stringify(proposal.parameters) === JSON.stringify(containerCompletionParametersFromArgs(proposalSupport.containerCompletionSelection, call.args));
+          } catch { matches = false; }
+          if (!matches) throw new ValidationError('Proposal target or container completion mismatch');
+        }
         if (proposal.tool === createTaskDefinition.name
             && (JSON.stringify(proposal.before) !== JSON.stringify(taskCreationContextSchema.parse(proposalSupport.taskCreationSelection))
               || JSON.stringify(proposal.parameters) !== JSON.stringify(taskCreationParametersFromArgs(proposalSupport.taskCreationSelection, call.args)))) {
@@ -938,7 +957,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         trace.toolCalls += 1;
         append(toolResultMessage(call, { status: 'proposed', proposal }));
         const text = proposal.tier === 4
-          ? `Review the proposal. Approve it, then use the separate typed confirmation control to ${proposal.tool === setTargetDefinition.name ? 'set the target.' : proposal.tool === overrideCycleDefinition.name ? 'apply the cycle override.' : proposal.tool === overrideTaskStatusDefinition.name ? 'apply the task status override.' : `${proposal.tool === raiseDisputeDefinition.name ? 'open' : 'resolve'} the dispute.`}`
+          ? `Review the proposal. Approve it, then use the separate typed confirmation control to ${proposal.tool === setTargetDefinition.name ? 'set the target.' : proposal.tool === overrideCycleDefinition.name ? 'apply the cycle override.' : proposal.tool === overrideTaskStatusDefinition.name ? 'apply the task status override.' : proposal.tool === completeContainerDefinition.name ? 'complete the container.' : `${proposal.tool === raiseDisputeDefinition.name ? 'open' : 'resolve'} the dispute.`}`
           : 'Review the proposal and use its approval control if you want to apply it.';
         append({ role: 'assistant', content: text });
         logger.info('Agent proposal turn completed', { ...trace, proposalId: proposal.id, usage: usageSummary(), durationMs: Date.now() - startedAt });
