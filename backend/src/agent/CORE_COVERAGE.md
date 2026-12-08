@@ -99,7 +99,7 @@ spoken/chat “confirm” do not grant selection or approval.
   review. No provider migration or new dependency without discussion.
 - [ ] Deterministic loop/proposal fixtures, real-service CI coverage, redacted
   traces and opt-in paid Groq evaluations after spend authorization.
-- [ ] Minimal configuration-level provider factory, Groq only.
+- [x] Configuration-level provider factory with ordered fallback (Gemini, Mistral, Groq).
 
 **Explicit later gates:** foreign-currency/crypto writes, expense authorization
 and tier, proxy manager vs any-admin scope, broadened disputable statuses,

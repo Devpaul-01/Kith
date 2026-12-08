@@ -851,7 +851,7 @@ history routes use `agentHistoryLimiter` (120 per minute, `rl:agent-history:`),
 so polling a card or loading history never consumes the chat allowance.
 Existing general limits also apply. CORS exposes `Retry-After` and
 `X-Request-Id` so browser clients can back off and report request IDs. A blocked request returns
-429 `RATE_LIMITED` with `Retry-After` before invoking Groq. The agent and both
+429 `RATE_LIMITED` with `Retry-After` before invoking a model provider. The agent and both
 general limiters keep local counters for fallback if Redis commands fail or
 exceed their one-second deadline. Those fallback counts are per process, not
 shared across instances. Missing clients also use memory stores. Membership
@@ -870,11 +870,11 @@ Workspace token exhaustion returns 429 `AGENT_BUDGET_EXHAUSTED` with
 `AGENT_BUDGET_REQUEST_TOO_LARGE`. Invalid budget configuration returns 503.
 Errors use the existing `{ error: { code, message, ... } }` API envelope.
 
-Provider construction happens per accepted request, so missing Groq settings
+Provider construction happens per accepted request, so missing provider settings
 disable chat with a 503 without preventing the rest of the API from starting.
 HTTP unit tests run the real application middleware, read loop, and adapter
 with mocked external services. Throttling tests exercise the memory fallback;
-shared Redis enforcement and deployed Supabase/Groq behavior still need live
+shared Redis enforcement and deployed Supabase and model provider behavior still need live
 integration verification.
 
 ## Streaming chat
@@ -1154,7 +1154,7 @@ Success returns `{ text, modelCalls, toolCalls }`. Turn and tool traces share
 a server-generated `turnId`; rejected batches identify their requested tools.
 Provider calls receive a separate server-owned `trace` with the HTTP request
 ID (when available), turn ID, workspace/caller IDs, and model-call index. The
-Groq adapter uses this only for local logs; it is not sent to the model.
+Provider adapters use this only for local logs; it is not sent to the model.
 
 ## Token accounting and budget scope
 
@@ -1187,7 +1187,7 @@ The chat service applies **one shared allowance per workspace**, defaulting to
 | `AGENT_BUDGET_PERIOD` | `day` | `day` or `month` (UTC calendar windows) |
 | `AGENT_BUDGET_TIMEOUT_MS` | `3000` | 1–10,000 milliseconds |
 
-Before every Groq call, the adapter reserves the UTF-8 byte size of the entire
+Before every provider call, the adapter reserves the UTF-8 byte size of the entire
 serialized request divided by three (rounded up), plus its maximum completion
 tokens. JSON and English text average about four bytes per token, so this
 stays conservative while letting a full conversation fit the allowance. The
@@ -1242,60 +1242,126 @@ checking successful chat and continued membership denial during outages.
 
 Both JSON and SSE turns share this accounting path.
 
-## Groq adapter
+## Model providers
 
-`providers/groq.provider.js` exports `createGroqProvider()`, which implements
-the loop's provider interface using Node's built-in `fetch`:
+`providers/index.js` exports `createAgentProvider({ budget })`, which
+`runChatTurn` calls once per accepted request. It builds an ordered chain from
+`AGENT_PROVIDERS`, a comma-separated list of `gemini`, `mistral` and `groq`
+that defaults to `gemini,mistral`. The first is the primary and the rest are
+fallbacks. A listed provider is used only when its API key is set, so the agent
+runs on Gemini alone until the Mistral key is added. A key that is set with
+the rest of that provider's settings missing or invalid, an unknown or repeated
+name, or no usable provider at all is `AGENT_PROVIDER_CONFIGURATION`.
+`AGENT_PROVIDERS=groq` keeps the previous Groq-only setup.
 
 ```js
-const { createGroqProvider } = require('./providers/groq.provider');
+const { createAgentProvider } = require('./providers');
 const { runReadTurn } = require('./services/read-loop.service');
-const provider = createGroqProvider();
+const provider = createAgentProvider();
 const reply = await runReadTurn({ data: { message }, context, provider });
 ```
 
 This low-level example omits budgeting. Production HTTP chat uses
-`runChatTurn`, which supplies the authenticated workspace budget to the adapter.
+`runChatTurn`, which supplies the authenticated workspace budget to every
+provider.
 
-Set `GROQ_API_KEY` and `GROQ_MODEL` on the server; both are required. Choose a
-standard model that supports function calling. Compound model IDs are rejected
-because those systems can execute provider-hosted tools outside Kith. Only
-function definitions already selected by the loop are sent to Groq, and
-responses that contain provider-executed or undeclared tools are rejected.
+### Fallback
+
+`providers/fallback.provider.js` moves to the next provider only when the
+current one fails as `AGENT_PROVIDER_UNAVAILABLE`, `AGENT_PROVIDER_RATE_LIMITED`,
+`AGENT_PROVIDER_TIMEOUT` or `AGENT_INVALID_RESPONSE`. Cancellation, request
+size and budget limits, truncated replies and invalid tool calls are reported
+as they are, because another provider would not change them. Once any text has
+been streamed to the client the turn is not replayed, so the error is reported
+instead of duplicating output. Each attempt is logged with the provider names
+and error code only.
+
+Each provider reserves and settles its own workspace budget. A failed attempt
+that reported no usage keeps its hold, as for any failed call, and the retry
+reserves again, so a fallback can count against the allowance twice.
+
+### Shared adapter
+
+`providers/chat-completions.provider.js` implements the loop's provider
+interface for OpenAI-style chat completions using Node's built-in `fetch`. A
+provider is a small spec in code: name, log label, fixed HTTPS URL, config
+schema and a `buildBody` function, plus optional `quirks` and `prepareMessages`.
+Only function definitions already selected by the loop are sent, and responses
+that contain provider-executed or undeclared tools are rejected. Model, key and
+URL never come from chat data, redirects are rejected, and each request is one
+completion with no automatic retries.
 
 The adapter converts Zod input schemas using `zod-to-json-schema`. This gives
 the model structural constraints; the registry remains responsible for full
 Zod validation, including refinements and transformations. Handler functions,
 server context objects, and credentials are not serialized into tool definitions.
 
-`GROQ_TIMEOUT_MS` defaults to 30000 (maximum 60000) and covers both the request
-and response-body read. `GROQ_MAX_COMPLETION_TOKENS` defaults to 2048 (maximum
-8192). Requests are capped at 384 KiB and JSON response bodies at 256 KiB. SSE responses
-are capped at 2 MiB including framing, with a 256 KiB per-event limit; existing
-reply and tool-argument limits also apply to the assembled completion. The
-endpoint is fixed to Groq's HTTPS chat-completions API, redirects are rejected,
-and requests use one completion with no automatic retries. The server-only
-second argument `chat(request, { onText, signal })` enables streaming through
-an awaited text callback and supports cancellation. Neither control is sent
-to the provider. Without `onText`, requests remain non-streaming.
+Each provider has `<NAME>_TIMEOUT_MS` (default 30000, maximum 60000, covering
+the request and the response-body read) and `<NAME>_MAX_COMPLETION_TOKENS`
+(default 2048, maximum 8192). Requests are capped at 384 KiB and JSON response
+bodies at 256 KiB. SSE responses are capped at 2 MiB including framing, with a
+256 KiB per-event limit; existing reply and tool-argument limits also apply to
+the assembled completion. The server-only second argument
+`chat(request, { onText, signal })` enables streaming through an awaited text
+callback and supports cancellation. Neither control is sent to the provider.
+Without `onText`, requests remain non-streaming.
 
 Streaming requires a validated terminal completion and `[DONE]` before tool
-execution or final success. The adapter supports Groq's `x_groq.usage` and
-compatible top-level `usage` reports, while rejecting inconsistent reports,
-provider-executed tools, upstream error chunks, and incomplete tool fragments.
-The request deadline covers both transport and response consumption.
+execution or final success. Parsing is strict by default: inconsistent usage
+reports, provider-executed tools, upstream error chunks and incomplete tool
+fragments are rejected. Successful responses normalize to
+`{ text, toolCalls, usage }`. Truncated, malformed, or inconsistent completions
+terminate the turn. Timeout and rate-limit codes survive the loop boundary, and
+upstream messages never reach callers. For rejected requests a bounded slice of
+the upstream error (with the API key redacted) is written to the server log
+only. Provider, model, token usage, HTTP status, request size, latency and
+server trace IDs are logged.
 
-Successful responses normalize to `{ text, toolCalls, usage }`.
-Truncated, malformed, or inconsistent completions terminate the turn. Timeout
-and rate-limit codes survive the loop boundary, but upstream messages, bodies,
-reasoning fields, and credentials are not exposed to callers or logs. Provider
-token usage, model, HTTP status, latency, and server trace IDs are logged.
+### Providers
 
-Unit tests use synthetic Groq responses, Web Streams, and the real read loop.
-They do not make live model calls or verify a deployed model's behavior.
-Reference: [Groq chat API](https://console.groq.com/docs/api-reference#chat-create)
+- **Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`): Gemini's OpenAI-compatible
+  endpoint. Sends `max_tokens`, and no `n`, `stream_options`, vendor fields or
+  `temperature` (Google advises leaving it at the default for Gemini 3). It
+  opts in to the lenient parsing below. Gemini 3 models expect "thought
+  signatures" to be echoed back on tool calls; this adapter does not do that,
+  so a multi-step read on one would fall back to Mistral. Thinking models spend
+  part of the output cap on reasoning.
+- **Mistral** (`MISTRAL_API_KEY`, `MISTRAL_MODEL`): Mistral only accepts tool
+  call IDs of nine letters or digits, so `prepareMessages` maps every ID in a
+  request to a stable nine-character one and keeps each call and result paired.
+  That also lets a conversation that began on another provider continue here.
+  Reasoning models that return thinking blocks instead of plain text are not
+  supported.
+- **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`): both required. Compound model IDs
+  are rejected because those systems can execute provider-hosted tools outside
+  Kith. Groq's free tier caps a request at 8K tokens per minute, which the
+  agent's tools alone can exceed (HTTP 413). The adapter accepts Groq's
+  `x_groq.usage` and compatible top-level `usage` reports.
+
+No provider has a default model; each model is chosen in configuration.
+
+### Lenient parsing
+
+`providers/chat-quirks.js` holds two flags a spec can set, and Groq sets
+neither. `lenientToolCalls` accepts tool calls that omit `index`, `type` or
+`id` (an ID is generated), drops vendor fields such as `extra_content`, and
+treats `finish_reason: "stop"` with tool calls as a tool-call reply.
+`lenientUsage` lets the last usage on a stream win and counts tokens that are
+only in the total as completion tokens, so the budget never under-counts. Only
+shape is repaired: names, arguments and text are never rewritten and the
+offered-tool check still runs.
+
+### Verification
+
+Unit tests use synthetic responses, Web Streams, and the real read loop. They
+do not make live model calls, so the Gemini and Mistral request and stream
+shapes follow the providers' documented and reported behavior but have not been
+checked against the live APIs. Try each provider with a real key and a
+streamed tool-calling turn before relying on it.
+Reference: [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai),
+[Mistral API](https://docs.mistral.ai/api/),
+[Groq chat API](https://console.groq.com/docs/api-reference#chat-create)
 and [tool use](https://console.groq.com/docs/tool-use).
-Streaming wire types: [Groq SDK chat completions](https://github.com/groq/groq-typescript/blob/main/src/resources/chat/completions.ts).
 
 ## Database and verification
 
