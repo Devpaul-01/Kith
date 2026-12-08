@@ -46,7 +46,8 @@ const result = (overrides = {}, milestone = {}) => ({
 // Stored rows as the database returns them.
 const workspaceRow = (overrides = {}) => ({ id: WORKSPACE_ID, deleted_at: null, ...overrides });
 const actorRow = (overrides = {}) => ({
-  id: ACTOR_ID, workspace_id: WORKSPACE_ID, user_id: context().userId, role: 'admin', is_active: true, is_proxy: false, deleted_at: null, ...overrides,
+  id: ACTOR_ID, workspace_id: WORKSPACE_ID, user_id: context().userId, role: 'admin', is_active: true, is_proxy: false, display_name: 'Adaeze',
+  updated_at: REVIEWED_TIME, deleted_at: null, ...overrides,
 });
 const containerRow = (overrides = {}) => ({
   id: CONTAINER_ID, workspace_id: WORKSPACE_ID, name: 'Family savings pool', container_type: 'event', status: 'active',
