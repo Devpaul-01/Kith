@@ -1921,6 +1921,70 @@ reassignment or deletion.
   the unit project. The single conditional update's row-level atomicity needs live
   integration coverage that has **not been run**.
 
+## Container completion
+
+`complete_container` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that completes **one active container**. The container comes only
+from `selected_container_completion: { container_id }`; the model supplies at most
+`outcome_details`. It is not archiving, updating or deleting a container, and it is
+not closing the container's work: completion changes the container's own status and
+nothing underneath it.
+
+- **Input:** `outcome_details` is optional (1–2000 trimmed characters, no control or
+  lone surrogate characters; the ordinary route allows 5000, but 2000 keeps the card,
+  the stored proposal and the receipt inside the 16 KiB record, and a card that would
+  not fit is rejected before it is saved). The model cannot supply a container,
+  member, file, timestamp, milestone, recipient or any other field. **Outcome files
+  cannot be added**: there is no upload step, and `outcome_files` is never read into
+  the card or written.
+- **Eligibility:** a current non-proxy admin and an active, non-deleted container of
+  the workspace that carries no completion data (`completed_at`, `outcome_details`
+  and `outcome_files` all empty). Completed, archived, cancelled or deleted
+  containers, and containers that already carry completion data, are not eligible.
+  Recurring containers can be completed, as on the ordinary route.
+- **Card:** `before` is the container (with its version) and three **server-counted**
+  figures: participants who will be notified, tasks still open
+  (`pending`/`in_progress`/`overdue`, not deleted) and contributions still unsettled
+  (`pending`/`proof_uploaded`/`disputed`). `after` states the container as
+  `completed` with `completed_at: "on_approval"` (the real time is the execution
+  time), the outcome details, `outcome_files: "unchanged"`, the milestone that will be
+  created (`"<name> completed"`, type `custom`, dated at execution, described by the
+  outcome details when given, created by the acting admin, with an ID fixed by the
+  proposal ID), the notification (`container_completed`, recipient count) and
+  `left_unchanged`: the open-task and unsettled-entry counts with tasks, ledger
+  entries and participants all `unchanged`. Completion **does not close, cancel,
+  confirm or resolve** any task, contribution or participant; the card says so.
+  Because the counts are part of `before`, a change in any of them before
+  confirmation makes the card stale (conservative; a new card is then needed).
+- **Execution:** `completeReviewedContainer` re-reads the whole context and compares
+  it with the card (a difference is a definite conflict), then performs **one
+  conditional `UPDATE`** matching the reviewed status, `updated_at`, `deleted_at` and
+  the still-empty `completed_at` and `outcome_details`. Zero matched rows prove
+  nothing was written and are a definite conflict. The returned row is certified
+  (`completed_at` must be exactly this execution's time, the outcome details must
+  match and `updated_at` must have moved forward; the `containers_updated_at` trigger
+  sets `updated_at` from the database clock, so it is never compared with the
+  application clock). Anything else, a transport error or a failed **required**
+  `container.completed` audit (target `container`; previous status, milestone ID,
+  the three counts, proposal ID) is indeterminate and never replayed; in that case no
+  milestone or notification is attempted.
+- **Best-effort follow-ups:** only after the certified change and the audit, the
+  milestone is inserted with its fixed ID and the participants are notified, as on the
+  ordinary route (notifications go to every participant row). Neither can fail or undo
+  the completion. The receipt reports the milestone as `created` only when the insert
+  returned the planned row, otherwise `unconfirmed`, and **never claims delivery** of
+  notifications; failures are logged.
+- **Existing behaviour that is unchanged:** the ordinary admin route
+  (`completeContainer`) still overwrites the outcome fields and accepts files, awaits
+  notifications unguarded and only logs a milestone failure; it is out of scope here.
+- **Receipt:** `status` carries `container_id`; an executed receipt carries the
+  container, completion/update times, outcome details and the milestone ID and
+  outcome, and is checked against the stored card. No schema change is needed.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in
+  the unit project. The conditional update's row-level atomicity needs live
+  integration coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
