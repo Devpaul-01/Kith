@@ -25,6 +25,10 @@ const {
   containerCompletionCallerSchema, containerCompletionContextSchema, containerCompletionReadRowSchema,
   reviewedContainerCompletionSchema, containerCompletionAfter, containerCompletionResultSchema,
 } = require('../validators/container-completion.validator');
+const {
+  containerDeletionCallerSchema, containerDeletionContextSchema, containerDeletionReadRowSchema,
+  reviewedContainerDeletionSchema, containerDeletionAfter, containerDeletionResultSchema,
+} = require('../validators/container-deletion.validator');
 const { disputeRaiseMemberRowSchema } = require('../validators/dispute-raise.validator');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl }   = require('./storage.service');
@@ -727,6 +731,122 @@ async function completeReviewedContainer({ workspaceId, containerId, expected, p
   return { ...certified.data, milestone: { milestone_id: milestoneId, outcome: milestoneOutcome } };
 }
 
+const containerDeletionUnavailable = () => new AppError('Container deletion information is unavailable. Please try again.', 503, 'CONTAINER_DELETION_UNAVAILABLE');
+const DELETION_UNSETTLED_ENTRY_STATUSES = Object.freeze(['pending', 'proof_uploaded', 'disputed']);
+
+/**
+ * Fresh admin authority, eligibility and server-counted effects for deleting one explicitly selected container.
+ * The paid-entry restriction (any confirmed or resolved ledger entry) is read last, immediately before a
+ * caller acts on the result, to keep the window between the check and the write as small as possible.
+ */
+async function getContainerDeletionContext({ workspaceId, containerId, callerId, userId }) {
+  if (!containerDeletionCallerSchema.safeParse({ workspaceId, containerId, callerId, userId }).success) {
+    throw new ValidationError('Invalid container deletion context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerDeletionUnavailable(); }
+    if (!response || response.error || !Object.prototype.hasOwnProperty.call(response, 'data')) throw containerDeletionUnavailable();
+    return response.data ?? null;
+  };
+  const countOf = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw containerDeletionUnavailable(); }
+    if (!response || response.error || !Number.isInteger(response.count) || response.count < 0) throw containerDeletionUnavailable();
+    return response.count;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, display_name, updated_at, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (actor && !disputeRaiseMemberRowSchema.safeParse(actor).success) throw containerDeletionUnavailable();
+  if (!actor || actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Only an active workspace admin can delete containers');
+  }
+  const row = await read(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (!row) throw new NotFoundError('Container not found');
+  const parsed = containerDeletionReadRowSchema.safeParse(row);
+  if (!parsed.success || parsed.data.id !== containerId || parsed.data.workspace_id !== workspaceId) throw containerDeletionUnavailable();
+  const participantCount = await countOf(() => supabaseAdmin.from('container_participants')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId));
+  const taskCount = await countOf(() => supabaseAdmin.from('container_tasks')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId).is('deleted_at', null));
+  const ledgerEntryCount = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId));
+  const unsettledCount = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId).in('status', DELETION_UNSETTLED_ENTRY_STATUSES));
+  const paidCount = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('container_id', containerId).in('status', PAID_STATUSES));
+  if (paidCount > 0) throw new BusinessRuleError('Cannot delete a container with confirmed (or resolved) ledger entries');
+  const selected = containerDeletionContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: parsed.data.id, name: parsed.data.name, container_type: parsed.data.container_type, status: parsed.data.status,
+      enable_money: parsed.data.enable_money, enable_tasks: parsed.data.enable_tasks, updated_at: parsed.data.updated_at },
+    effects: { participant_count: participantCount, task_count: taskCount, ledger_entry_count: ledgerEntryCount,
+      unsettled_entry_count: unsettledCount, paid_entry_count: paidCount },
+  });
+  if (!selected.success) throw containerDeletionUnavailable();
+  return selected.data;
+}
+
+/**
+ * Soft-deletes exactly the reviewed container version with one conditional update (deleted_at only). The paid-entry
+ * restriction is re-read just before the write. Zero matched rows prove nothing was written (stale); any error,
+ * unverifiable result or failed required audit is uncertain and never retried. Tasks, ledger entries, participants,
+ * proofs and audit history are never touched. updated_at is set by a database trigger and is not compared with the
+ * application clock; deleted_at is ours and must match it exactly.
+ */
+async function deleteReviewedContainer({ workspaceId, containerId, expected, parameters, actorCtx, proposalId }) {
+  const reviewed = reviewedContainerDeletionSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected, parameters });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.container.container_id !== containerId || reviewed.data.parameters.container_id !== containerId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed container deletion details are required');
+  }
+  const { expected: context, userId } = reviewed.data;
+  let current;
+  try {
+    current = await getContainerDeletionContext({ workspaceId, containerId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed container deletion is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The container changed since review');
+
+  const now = new Date().toISOString();
+  let response;
+  try {
+    response = await supabaseAdmin.from('containers')
+      .update({ deleted_at: now, updated_at: now })
+      .eq('id', containerId).eq('workspace_id', workspaceId)
+      .eq('status', context.container.status).eq('updated_at', context.container.updated_at).is('deleted_at', null)
+      .select('id, status, deleted_at, updated_at').maybeSingle();
+  } catch { throw containerDeletionUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The container changed and can no longer be deleted');
+  }
+  const row = response?.error === null ? response.data : undefined;
+  const certified = containerDeletionResultSchema.safeParse(row && typeof row === 'object'
+    ? { container_id: row.id, status: row.status, deleted_at: row.deleted_at, updated_at: row.updated_at } : undefined);
+  if (!certified.success || certified.data.container_id !== containerId || certified.data.status !== context.container.status
+      || Date.parse(certified.data.deleted_at) !== Date.parse(now)
+      || !(Date.parse(certified.data.updated_at) > Date.parse(context.container.updated_at))) {
+    throw containerDeletionUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_DELETED, targetType: 'container', targetId: containerId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, previous_status: context.container.status,
+        participant_count: context.effects.participant_count, task_count: context.effects.task_count,
+        ledger_entry_count: context.effects.ledger_entry_count, unsettled_entry_count: context.effects.unsettled_entry_count } });
+  } catch { throw containerDeletionUnavailable(); }
+  return certified.data;
+}
+
 const containerUpdateUnavailable = () => new AppError('Container update information is unavailable. Please try again.', 503, 'CONTAINER_UPDATE_UNAVAILABLE');
 const CONTAINER_UPDATE_READ_COLUMNS = 'id, workspace_id, name, subtitle, description, container_type, status, event_date, event_type, event_type_category, recurrence_start, recurrence_end, carry_forward_unpaid, budget_target, budget_currency, public_show_names, enable_money, enable_tasks, updated_at, deleted_at';
 
@@ -1051,6 +1171,8 @@ module.exports = {
   archiveReviewedContainer,
   getContainerCompletionContext,
   completeReviewedContainer,
+  getContainerDeletionContext,
+  deleteReviewedContainer,
   getContainerUpdateContext,
   updateReviewedContainer,
   generatePublicLink,
