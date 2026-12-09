@@ -1985,6 +1985,56 @@ nothing underneath it.
   the unit project. The conditional update's row-level atomicity needs live
   integration coverage that has **not been run**.
 
+## Container deletion
+
+`delete_container` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that **soft-deletes one container**. The container comes only from
+`selected_container_deletion: { container_id }`; the model supplies **no arguments**
+(no reason, force, hard-delete, cascade, timestamp or notification option). It is not
+archiving or completing a container, and nothing is removed permanently.
+
+- **Eligibility:** a current non-proxy admin and a non-deleted container of the
+  workspace in any status (as on the ordinary route). **Paid-entry restriction:** if
+  any ledger entry of the container is `confirmed` or `resolved` the container cannot
+  be deleted (business rule). The paid count is read **last** in the context read, as
+  close as possible to the write, and again at execution.
+- **Card:** `before` is the container (with its version) and server-counted figures:
+  participants, non-deleted tasks, ledger entries, how many entries are unsettled
+  (`pending`/`proof_uploaded`/`disputed`) and a `paid_entry_count` that is always `0`.
+  `after` states the effect exactly: `deleted_at` is `"on_approval"` (the real time is
+  the execution time), the container's status is unchanged, `deletion: "soft_delete"`,
+  `visibility: "hidden_from_normal_views"`, `restore: "existing_admin_restore"`
+  (the existing admin restore route), `notification: "none"`, and a `preserved` block
+  with the real counts and `participants`, `tasks`, `ledger_entries`, `proofs` and
+  `audit_history` all `preserved`. Historical ledger and audit data are never changed.
+- **Execution:** `deleteReviewedContainer` re-reads the whole context (including the
+  paid-entry restriction) and compares it with the card (a difference, or lost
+  eligibility, is a definite conflict), then performs **one conditional `UPDATE`** of
+  `deleted_at` (and `updated_at`) matching the reviewed status, `updated_at` and a
+  still-null `deleted_at`. Zero matched rows prove nothing was written and are a
+  definite conflict. The returned row is certified (`deleted_at` must be exactly this
+  execution's time, the status unchanged and `updated_at` must have moved forward; the
+  `containers_updated_at` trigger sets `updated_at` from the database clock, so it is
+  never compared with the application clock). Anything else, a transport error or a
+  failed **required** `container.deleted` audit (target `container`; previous status,
+  the four counts, proposal ID) is indeterminate and never replayed. No notification,
+  milestone or other side effect is attempted, and tasks, entries, participants and
+  proofs are never touched.
+- **Known limitation:** the paid-entry check and the update are separate statements, so
+  a ledger entry confirmed in the instant between them is not prevented (the ordinary
+  route has the same window). Closing it needs a database-side guard (RPC or trigger),
+  which is not part of this slice; no schema change was made.
+- **Existing behaviour that is unchanged:** the ordinary admin route
+  (`deleteContainer`) does not read the container first, does not scope its update to
+  the reviewed version and does not require its audit; it is out of scope here.
+- **Receipt:** `status` carries `container_id`; an executed receipt carries the
+  container, its unchanged status and the deletion/update times, and is checked against
+  the stored card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in
+  the unit project. The conditional update's row-level atomicity needs live
+  integration coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
