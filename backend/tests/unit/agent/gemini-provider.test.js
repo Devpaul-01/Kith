@@ -12,6 +12,7 @@ const request = {
 };
 const json = (payload, init = {}) => new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' }, ...init });
 const reply = (message, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', ...message } }], usage });
+const call = (id) => ({ id, type: 'function', function: { name: 'get_dashboard', arguments: '{}' } });
 const provider = (fetchImpl, options = {}) => createGeminiProvider({
   apiKey: API_KEY, model: MODEL, timeoutMs: 5000, maxCompletionTokens: 512, fetchImpl, ...options,
 });
@@ -34,6 +35,26 @@ describe('Gemini provider', () => {
       expect(wire).not.toHaveProperty(field);
     }
     expect(init.body).not.toContain(API_KEY);
+  });
+
+  it('marks every historical tool call with the placeholder thought signature', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(reply({ content: 'Done.' })));
+    const messages = [
+      { role: 'user', content: 'Who am I?' },
+      { role: 'assistant', content: null, tool_calls: [call('history_0_0'), call('call_2')] },
+      { role: 'tool', tool_call_id: 'history_0_0', content: '{}' },
+      { role: 'tool', tool_call_id: 'call_2', content: '{}' },
+      { role: 'assistant', content: 'You are Sam.' },
+      { role: 'user', content: 'Thanks' },
+    ];
+    await provider(fetchImpl).chat({ messages, tools: request.tools });
+    const sent = JSON.parse(fetchImpl.mock.calls[0][1].body).messages;
+    expect(sent[1].tool_calls.map((c) => c.id)).toEqual(['history_0_0', 'call_2']);
+    for (const c of sent[1].tool_calls) {
+      expect(c.extra_content).toEqual({ google: { thought_signature: 'skip_thought_signature_validator' } });
+    }
+    expect(sent[4]).toEqual({ role: 'assistant', content: 'You are Sam.' });
+    expect(messages[1].tool_calls[0]).not.toHaveProperty('extra_content');
   });
 
   it('omits tool fields for a text-only request', async () => {
