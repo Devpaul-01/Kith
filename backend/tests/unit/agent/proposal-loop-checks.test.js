@@ -23,6 +23,9 @@ const bulk = require('../../helpers/agent-task-bulk');
 const { overrideTaskStatusDefinition } = require('../../../src/agent/services/task-status-override-proposal.service');
 const { taskStatusOverrideParametersFromArgs, taskStatusOverrideAfter, TASK_STATUS_OVERRIDE_SUMMARY } = require('../../../src/validators/task-status-override.validator');
 const statusH = require('../../helpers/agent-task-status-override');
+const { completeContainerDefinition } = require('../../../src/agent/services/container-completion-proposal.service');
+const { containerCompletionParametersFromArgs, containerCompletionAfter, CONTAINER_COMPLETION_SUMMARY } = require('../../../src/validators/container-completion.validator');
+const completionH = require('../../helpers/agent-container-completion');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
@@ -487,5 +490,63 @@ describe('override_task_status', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, overrideTaskStatusDefinition], create: jest.fn(), taskStatusOverrideSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_task_status_override).toEqual(before);
+  });
+});
+
+describe('complete_container', () => {
+  const args = { outcome_details: 'Raised 4,000' };
+  const selection = (container = {}, effects = {}) => completionH.completionContext(container, effects);
+  const completionCard = (before, request = args) => {
+    const id = randomUUID();
+    const parameters = containerCompletionParametersFromArgs(before, request);
+    return { id, tool: 'complete_container', tier: 4, summary: CONTAINER_COMPLETION_SUMMARY, parameters, before,
+      after: containerCompletionAfter(before, parameters, id), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection and the model request', async () => {
+    const before = selection();
+    const card = completionCard(before);
+    const { reply } = await run(card, completeContainerDefinition, args, { containerCompletionSelection: before });
+    expect(reply.proposal).toEqual(card);
+    expect(reply.text).toBe('Review the proposal. Approve it, then use the separate typed confirmation control to complete the container.');
+  });
+
+  it('accepts a request without outcome details', async () => {
+    const before = selection();
+    const card = completionCard(before, {});
+    const { reply } = await run(card, completeContainerDefinition, {}, { containerCompletionSelection: before });
+    expect(reply.proposal.parameters.outcome_details).toBeNull();
+  });
+
+  it.each([
+    ['another container', () => completionCard(selection({ container_id: OTHER_ID }))],
+    ['a different container name', () => completionCard(selection({ name: 'Renamed' }))],
+    ['a different container version', () => completionCard(selection({ updated_at: '2026-12-02T09:30:00.000Z' }))],
+    ['a different type', () => completionCard(selection({ container_type: 'recurring' }))],
+    ['different participant counts', () => completionCard(selection({}, { participant_count: 9 }))],
+    ['different open task counts', () => completionCard(selection({}, { open_task_count: 0 }))],
+    ['different unsettled entry counts', () => completionCard(selection({}, { unsettled_entry_count: 4 }))],
+    ['different outcome details than requested', (before) => completionCard(before, { outcome_details: 'Something else' })],
+    ['omitted outcome details when some were requested', (before) => completionCard(before, {})],
+    ['outcome details that were never requested', (before) => completionCard(before, { outcome_details: 'Invented' })],
+  ])('rejects a card for %s', async (label, build) => {
+    const before = selection();
+    const request = label === 'outcome details that were never requested' ? {} : args;
+    await expect(run(build(before), completeContainerDefinition, request, { containerCompletionSelection: before })).rejects.toBeDefined();
+  });
+
+  it('rejects a card when the current selection differs from the card', async () => {
+    const before = selection();
+    const card = completionCard(before);
+    await expect(run(card, completeContainerDefinition, args, { containerCompletionSelection: selection({ name: 'Renamed' }) })).rejects.toBeDefined();
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Complete the container' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, completeContainerDefinition], create: jest.fn(), containerCompletionSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_container_completion).toEqual(before);
   });
 });
