@@ -46,6 +46,11 @@ const {
   containerCompletionResultMatches, CONTAINER_COMPLETION_SUMMARY,
 } = require('../../validators/container-completion.validator');
 const {
+  containerDeletionTargetSchema, containerDeletionContextSchema, containerDeletionArgumentsSchema, containerDeletionParametersSchema,
+  containerDeletionAfterSchema, containerDeletionResultSchema, containerDeletionParametersFromArgs, containerDeletionAfter,
+  containerDeletionResultMatches, CONTAINER_DELETION_SUMMARY,
+} = require('../../validators/container-deletion.validator');
+const {
   taskBulkTargetSchema, taskBulkContextSchema, taskBulkArgumentsSchema, taskBulkParametersSchema,
   taskBulkAfterSchema, taskBulkResultSchema, taskBulkId, taskBulkParametersFromArgs, taskBulkAfter,
   taskBulkResultMatches, TASK_BULK_SUMMARY, TASK_BULK_MAX,
@@ -847,6 +852,12 @@ const completeContainerProposalSchema = z.object({
   before: containerCompletionContextSchema, after: containerCompletionAfterSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const deleteContainerProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('delete_container'), tier: z.literal(4),
+  summary: z.literal(CONTAINER_DELETION_SUMMARY), parameters: containerDeletionParametersSchema,
+  before: containerDeletionContextSchema, after: containerDeletionAfterSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const overrideTaskStatusProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('override_task_status'), tier: z.literal(4),
   summary: z.literal(TASK_STATUS_OVERRIDE_SUMMARY), parameters: taskStatusOverrideParametersSchema,
@@ -935,6 +946,7 @@ const proposalSchema = z.union([
   overrideCycleProposalSchema,
   overrideTaskStatusProposalSchema,
   completeContainerProposalSchema,
+  deleteContainerProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1149,6 +1161,14 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container completion mismatch' });
   }
+  if (value.tool === 'delete_container') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.container_id === value.before.container.container_id
+        && JSON.stringify(value.after) === JSON.stringify(containerDeletionAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container deletion mismatch' });
+  }
   if (value.tool === 'override_task_status') {
     let consistent = false;
     try {
@@ -1245,6 +1265,7 @@ const proposalResultSchema = z.union([
   taskReassignResultSchema,
   taskStatusOverrideResultSchema,
   containerCompletionResultSchema,
+  containerDeletionResultSchema,
   participantAdditionRowSchema,
   participantBatchResultSchema,
   taskBulkResultSchema,
@@ -1388,6 +1409,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'complete_container'
       && !containerCompletionResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container completion result mismatch' });
+  } else if (record.proposal.tool === 'delete_container'
+      && !containerDeletionResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Container deletion result mismatch' });
   } else if (record.proposal.tool === 'override_task_status'
       && !taskStatusOverrideResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task status override result mismatch' });
@@ -1513,6 +1537,9 @@ const targetSetStatusFields = z.object({
 const completeContainerStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('complete_container'), container_id: z.string().uuid(),
 }).strict();
+const deleteContainerStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('delete_container'), container_id: z.string().uuid(),
+}).strict();
 const overrideTaskStatusStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('override_task_status'), container_id: z.string().uuid(), task_id: z.string().uuid(),
 }).strict();
@@ -1629,6 +1656,11 @@ const proposalStatusSchema = z.union([
   ...['audit_pending', 'executed'].map((status) => completeContainerStatusFields.extend({
     status: z.literal(status), result: containerCompletionResultSchema,
   }).refine((value) => value.container_id === value.result.container_id, 'Container completion receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => deleteContainerStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => deleteContainerStatusFields.extend({
+    status: z.literal(status), result: containerDeletionResultSchema,
+  }).refine((value) => value.container_id === value.result.container_id, 'Container deletion receipt target mismatch')),
   ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
     .map((status) => overrideTaskStatusStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => overrideTaskStatusStatusFields.extend({
@@ -1776,6 +1808,9 @@ module.exports = {
   containerCompletionTargetSchema, containerCompletionContextSchema, containerCompletionArgumentsSchema, containerCompletionParametersSchema,
   containerCompletionAfterSchema, containerCompletionResultSchema, containerCompletionParametersFromArgs, containerCompletionAfter,
   containerCompletionResultMatches, CONTAINER_COMPLETION_SUMMARY,
+  containerDeletionTargetSchema, containerDeletionContextSchema, containerDeletionArgumentsSchema, containerDeletionParametersSchema,
+  containerDeletionAfterSchema, containerDeletionResultSchema, containerDeletionParametersFromArgs, containerDeletionAfter,
+  containerDeletionResultMatches, CONTAINER_DELETION_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,
