@@ -1182,6 +1182,13 @@ a `status` (not `overdue`) and an optional `note`. The card states the exact fie
 transition leaves behind: completion time and completer set at approval or cleared,
 admin confirmation always cleared, proofs untouched and never verified. See
 [task status overrides](PROPOSALS.md#task-status-overrides).
+An admin's verified current `selected_container_completion` (one active container with no
+completion data, plus server-counted participants, open tasks and unsettled contributions)
+adds Tier 4 `complete_container`, which takes only optional `outcome_details` (no files). The
+card shows the real counts and states that no task, contribution or participant is closed,
+cancelled, confirmed or resolved; the milestone and participant notifications are best-effort
+follow-ups after the certified change and required audit, and the receipt never claims
+delivery. See [container completion](PROPOSALS.md#container-completion).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
