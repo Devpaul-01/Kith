@@ -87,6 +87,11 @@ describe('getContainerCompletionContext', () => {
       { method: 'in', args: ['status', ['pending', 'in_progress', 'overdue']] },
       { method: 'in', args: ['status', ['pending', 'proof_uploaded', 'disputed']] },
     ]));
+    // Every count is scoped to the container, and the admin and container reads to the workspace.
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'container_id')).toHaveLength(3);
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'workspace_id')).toHaveLength(2);
+    // Soft-deleted tasks are excluded: the admin, the container and the task count each filter deleted_at.
+    expect(calls.filter((c) => c.method === 'is' && c.args[0] === 'deleted_at')).toHaveLength(3);
     // Settled entries (confirmed, resolved, reversed) are never counted as unsettled.
     expect(JSON.stringify(calls)).not.toMatch(/"confirmed"|"resolved"|"reversed"/);
   });
