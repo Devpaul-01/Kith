@@ -1322,10 +1322,13 @@ server trace IDs are logged.
 - **Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`): Gemini's OpenAI-compatible
   endpoint. Sends `max_tokens`, and no `n`, `stream_options`, vendor fields or
   `temperature` (Google advises leaving it at the default for Gemini 3). It
-  opts in to the lenient parsing below. Gemini 3 models expect "thought
-  signatures" to be echoed back on tool calls; this adapter does not do that,
-  so a multi-step read on one would fall back to Mistral. Thinking models spend
-  part of the output cap on reasoning.
+  opts in to the lenient parsing below. Gemini 3 models reject a history that
+  holds a tool call without a thought signature, and calls from other providers
+  or made by the server (such as the initial context read) have none. A
+  `prepareMessages` step marks every historical tool call with Google's
+  documented placeholder (`skip_thought_signature_validator`), which skips the
+  check at some cost to multi-step reasoning because Gemini's real signatures
+  are not kept. Thinking models spend part of the output cap on reasoning.
 - **Mistral** (`MISTRAL_API_KEY`, `MISTRAL_MODEL`): Mistral only accepts tool
   call IDs of nine letters or digits, so `prepareMessages` maps every ID in a
   request to a stable nine-character one and keeps each call and result paired.
