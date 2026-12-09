@@ -1189,6 +1189,12 @@ card shows the real counts and states that no task, contribution or participant 
 cancelled, confirmed or resolved; the milestone and participant notifications are best-effort
 follow-ups after the certified change and required audit, and the receipt never claims
 delivery. See [container completion](PROPOSALS.md#container-completion).
+An admin's verified current `selected_container_deletion` (one container with server-counted
+participants, tasks and ledger entries, and no confirmed or resolved entries) adds Tier 4
+`delete_container`, which takes no arguments. The card states that the container is soft-deleted
+(hidden from normal views, restorable by an admin) while its tasks, entries, proofs, participants
+and audit history are preserved and nobody is notified. See
+[container deletion](PROPOSALS.md#container-deletion).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
