@@ -15,6 +15,10 @@ const {
   MEMBER_UPDATE_FIELDS, memberUpdateCallerSchema, memberUpdateContextSchema, memberUpdateReadRowSchema,
   memberUpdateChangesSchema, memberUpdateResultSchema, memberUpdateRowSchema, memberUpdateChanges,
 } = require('../validators/member-update.validator');
+const {
+  memberDeletionCallerSchema, memberDeletionContextSchema, memberDeletionReadRowSchema, memberDeletionUpdatedRowSchema,
+  memberDeletionResultSchema, reviewedMemberDeletionSchema,
+} = require('../validators/member-deletion.validator');
 const audit = require('./audit.service');
 const notification = require('./notification.service');
 const logger = require('../utils/logger');
@@ -570,6 +574,156 @@ async function deleteMember({ workspaceId, memberId, callerMemberId, force, work
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId });
 }
 
+const memberDeletionUnavailable = () => new AppError('Member removal is unavailable. Please try again.', 503, 'MEMBER_DELETION_UNAVAILABLE');
+const MEMBER_DELETION_UNSETTLED_STATUSES = Object.freeze(['pending', 'proof_uploaded', 'disputed']);
+const MEMBER_DELETION_OPEN_TASK_STATUSES = Object.freeze(['pending', 'in_progress', 'overdue']);
+
+/**
+ * Fresh admin authority, eligibility and server-counted effects for removing one explicitly selected member with
+ * the ordinary route's soft delete. The acting admin can never be the target, and the last-active-admin
+ * protection (the same definition as assertNotLastActiveAdmin) is read last, closest to the write.
+ */
+async function getMemberDeletionContext({ workspaceId, memberId, callerId, userId }) {
+  if (!memberDeletionCallerSchema.safeParse({ workspaceId, memberId, callerId, userId }).success) {
+    throw new ValidationError('Invalid member removal context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw memberDeletionUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+        || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+      throw memberDeletionUnavailable();
+    }
+    return response.data;
+  };
+  const countOf = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw memberDeletionUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Number.isSafeInteger(response.count) || response.count < 0) {
+      throw memberDeletionUnavailable();
+    }
+    return response.count;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  if (memberId === callerId) {
+    throw new BusinessRuleError('You cannot remove yourself through the agent. Ask another admin to remove you.');
+  }
+  const raw = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, display_name, is_proxy, is_active, updated_at, deleted_at')
+    .eq('id', memberId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (raw === null) throw new NotFoundError('Member not found');
+  const row = memberDeletionReadRowSchema.safeParse(raw);
+  if (!row.success || row.data.id !== memberId || row.data.workspace_id !== workspaceId) throw memberDeletionUnavailable();
+  const participations = await countOf(() => supabaseAdmin.from('container_participants')
+    .select('id', { count: 'exact', head: true }).eq('workspace_member_id', memberId));
+  const openTasks = await countOf(() => supabaseAdmin.from('container_tasks')
+    .select('id', { count: 'exact', head: true }).eq('assigned_to', memberId).is('deleted_at', null).in('status', MEMBER_DELETION_OPEN_TASK_STATUSES));
+  const unsettled = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('contributor_id', memberId)
+    .in('status', MEMBER_DELETION_UNSETTLED_STATUSES));
+  const paid = await countOf(() => supabaseAdmin.from('ledger_entries')
+    .select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('contributor_id', memberId).in('status', PAID_STATUSES));
+  const managedProxies = await countOf(() => supabaseAdmin.from('workspace_members')
+    .select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('proxy_managed_by', memberId).is('deleted_at', null));
+  const otherAdmins = await countOf(() => supabaseAdmin.from('workspace_members')
+    .select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true)
+    .is('deleted_at', null).neq('id', memberId));
+  if (row.data.role === 'admin' && row.data.is_active && otherAdmins === 0) {
+    throw new BusinessRuleError('Cannot remove the last active admin. Promote another member to admin first.');
+  }
+  const selected = memberDeletionContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    member: { member_id: row.data.id, display_name: row.data.display_name, role: row.data.role, is_proxy: row.data.is_proxy,
+      is_active: row.data.is_active, has_linked_account: row.data.user_id !== null, updated_at: row.data.updated_at },
+    effects: { other_active_admin_count: otherAdmins, participation_count: participations, open_task_count: openTasks,
+      unsettled_entry_count: unsettled, paid_entry_count: paid, managed_proxy_count: managedProxies },
+  });
+  if (!selected.success) throw memberDeletionUnavailable();
+  return selected.data;
+}
+
+/**
+ * Soft-deletes exactly the reviewed member version with one conditional update (deleted_at and is_active only;
+ * never a hard delete). The whole context, including the last-admin protection, is re-read just before the write,
+ * so any change makes the proposal stale. Zero matched rows prove nothing was written; any error, unverifiable
+ * result or failed required audit is uncertain and is never retried. The notification and the membership-cache
+ * invalidation are best-effort follow-ups after the certified change and the receipt never claims delivery.
+ */
+async function deleteReviewedMember({ workspaceId, memberId, expected, actorCtx, proposalId, workspaceName, now = new Date() }) {
+  const reviewed = reviewedMemberDeletionSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected, parameters: { member_id: memberId } });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.member.member_id !== memberId || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed member removal details are required');
+  }
+  const { expected: context, userId } = reviewed.data;
+  let current;
+  try {
+    current = await getMemberDeletionContext({ workspaceId, memberId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed member removal is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The member or its effects changed since review');
+
+  const deletedAt = now.toISOString();
+  const before = context.member;
+  let response;
+  try {
+    response = await supabaseAdmin.from('workspace_members')
+      .update({ deleted_at: deletedAt, is_active: false })
+      .eq('id', memberId).eq('workspace_id', workspaceId).eq('role', before.role).eq('is_proxy', before.is_proxy)
+      .eq('is_active', before.is_active).eq('updated_at', before.updated_at).is('deleted_at', null)
+      .select('id, workspace_id, user_id, role, is_active, deleted_at, updated_at').maybeSingle();
+  } catch { throw memberDeletionUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The member changed and can no longer be removed');
+  }
+  const updated = memberDeletionUpdatedRowSchema.safeParse(response && response.error === null ? response.data : undefined);
+  if (!updated.success || updated.data.id !== memberId || updated.data.workspace_id !== workspaceId || updated.data.role !== before.role
+      || (updated.data.user_id !== null) !== before.has_linked_account
+      || Date.parse(updated.data.deleted_at) !== Date.parse(deletedAt)
+      || !(Date.parse(updated.data.updated_at) > Date.parse(before.updated_at))) {
+    throw memberDeletionUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member',
+      targetId: memberId, required: true,
+      metadata: { agent_initiated: true, proposal_id: proposalId, deletion: 'soft', previous_role: before.role,
+        previous_is_active: before.is_active, participation_count: context.effects.participation_count,
+        open_task_count: context.effects.open_task_count, unsettled_entry_count: context.effects.unsettled_entry_count,
+        paid_entry_count: context.effects.paid_entry_count, managed_proxy_count: context.effects.managed_proxy_count } });
+  } catch { throw memberDeletionUnavailable(); }
+
+  // Best-effort follow-ups: a failure here never changes the certified result.
+  if (updated.data.user_id !== null) {
+    try {
+      await notification.send({ type: 'member_removed', workspaceId, recipientIds: [memberId], referenceType: 'member', referenceId: memberId,
+        variables: { workspace: workspaceName || 'the workspace' } });
+    } catch (err) {
+      logger.error('Failed to send member_removed notification for agent member removal', { memberId, proposalId, error: err?.message });
+    }
+  }
+  try {
+    await invalidateMembership(workspaceId, updated.data.user_id);
+  } catch (err) {
+    logger.error('Failed to invalidate membership after agent member removal', { memberId, proposalId, error: err?.message });
+  }
+  const result = memberDeletionResultSchema.safeParse({ member_id: updated.data.id, is_active: false, deleted_at: updated.data.deleted_at,
+    updated_at: updated.data.updated_at, membership_cache: 'invalidation_requested' });
+  if (!result.success) throw memberDeletionUnavailable();
+  return result.data;
+}
+
 async function getProfileHistory({ memberId }) {
   const { data, error } = await supabaseAdmin
     .from('member_profile_audit')
@@ -655,6 +809,8 @@ module.exports = {
   getMemberUpdateContext,
   updateReviewedMember,
   deleteMember,
+  getMemberDeletionContext,
+  deleteReviewedMember,
   getProfileHistory,
   getContributionSummary,
   getMemberEngagement,
