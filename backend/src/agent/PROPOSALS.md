@@ -2035,6 +2035,62 @@ archiving or completing a container, and nothing is removed permanently.
   the unit project. The conditional update's row-level atomicity needs live
   integration coverage that has **not been run**.
 
+## Participant removal
+
+`remove_participant` is a Tier 4 admin proposal (approval, then the separate typed
+`confirm` control) that **removes one participant from one container**. The pair comes
+only from `selected_participant_removal: { container_id, participant_id }`; the model
+supplies **no arguments** (no member, reason, force, notification or keep-history
+option). It is not editing a participant's flags or role and not deleting the workspace
+member: the person stays a workspace member and nobody is notified.
+
+- **Eligibility:** a current non-proxy admin, a non-deleted container of the workspace
+  in any status and a participant of that container (as on the ordinary route). The
+  member's own state (inactive, proxy, admin) is shown but never blocks. **Paid-entry
+  restriction:** if the participant has any `confirmed` or `resolved` ledger entry in
+  this container they cannot be removed (business rule). The paid count is read
+  **last** in the context read, as close as possible to the write, and again at
+  execution.
+- **Card:** `before` is the participant (member, role, tracking flags, added time), the
+  container (with its version) and server-counted effects: unsettled entries
+  (`pending`/`proof_uploaded`/`disputed`) of that contributor in this container, open
+  tasks assigned to them, their **target-history records** and **cycle carry-forward
+  records**, and a `paid_entry_count` that is always `0`. Free-text notes are never part
+  of the card. `after` states the effect exactly: the participant record is `removed`,
+  `member_account: "unchanged"`, `notification: "none"`, a `preserved` block (the real
+  unsettled-entry and open-task counts; ledger entries, tasks and audit history all
+  `preserved`) and a `deleted_with_participant` block with the target and carry-forward
+  counts and `irreversible: true`.
+- **What is deleted with the participant:** the participant row is hard-deleted (as on
+  the ordinary route). The database cascades that delete to the participant's
+  `contributor_targets` and `cycle_carry_forwards` rows, so their target history and
+  carry-forward records are permanently lost. The card shows these counts instead of
+  hiding them. Ledger entries have no foreign key to the participant and stay, and tasks
+  and audit history are never touched.
+- **Execution:** `removeReviewedParticipant` re-reads the whole context (including the
+  paid-entry restriction and every count) and compares it with the card (a difference,
+  or lost eligibility, is a definite conflict), then performs **one conditional
+  `DELETE`** matching the reviewed id, container, member, flags, role (`IS NULL` when
+  role-less) and added time. Zero matched rows prove nothing was deleted and are a
+  definite conflict. The returned row must name the reviewed participant, container and
+  member. Anything else, a transport error or a failed **required**
+  `container.participant_removed` audit (target `container`; participant and member IDs,
+  the four counts, proposal ID) is indeterminate and never replayed.
+- **Known limitations:** the paid-entry check and the delete are separate statements, so
+  an entry confirmed in the instant between them is not prevented (the ordinary route
+  has the same window); closing it needs a database-side guard, which is not part of
+  this slice and no schema change was made. The table has no version column, so the
+  conditional delete compares the reviewed columns; the free-text notes are not compared.
+- **New audit action:** `container.participant_removed` (additive constant and label). The
+  ordinary route writes no audit; it is unchanged.
+- **Receipt:** `status` carries `container_id` and `participant_id`; an executed receipt
+  carries the container, participant and member IDs and is checked against the stored
+  card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in
+  the unit project. The conditional delete's row-level atomicity and the real cascade
+  need live integration coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
