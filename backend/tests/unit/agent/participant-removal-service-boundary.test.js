@@ -67,6 +67,8 @@ describe('getParticipantRemovalContext', () => {
       ...[['id', actor.member.id], ['workspace_id', actor.workspace.id], ['user_id', actor.userId], ['role', 'admin'], ['is_active', true],
         ['is_proxy', false], ['id', h.CONTAINER_ID], ['id', h.PARTICIPANT_ID], ['contributor_id', h.MEMBER_ID], ['assigned_to', h.MEMBER_ID]]
         .map((args) => ({ method: 'eq', args }))]));
+    // Both ledger counts are scoped to this contributor.
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'contributor_id')).toEqual(Array(2).fill({ method: 'eq', args: ['contributor_id', h.MEMBER_ID] }));
     // Container-scoped: container read excluded; participant, two ledger counts and the task count.
     expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'container_id')).toHaveLength(4);
     // The target and carry-forward counts are scoped to this participant only.
