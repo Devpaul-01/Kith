@@ -2091,6 +2091,64 @@ member: the person stays a workspace member and nobody is notified.
   the unit project. The conditional delete's row-level atomicity and the real cascade
   need live integration coverage that has **not been run**.
 
+## Member deletion
+
+`delete_member` is a Tier 4 admin proposal (approval, then the separate typed `confirm`
+control) that **removes one member from the workspace with the ordinary route's soft
+delete**. The member comes only from `selected_member_deletion: { member_id }`; the model
+supplies **no arguments**. There is no `force`, hard-delete, notify, role or reason option
+and no argument that could select one. It is not editing a member, changing a role,
+removing a container participant or deleting a task.
+
+- **Eligibility:** a current non-proxy admin and a non-deleted member of the same
+  workspace in any state (inactive, proxy and admin members are all selectable). **Last
+  active admin:** an active admin cannot be removed when no *other* active, non-deleted
+  admin exists (same definition as the ordinary route's `assertNotLastActiveAdmin`); the
+  context schema cannot represent such a member. The count is read **last**, as close as
+  possible to the write, and again at execution. **Self-removal:** the acting admin
+  cannot remove themselves through the agent (a deliberate difference from the ordinary
+  route), because that would end the very session that confirms and audits the action.
+- **Card:** `before` is the member (name, role, proxy and active flags, whether a login
+  is linked, version) and server-counted effects: other active admins, container
+  participations, open assigned tasks, unsettled and paid ledger entries and managed
+  proxies. `after` states the effect exactly: `deletion: "soft_delete"`,
+  `hard_delete: "not_performed"`, workspace access revoked, a `preserved` block (the real
+  counts; participations, tasks, ledger entries and audit history all `preserved`), a
+  `member_removed` notification with `recipient_count` 1 only when the member has a linked
+  account and mode `best_effort_after_removal`, and `membership_cache:
+  "invalidation_requested"`. Paid entries do not block a soft delete (as on the ordinary
+  route) and are shown as a preserved count.
+- **Execution:** `deleteReviewedMember` re-reads the whole context (including the
+  last-admin protection and every count) and compares it with the card (a difference, or
+  lost eligibility, is a definite conflict), then performs **one conditional `UPDATE`**
+  setting only `deleted_at` (execution time) and `is_active = false`, matching the
+  reviewed id, workspace, role, proxy flag, active flag, `updated_at` and
+  `deleted_at IS NULL`. Zero matched rows prove nothing was written and are a definite
+  conflict. The returned row must name the reviewed member, role and linked-account
+  state, carry the exact `deleted_at`, and show `updated_at` moved forward (the database
+  trigger sets it from the database clock, so it is never compared with the app clock).
+  Anything else, a transport error or a failed **required** `member.removed` audit
+  (existing action; target `workspace_member`; previous role and state, the counts,
+  proposal ID, `deletion: "soft"`) is indeterminate and never replayed.
+- **Follow-ups (best effort):** only after the certified change, the member is sent the
+  `member_removed` notification (only when a login is linked) and their cached membership
+  is invalidated. Failures are logged and never change the result. The cache layer cannot
+  confirm invalidation (it fails open; entries live at most 30 seconds), so the receipt
+  says `invalidation_requested`, never "invalidated", and delivery is never claimed.
+- **Known limitations:** the last-admin check and the update are separate statements, so
+  two admins removing each other in the same instant could both pass (the ordinary route
+  has the same window); closing it needs a database-side guard, which is not part of this
+  slice and no schema change was made. The version check uses the trigger-maintained
+  `workspace_members.updated_at`, so background activity that touches the row can make a
+  card stale (a safe failure: a fresh card is needed).
+- **Receipt:** `status` carries `member_id`; an executed receipt carries `member_id`,
+  `is_active: false`, `deleted_at`, `updated_at` and `membership_cache` and is checked
+  against the stored card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in the
+  unit project. The conditional update's row-level atomicity needs live integration
+  coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
