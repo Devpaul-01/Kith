@@ -1195,6 +1195,13 @@ participants, tasks and ledger entries, and no confirmed or resolved entries) ad
 (hidden from normal views, restorable by an admin) while its tasks, entries, proofs, participants
 and audit history are preserved and nobody is notified. See
 [container deletion](PROPOSALS.md#container-deletion).
+An admin's verified current `selected_participant_removal` (one participant of one container with
+server-counted unsettled entries, open tasks, target history and carry-forward records, and no
+confirmed or resolved entries) adds Tier 4 `remove_participant`, which takes no arguments. The card
+states that the participant is removed from the container only (they stay a workspace member and
+nobody is notified), that their entries, tasks and audit history are preserved, and that their target
+history and carry-forward records are permanently deleted with them, with the counts. See
+[participant removal](PROPOSALS.md#participant-removal).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
