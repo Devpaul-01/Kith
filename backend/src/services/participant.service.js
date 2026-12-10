@@ -20,6 +20,10 @@ const {
   participantUpdateChangesSchema, participantUpdateRowSchema, participantUpdateResultSchema, participantUpdateAfter,
 } = require('../validators/participant-update.validator');
 const {
+  participantRemovalCallerSchema, participantRemovalContextSchema, participantRemovalReadRowSchema, participantRemovalDeletedRowSchema,
+  participantRemovalResultSchema, reviewedParticipantRemovalSchema,
+} = require('../validators/participant-removal.validator');
+const {
   targetSetCallerSchema, targetSetContextSchema, targetSetParametersSchema, targetSetAfter, assertTargetDueDateNotPast,
   targetSetResultFromRpc, rpcResultSchema, currentTargetSchema,
 } = require('../validators/participant-target.validator');
@@ -1201,4 +1205,144 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   return override;
 }
 
-module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, getTargetSetContext, setReviewedTarget, getCycleOverrideContext, applyReviewedCycleOverride, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
+const participantRemovalUnavailable = () => new AppError('Participant removal is unavailable. Please try again.', 503, 'PARTICIPANT_REMOVAL_UNAVAILABLE');
+const REMOVAL_UNSETTLED_ENTRY_STATUSES = Object.freeze(['pending', 'proof_uploaded', 'disputed']);
+
+/**
+ * Fresh admin authority and the exact current participant row for one explicitly selected participant, with the
+ * server-counted effects of removing it. The paid-entry restriction is read last and refuses the removal, exactly
+ * like the ordinary route. The member's own workspace state is shown but never blocks (parity with the route).
+ */
+async function getParticipantRemovalContext({ workspaceId, containerId, participantId, callerId, userId }) {
+  if (!participantRemovalCallerSchema.safeParse({ workspaceId, containerId, participantId, callerId, userId }).success) {
+    throw new ValidationError('Invalid participant removal context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw participantRemovalUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+        || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+      throw participantRemovalUnavailable();
+    }
+    return response.data;
+  };
+  const countOf = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw participantRemovalUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Number.isSafeInteger(response.count) || response.count < 0) {
+      throw participantRemovalUnavailable();
+    }
+    return response.count;
+  };
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const container = await read(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, container_type, status, enable_money, enable_tasks, updated_at, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw participantRemovalUnavailable();
+  const raw = await read(() => supabaseAdmin.from('container_participants')
+    .select(`id, container_id, workspace_member_id, role, money_enabled, tasks_enabled, exclude_from_public, added_at, ${PARTICIPANT_UPDATE_MEMBER_JOIN}`)
+    .eq('id', participantId).eq('container_id', containerId).maybeSingle());
+  if (raw === null) throw new NotFoundError('Participant not found');
+  const row = participantRemovalReadRowSchema.safeParse(raw);
+  const member = raw.workspace_members;
+  if (!row.success || row.data.id !== participantId || row.data.container_id !== containerId || !member || typeof member !== 'object'
+      || Array.isArray(member) || member.workspace_id !== workspaceId || typeof member.is_proxy !== 'boolean'
+      || typeof member.is_active !== 'boolean' || !['member', 'admin'].includes(member.role) || typeof member.display_name !== 'string'
+      || (member.deleted_at !== null && typeof member.deleted_at !== 'string')) throw participantRemovalUnavailable();
+  const memberId = row.data.workspace_member_id;
+  const unsettled = await countOf(() => supabaseAdmin.from('ledger_entries').select('id', { count: 'exact', head: true })
+    .eq('container_id', containerId).eq('contributor_id', memberId).in('status', REMOVAL_UNSETTLED_ENTRY_STATUSES));
+  const openTasks = await countOf(() => supabaseAdmin.from('container_tasks').select('id', { count: 'exact', head: true })
+    .eq('container_id', containerId).eq('assigned_to', memberId).is('deleted_at', null).in('status', OPEN_TASK_STATUSES));
+  const targets = await countOf(() => supabaseAdmin.from('contributor_targets').select('id', { count: 'exact', head: true })
+    .eq('container_participant_id', participantId));
+  const carryForwards = await countOf(() => supabaseAdmin.from('cycle_carry_forwards').select('id', { count: 'exact', head: true })
+    .eq('container_participant_id', participantId));
+  const paid = await countOf(() => supabaseAdmin.from('ledger_entries').select('id', { count: 'exact', head: true })
+    .eq('container_id', containerId).eq('contributor_id', memberId).in('status', PAID_STATUSES));
+  if (paid > 0) throw new BusinessRuleError('Cannot remove participant with confirmed (or resolved) ledger entries');
+  const context = participantRemovalContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: container.id, name: container.name, container_type: container.container_type, status: container.status,
+      enable_money: container.enable_money, enable_tasks: container.enable_tasks, updated_at: container.updated_at },
+    participant: { participant_id: row.data.id, workspace_member_id: memberId, display_name: member.display_name,
+      selected_member_role: member.role, selected_member_proxy: member.is_proxy,
+      member_active: member.is_active === true && member.deleted_at === null,
+      role: row.data.role, money_enabled: row.data.money_enabled, tasks_enabled: row.data.tasks_enabled,
+      exclude_from_public: row.data.exclude_from_public, added_at: row.data.added_at },
+    effects: { paid_entry_count: paid, unsettled_entry_count: unsettled, open_task_count: openTasks,
+      target_count: targets, carry_forward_count: carryForwards },
+  });
+  if (!context.success) throw participantRemovalUnavailable();
+  return context.data;
+}
+
+/**
+ * Deletes exactly the reviewed participant row with one conditional delete (compare-and-set on every reviewed column;
+ * the table has no version column). The paid-entry restriction and every count are re-read just before the write, so
+ * any change makes the proposal stale. Zero matched rows prove nothing was written; any error, unverifiable result or
+ * failed required audit is uncertain and is never retried. Ledger entries, tasks and audit history are never touched;
+ * target history and carry-forward records are removed by the database cascade and were shown on the card.
+ */
+async function removeReviewedParticipant({ workspaceId, containerId, participantId, expected, actorCtx, proposalId }) {
+  const reviewed = reviewedParticipantRemovalSchema.safeParse({
+    userId: actorCtx?.actorUserId, proposalId, expected,
+    parameters: { container_id: containerId, participant_id: participantId },
+  });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.container.container_id !== containerId
+      || reviewed.data.expected.participant.participant_id !== participantId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed participant removal details are required');
+  }
+  const { expected: context, userId } = reviewed.data;
+  let current;
+  try {
+    current = await getParticipantRemovalContext({ workspaceId, containerId, participantId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed participant removal is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The participant or its effects changed since review');
+
+  const before = context.participant;
+  let response;
+  try {
+    let query = supabaseAdmin.from('container_participants').delete()
+      .eq('id', participantId).eq('container_id', containerId).eq('workspace_member_id', before.workspace_member_id)
+      .eq('money_enabled', before.money_enabled).eq('tasks_enabled', before.tasks_enabled)
+      .eq('exclude_from_public', before.exclude_from_public).eq('added_at', before.added_at);
+    query = before.role === null ? query.is('role', null) : query.eq('role', before.role);
+    response = await query.select('id, container_id, workspace_member_id').maybeSingle();
+  } catch { throw participantRemovalUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The participant changed and can no longer be removed');
+  }
+  const deleted = participantRemovalDeletedRowSchema.safeParse(response && response.error === null ? response.data : undefined);
+  const certified = deleted.success ? participantRemovalResultSchema.safeParse({
+    container_id: deleted.data.container_id, participant_id: deleted.data.id, workspace_member_id: deleted.data.workspace_member_id }) : null;
+  if (!certified || !certified.success || certified.data.container_id !== containerId || certified.data.participant_id !== participantId
+      || certified.data.workspace_member_id !== before.workspace_member_id) throw participantRemovalUnavailable();
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.CONTAINER_PARTICIPANT_REMOVED, targetType: 'container',
+      targetId: containerId, required: true,
+      metadata: { agent_initiated: true, proposal_id: proposalId, participant_id: participantId,
+        workspace_member_id: before.workspace_member_id, unsettled_entry_count: context.effects.unsettled_entry_count,
+        open_task_count: context.effects.open_task_count, deleted_target_count: context.effects.target_count,
+        deleted_carry_forward_count: context.effects.carry_forward_count } });
+  } catch { throw participantRemovalUnavailable(); }
+  return certified.data;
+}
+
+module.exports = { listParticipants, getParticipantAdditionContext, getParticipantBatchContext, addReviewedParticipantBatch, addParticipants, addParticipantsFromGroup, getParticipantUpdateContext, updateReviewedParticipant, getParticipantRemovalContext, removeReviewedParticipant, getTargetSetContext, setReviewedTarget, getCycleOverrideContext, applyReviewedCycleOverride, updateParticipant, removeParticipant, setTarget, getTargetHistory, getCycleTargets, overrideCycle };
