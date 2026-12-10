@@ -32,6 +32,9 @@ const deletionH = require('../../helpers/agent-container-deletion');
 const { removeParticipantDefinition } = require('../../../src/agent/services/participant-removal-proposal.service');
 const { participantRemovalParametersFromArgs, participantRemovalAfter, PARTICIPANT_REMOVAL_SUMMARY } = require('../../../src/validators/participant-removal.validator');
 const removalH = require('../../helpers/agent-participant-removal');
+const { deleteMemberDefinition } = require('../../../src/agent/services/member-deletion-proposal.service');
+const { memberDeletionParametersFromArgs, memberDeletionAfter, MEMBER_DELETION_SUMMARY } = require('../../../src/validators/member-deletion.validator');
+const memberH = require('../../helpers/agent-member-deletion');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
@@ -657,5 +660,61 @@ describe('remove_participant', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, removeParticipantDefinition], create: jest.fn(), participantRemovalSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_participant_removal).toEqual(before);
+  });
+});
+
+describe('delete_member', () => {
+  const selection = (member = {}, effects = {}, changes = {}) => memberH.deletionContext(member, effects, changes);
+  const deletionCard = (before) => {
+    const parameters = memberDeletionParametersFromArgs(before, {});
+    return { id: randomUUID(), tool: 'delete_member', tier: 4, summary: MEMBER_DELETION_SUMMARY, parameters, before,
+      after: memberDeletionAfter(before, parameters), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection', async () => {
+    const before = selection();
+    const card = deletionCard(before);
+    const { reply } = await run(card, deleteMemberDefinition, {}, { memberDeletionSelection: before });
+    expect(reply.proposal).toEqual(card);
+    expect(reply.text).toBe('Review the proposal. Approve it, then use the separate typed confirmation control to remove the member.');
+  });
+
+  it.each([
+    ['another member', () => deletionCard(selection({ member_id: OTHER_ID }))],
+    ['a different display name', () => deletionCard(selection({ display_name: 'Renamed' }))],
+    ['a different role', () => deletionCard(selection({ role: 'admin' }))],
+    ['a different active state', () => deletionCard(selection({ is_active: false }))],
+    ['a different proxy flag', () => deletionCard(selection({ is_proxy: true }))],
+    ['a different linked-account flag', () => deletionCard(selection({ has_linked_account: false }))],
+    ['a different member version', () => deletionCard(selection({ updated_at: '2026-12-02T09:30:00.000Z' }))],
+    ['different participation counts', () => deletionCard(selection({}, { participation_count: 0 }))],
+    ['different open task counts', () => deletionCard(selection({}, { open_task_count: 0 }))],
+    ['different unsettled entry counts', () => deletionCard(selection({}, { unsettled_entry_count: 5 }))],
+    ['different paid entry counts', () => deletionCard(selection({}, { paid_entry_count: 0 }))],
+    ['different managed proxy counts', () => deletionCard(selection({}, { managed_proxy_count: 7 }))],
+    ['a different other-admin count', () => deletionCard(selection({}, { other_active_admin_count: 9 }))],
+  ])('rejects a card for %s', async (_label, build) => {
+    await expect(run(build(), deleteMemberDefinition, {}, { memberDeletionSelection: selection() })).rejects.toBeDefined();
+  });
+
+  it('rejects a card when the current selection differs from the card', async () => {
+    const card = deletionCard(selection());
+    await expect(run(card, deleteMemberDefinition, {}, { memberDeletionSelection: selection({ display_name: 'Renamed' }) })).rejects.toBeDefined();
+  });
+
+  it('rejects any model-supplied argument', async () => {
+    const before = selection();
+    for (const args of [{ force: true }, { hard_delete: true }, { member_id: OTHER_ID }, { role: 'member' }]) {
+      await expect(run(deletionCard(before), deleteMemberDefinition, args, { memberDeletionSelection: before })).rejects.toBeDefined();
+    }
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Remove the member' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, deleteMemberDefinition], create: jest.fn(), memberDeletionSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_member_deletion).toEqual(before);
   });
 });
