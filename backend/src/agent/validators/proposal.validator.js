@@ -56,6 +56,11 @@ const {
   participantRemovalResultMatches, PARTICIPANT_REMOVAL_SUMMARY,
 } = require('../../validators/participant-removal.validator');
 const {
+  memberDeletionTargetSchema, memberDeletionContextSchema, memberDeletionArgumentsSchema, memberDeletionParametersSchema,
+  memberDeletionAfterSchema, memberDeletionResultSchema, memberDeletionParametersFromArgs, memberDeletionAfter,
+  memberDeletionResultMatches, MEMBER_DELETION_SUMMARY,
+} = require('../../validators/member-deletion.validator');
+const {
   taskBulkTargetSchema, taskBulkContextSchema, taskBulkArgumentsSchema, taskBulkParametersSchema,
   taskBulkAfterSchema, taskBulkResultSchema, taskBulkId, taskBulkParametersFromArgs, taskBulkAfter,
   taskBulkResultMatches, TASK_BULK_SUMMARY, TASK_BULK_MAX,
@@ -869,6 +874,12 @@ const removeParticipantProposalSchema = z.object({
   before: participantRemovalContextSchema, after: participantRemovalAfterSchema,
   secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
 }).strict();
+const deleteMemberProposalSchema = z.object({
+  id: z.string().uuid(), tool: z.literal('delete_member'), tier: z.literal(4),
+  summary: z.literal(MEMBER_DELETION_SUMMARY), parameters: memberDeletionParametersSchema,
+  before: memberDeletionContextSchema, after: memberDeletionAfterSchema,
+  secondary_confirmation: secondaryConfirmationRequirementSchema, expires_at: z.string().datetime(),
+}).strict();
 const overrideTaskStatusProposalSchema = z.object({
   id: z.string().uuid(), tool: z.literal('override_task_status'), tier: z.literal(4),
   summary: z.literal(TASK_STATUS_OVERRIDE_SUMMARY), parameters: taskStatusOverrideParametersSchema,
@@ -959,6 +970,7 @@ const proposalSchema = z.union([
   completeContainerProposalSchema,
   deleteContainerProposalSchema,
   removeParticipantProposalSchema,
+  deleteMemberProposalSchema,
   reassignTaskProposalSchema,
   addParticipantProposalSchema,
   createSelfLedgerProposalSchema,
@@ -1190,6 +1202,14 @@ const proposalSchema = z.union([
     } catch { consistent = false; }
     if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant removal mismatch' });
   }
+  if (value.tool === 'delete_member') {
+    let consistent = false;
+    try {
+      consistent = value.parameters.member_id === value.before.member.member_id
+        && JSON.stringify(value.after) === JSON.stringify(memberDeletionAfter(value.before, value.parameters));
+    } catch { consistent = false; }
+    if (!consistent) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member deletion mismatch' });
+  }
   if (value.tool === 'override_task_status') {
     let consistent = false;
     try {
@@ -1288,6 +1308,7 @@ const proposalResultSchema = z.union([
   containerCompletionResultSchema,
   containerDeletionResultSchema,
   participantRemovalResultSchema,
+  memberDeletionResultSchema,
   participantAdditionRowSchema,
   participantBatchResultSchema,
   taskBulkResultSchema,
@@ -1437,6 +1458,9 @@ const proposalRecordSchema = z.object({
   } else if (record.proposal.tool === 'remove_participant'
       && !participantRemovalResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Participant removal result mismatch' });
+  } else if (record.proposal.tool === 'delete_member'
+      && !memberDeletionResultMatches(record.proposal, record.result)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Member deletion result mismatch' });
   } else if (record.proposal.tool === 'override_task_status'
       && !taskStatusOverrideResultMatches(record.proposal, record.result)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Task status override result mismatch' });
@@ -1568,6 +1592,9 @@ const deleteContainerStatusFields = z.object({
 const removeParticipantStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('remove_participant'), container_id: z.string().uuid(), participant_id: z.string().uuid(),
 }).strict();
+const deleteMemberStatusFields = z.object({
+  ...commonStatusFields, tool: z.literal('delete_member'), member_id: z.string().uuid(),
+}).strict();
 const overrideTaskStatusStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('override_task_status'), container_id: z.string().uuid(), task_id: z.string().uuid(),
 }).strict();
@@ -1695,6 +1722,11 @@ const proposalStatusSchema = z.union([
     status: z.literal(status), result: participantRemovalResultSchema,
   }).refine((value) => value.container_id === value.result.container_id && value.participant_id === value.result.participant_id,
     'Participant removal receipt target mismatch')),
+  ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
+    .map((status) => deleteMemberStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => deleteMemberStatusFields.extend({
+    status: z.literal(status), result: memberDeletionResultSchema,
+  }).refine((value) => value.member_id === value.result.member_id, 'Member deletion receipt target mismatch')),
   ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
     .map((status) => overrideTaskStatusStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => overrideTaskStatusStatusFields.extend({
@@ -1848,6 +1880,9 @@ module.exports = {
   participantRemovalTargetSchema, participantRemovalContextSchema, participantRemovalArgumentsSchema, participantRemovalParametersSchema,
   participantRemovalAfterSchema, participantRemovalResultSchema, participantRemovalParametersFromArgs, participantRemovalAfter,
   participantRemovalResultMatches, PARTICIPANT_REMOVAL_SUMMARY,
+  memberDeletionTargetSchema, memberDeletionContextSchema, memberDeletionArgumentsSchema, memberDeletionParametersSchema,
+  memberDeletionAfterSchema, memberDeletionResultSchema, memberDeletionParametersFromArgs, memberDeletionAfter,
+  memberDeletionResultMatches, MEMBER_DELETION_SUMMARY,
   disputeNoteTargetSchema, disputeNoteDataSchema, disputeNoteContextSchema,
   disputeNoteArgumentsSchema, disputeNoteParametersSchema, disputeNoteAfterSchema, disputeNoteResultSchema,
   disputeNoteParametersFromArgs, disputeNoteAfter, disputeNoteResultMatches, DISPUTE_NOTE_SUMMARY,

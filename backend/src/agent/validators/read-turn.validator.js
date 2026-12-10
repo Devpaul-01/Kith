@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
-const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, participantBatchTargetSchema, participantUpdateTargetSchema, targetSetSelectionSchema, cycleOverrideSelectionSchema, taskStatusOverrideSelectionSchema, containerCompletionTargetSchema, containerDeletionTargetSchema, participantRemovalTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, containerUpdateTargetSchema, memberUpdateTargetSchema, taskReassignTargetSchema, taskBulkTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
+const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, participantBatchTargetSchema, participantUpdateTargetSchema, targetSetSelectionSchema, cycleOverrideSelectionSchema, taskStatusOverrideSelectionSchema, containerCompletionTargetSchema, containerDeletionTargetSchema, participantRemovalTargetSchema, memberDeletionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, containerUpdateTargetSchema, memberUpdateTargetSchema, taskReassignTargetSchema, taskBulkTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
   modelCalls: 8,
@@ -42,6 +42,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_container_completion: containerCompletionTargetSchema.optional(),
   selected_container_deletion: containerDeletionTargetSchema.optional(),
   selected_participant_removal: participantRemovalTargetSchema.optional(),
+  selected_member_deletion: memberDeletionTargetSchema.optional(),
   selected_container_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_cycle_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_ledger_entry: ledgerConfirmationTargetSchema.optional(),
