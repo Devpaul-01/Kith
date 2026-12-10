@@ -1,6 +1,7 @@
 jest.mock('../../../src/services/participant.service', () => ({
-  getParticipantRemovalContext: jest.fn(), removeReviewedParticipant: jest.fn(), listParticipants: jest.fn(),
+  getParticipantRemovalContext: jest.fn(), removeReviewedParticipant: jest.fn(),
 }));
+jest.mock('../../../src/services/container.service', () => ({ listContainers: jest.fn() }));
 jest.mock('../../../src/services/search.service', () => ({ findMembers: jest.fn(), findContainers: jest.fn() }));
 
 const { randomUUID } = require('crypto');
