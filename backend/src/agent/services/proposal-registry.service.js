@@ -18,6 +18,7 @@ const cycleOverride = require('./cycle-override-proposal.service');
 const taskStatusOverride = require('./task-status-override-proposal.service');
 const containerCompletion = require('./container-completion-proposal.service');
 const containerDeletion = require('./container-deletion-proposal.service');
+const participantRemoval = require('./participant-removal-proposal.service');
 const taskReassign = require('./task-reassign-proposal.service');
 const taskBulkCreation = require('./task-bulk-creation-proposal.service');
 const ledger = require('./ledger-proposal.service');
@@ -34,7 +35,7 @@ const containerCreation = require('./container-creation-proposal.service');
 const memberCreation = require('./member-creation-proposal.service');
 const participantAddition = require('./participant-addition-proposal.service');
 
-const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion]);
+const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion, participantRemoval]);
 const definitions = Object.freeze(domains.flatMap((domain) => domain.definitions));
 const entries = new Map();
 for (const domain of domains) {
