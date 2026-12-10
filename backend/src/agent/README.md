@@ -1202,6 +1202,13 @@ states that the participant is removed from the container only (they stay a work
 nobody is notified), that their entries, tasks and audit history are preserved, and that their target
 history and carry-forward records are permanently deleted with them, with the counts. See
 [participant removal](PROPOSALS.md#participant-removal).
+An admin's verified current `selected_member_deletion` (one workspace member with server-counted
+participations, open tasks, unsettled and paid entries, managed proxies and other active admins) adds
+Tier 4 `delete_member`, which takes no arguments. The card states that this is the ordinary soft
+delete (the member loses access and is marked removed; participations, tasks, entries and audit
+history are preserved; nothing is hard-deleted), that the member is notified and their cached access
+invalidated as best-effort follow-ups, and shows the counts. The last active admin and the acting
+admin are never offered. See [member deletion](PROPOSALS.md#member-deletion).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
