@@ -25,6 +25,10 @@ const {
   taskReassignCallerSchema, taskReassignAssigneeSchema, taskReassignContextSchema, taskReassignReadRowSchema,
   taskReassignResultSchema, taskReassignRowSchema,
 } = require('../validators/task-reassign.validator');
+const {
+  taskDeletionCallerSchema, taskDeletionContextSchema, taskDeletionReadRowSchema, taskDeletionUpdatedRowSchema,
+  taskDeletionResultSchema, reviewedTaskDeletionSchema,
+} = require('../validators/task-deletion.validator');
 const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification           = require('./notification.service');
 const { exportTasksCSV }     = require('./export.service');
@@ -1024,6 +1028,119 @@ async function deleteTaskProof({ containerId, taskId, proofIndex, isAdmin, calle
   return updated;
 }
 
+const taskDeletionUnavailable = () => new AppError('Task deletion is unavailable. Please try again.', 503, 'TASK_DELETION_UNAVAILABLE');
+
+/**
+ * Fresh admin authority, the workspace-scoped container (any status) and the exact stored task for deleting one
+ * explicitly selected task. Tasks have no workspace_id, so the workspace-scoped container is the scope check. The
+ * attachment count is the length of the stored proofs array; file names and paths never leave this function.
+ */
+async function getTaskDeletionContext({ workspaceId, containerId, taskId, callerId, userId }) {
+  if (!taskDeletionCallerSchema.safeParse({ workspaceId, containerId, taskId, callerId, userId }).success) {
+    throw new ValidationError('Invalid task deletion context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw taskDeletionUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+        || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+      throw taskDeletionUnavailable();
+    }
+    return response.data;
+  };
+  const workspace = await read(() => supabaseAdmin.from('workspaces')
+    .select('id, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null) throw taskDeletionUnavailable();
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  const container = await read(() => supabaseAdmin.from('containers')
+    .select('id, workspace_id, name, status, deleted_at')
+    .eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (container === null) throw new NotFoundError('Container not found');
+  if (container.id !== containerId || container.workspace_id !== workspaceId || container.deleted_at !== null) throw taskDeletionUnavailable();
+  const raw = await read(() => supabaseAdmin.from('container_tasks')
+    .select('id, container_id, title, assigned_to, status, due_date, completed_at, admin_confirmed_at, proofs, deleted_at, updated_at')
+    .eq('id', taskId).eq('container_id', containerId).is('deleted_at', null).maybeSingle());
+  if (raw === null) throw new NotFoundError('Task not found');
+  const row = taskDeletionReadRowSchema.safeParse(raw);
+  if (!row.success || row.data.id !== taskId || row.data.container_id !== containerId) throw taskDeletionUnavailable();
+  const selected = taskDeletionContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    container: { container_id: container.id, name: container.name, status: container.status },
+    task: { task_id: row.data.id, title: row.data.title, assigned_to: row.data.assigned_to, status: row.data.status,
+      due_date: row.data.due_date, completed_at: row.data.completed_at, admin_confirmed_at: row.data.admin_confirmed_at,
+      updated_at: row.data.updated_at },
+    effects: { attachment_count: row.data.proofs.length },
+  });
+  if (!selected.success) throw taskDeletionUnavailable();
+  return selected.data;
+}
+
+/**
+ * Soft-deletes exactly the reviewed task version with ONE conditional update that sets only deleted_at (never a
+ * hard delete; proofs and files are untouched). The whole context is re-read just before the write, so any change
+ * makes the proposal stale. Zero matched rows prove nothing was written; any error, unverifiable result or failed
+ * required audit is uncertain and never retried. Nobody is notified.
+ */
+async function deleteReviewedTask({ workspaceId, containerId, taskId, expected, actorCtx, proposalId, now = new Date() }) {
+  const reviewed = reviewedTaskDeletionSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected,
+    parameters: { container_id: containerId, task_id: taskId } });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.container.container_id !== containerId || reviewed.data.expected.task.task_id !== taskId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed task deletion details are required');
+  }
+  const { expected: context, userId } = reviewed.data;
+  let current;
+  try {
+    current = await getTaskDeletionContext({ workspaceId, containerId, taskId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed task deletion is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The task changed since review');
+
+  const deletedAt = now.toISOString();
+  const before = context.task;
+  let query = supabaseAdmin.from('container_tasks').update({ deleted_at: deletedAt })
+    .eq('id', taskId).eq('container_id', containerId).eq('status', before.status)
+    .eq('updated_at', before.updated_at).is('deleted_at', null);
+  query = before.assigned_to === null ? query.is('assigned_to', null) : query.eq('assigned_to', before.assigned_to);
+  let response;
+  try { response = await query.select('id, container_id, deleted_at, updated_at').maybeSingle(); } catch { throw taskDeletionUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The task changed and can no longer be deleted');
+  }
+  const updated = taskDeletionUpdatedRowSchema.safeParse(response && response.error === null ? response.data : undefined);
+  // The tasks_updated_at trigger overwrites updated_at with the database clock, so it is only required to have
+  // moved forward; deleted_at is not touched by the trigger and must be exactly this execution's time.
+  if (!updated.success || updated.data.id !== taskId || updated.data.container_id !== containerId
+      || Date.parse(updated.data.deleted_at) !== Date.parse(deletedAt)
+      || !(Date.parse(updated.data.updated_at) > Date.parse(before.updated_at))) {
+    throw taskDeletionUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.TASK_DELETED, targetType: 'task', targetId: taskId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, container_id: containerId, deletion: 'soft',
+        previous_status: before.status, was_assigned: before.assigned_to !== null,
+        attachment_count: context.effects.attachment_count } });
+  } catch { throw taskDeletionUnavailable(); }
+  const result = taskDeletionResultSchema.safeParse({ task_id: updated.data.id, container_id: updated.data.container_id,
+    deleted_at: updated.data.deleted_at, updated_at: updated.data.updated_at });
+  if (!result.success) throw taskDeletionUnavailable();
+  return result.data;
+}
+
 async function deleteTask({ containerId, taskId }) {
   const task = await fetchTask(containerId, taskId);
   if (!task) throw new NotFoundError('Task not found');
@@ -1055,4 +1172,6 @@ module.exports = {
   confirmTaskProof,
   deleteTaskProof,
   deleteTask,
+  getTaskDeletionContext,
+  deleteReviewedTask,
 };
