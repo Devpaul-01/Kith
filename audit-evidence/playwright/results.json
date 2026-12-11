@@ -1,0 +1,1979 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/claude/Kith/frontend/node_modules/.bin/playwright",
+      "test",
+      "-c",
+      "playwright.audit.config.ts"
+    ],
+    "configFile": "/home/claude/Kith/frontend/playwright.audit.config.ts",
+    "rootDir": "/home/claude/Kith/frontend/e2e-audit",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/claude/Kith/audit-evidence/playwright/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop-chromium",
+        "name": "desktop-chromium",
+        "testDir": "/home/claude/Kith/frontend/e2e-audit",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/claude/Kith/audit-evidence/playwright/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop-chromium",
+        "testDir": "/home/claude/Kith/frontend/e2e-audit",
+        "snapshotDir": "/home/claude/Kith/frontend/e2e-audit",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 120000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"
+          },
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
+          "viewport": {
+            "width": 1366,
+            "height": 860
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop-chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "../audit-evidence/playwright/results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "open": "never",
+          "outputFolder": "../audit-evidence/playwright/html-report"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "01-onboarding.spec.ts",
+      "file": "01-onboarding.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Registration, onboarding and session",
+          "file": "01-onboarding.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "new visitor signs up through the UI and creates a workspace",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "DEFECT",
+                      "description": "Create workspace did nothing with optional Family type left empty; no error shown; workspaces created: 0"
+                    },
+                    {
+                      "type": "first-dashboard-text",
+                      "description": "Okafor Family\n\nOverview of your workspace\n\n1\n\nMembers\n\n1\n\nAdmins\n\n0\n\nProxies\n\nMember Engagement\n\n1\n\ninactive · 0 quiet\n\nNgozi Okafor"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 12670,
+                      "error": {
+                        "message": "Error: Create workspace should succeed when the optional Family type is left empty\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
+                        "stack": "Error: Create workspace should succeed when the optional Family type is left empty\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/01-onboarding.spec.ts:33:109",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/01-onboarding.spec.ts",
+                          "column": 109,
+                          "line": 33
+                        },
+                        "snippet": "  31 |       const created = await sql(`select count(*)::int n from workspace_members wm join users u on u.id=wm.user_id where u.email=$1`, [email]);\n  32 |       test.info().annotations.push({ type: 'DEFECT', description: `Create workspace did nothing with optional Family type left empty; no error shown; workspaces created: ${created[0].n}` });\n> 33 |       expect.soft(navigated, 'Create workspace should succeed when the optional Family type is left empty').toBe(true);\n     |                                                                                                             ^\n  34 |       await page.locator('select').nth(1).selectOption({ index: 1 });\n  35 |       await page.getByRole('button', { name: 'Create workspace' }).click();\n  36 |       await page.waitForURL('**/app/**');"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/01-onboarding.spec.ts",
+                            "column": 109,
+                            "line": 33
+                          },
+                          "message": "Error: Create workspace should succeed when the optional Family type is left empty\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  31 |       const created = await sql(`select count(*)::int n from workspace_members wm join users u on u.id=wm.user_id where u.email=$1`, [email]);\n  32 |       test.info().annotations.push({ type: 'DEFECT', description: `Create workspace did nothing with optional Family type left empty; no error shown; workspaces created: ${created[0].n}` });\n> 33 |       expect.soft(navigated, 'Create workspace should succeed when the optional Family type is left empty').toBe(true);\n     |                                                                                                             ^\n  34 |       await page.locator('select').nth(1).selectOption({ index: 1 });\n  35 |       await page.getByRole('button', { name: 'Create workspace' }).click();\n  36 |       await page.waitForURL('**/app/**');\n    at /home/claude/Kith/frontend/e2e-audit/01-onboarding.spec.ts:33:109"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:31:18.561Z",
+                      "annotations": [
+                        {
+                          "type": "DEFECT",
+                          "description": "Create workspace did nothing with optional Family type left empty; no error shown; workspaces created: 0"
+                        },
+                        {
+                          "type": "first-dashboard-text",
+                          "description": "Okafor Family\n\nOverview of your workspace\n\n1\n\nMembers\n\n1\n\nAdmins\n\n0\n\nProxies\n\nMember Engagement\n\n1\n\ninactive · 0 quiet\n\nNgozi Okafor"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-012-password-rules-hidden-until-error",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/attachments/UX-012-password-rules-hidden-until-error-273d31decd2162b3e302c711af6f64ba0d4ff98e.png"
+                        },
+                        {
+                          "name": "UX-001-onboarding-create-workspace",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/attachments/UX-001-onboarding-create-workspace-3714959ab15cba10dfc8390477de9356614c1298.png"
+                        },
+                        {
+                          "name": "BUG-006-create-workspace-silently-blocked",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/attachments/BUG-006-create-workspace-silently-blocked-556f15edaab707f236869d5aa24286cb26ba2a92.png"
+                        },
+                        {
+                          "name": "UX-002-first-dashboard-empty-workspace",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/attachments/UX-002-first-dashboard-empty-workspace-1860cc7ed497bf56e1e5caa04960a740087695c4.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-70426--UI-and-creates-a-workspace-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/01-onboarding.spec.ts",
+                        "column": 109,
+                        "line": 33
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "dacac6177a7cb5257661-a5bb7505ab47bbab7710",
+              "file": "01-onboarding.spec.ts",
+              "line": 5,
+              "column": 3
+            },
+            {
+              "title": "duplicate email and wrong password give clear errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "duplicate-signup-feedback",
+                      "description": "kith\n\nFamily & Community\n\nCreate your account\n\nStart coordinating your family finances — free to get started.\n\nFull name\nEmail address\nPassword\n\nStrong Password\n\nCountry of residence\nSelect your country\nNigeria\nGhana\nKenya\nUnited Kingdom\nUnited States\nCanada\nSouth Africa\nZimbabwe\nUganda\nTanzania\nEthiopia\nCameroon\nSenegal\nCôte d'Ivoire\nIndia\nPakistan\nBangladesh\nJamaica\nTrinidad and Tobago\nBarbados\n"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4824,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:31:31.971Z",
+                      "annotations": [
+                        {
+                          "type": "duplicate-signup-feedback",
+                          "description": "kith\n\nFamily & Community\n\nCreate your account\n\nStart coordinating your family finances — free to get started.\n\nFull name\nEmail address\nPassword\n\nStrong Password\n\nCountry of residence\nSelect your country\nNigeria\nGhana\nKenya\nUnited Kingdom\nUnited States\nCanada\nSouth Africa\nZimbabwe\nUganda\nTanzania\nEthiopia\nCameroon\nSenegal\nCôte d'Ivoire\nIndia\nPakistan\nBangladesh\nJamaica\nTrinidad and Tobago\nBarbados\n"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-013-duplicate-email-signup",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-b56b5--password-give-clear-errors-desktop-chromium/attachments/UX-013-duplicate-email-signup-cecca4b7c32612eba218b3bd61c3578340d96b49.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dacac6177a7cb5257661-85684ad8ad2292d2345d",
+              "file": "01-onboarding.spec.ts",
+              "line": 47,
+              "column": 3
+            },
+            {
+              "title": "login, logout, back button and expired session",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "token-in-localStorage",
+                      "description": "access_token persisted in localStorage (kith-auth)"
+                    },
+                    {
+                      "type": "expired-session-url",
+                      "description": "http://localhost:5173/workspace/select"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6308,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:31:36.967Z",
+                      "annotations": [
+                        {
+                          "type": "token-in-localStorage",
+                          "description": "access_token persisted in localStorage (kith-auth)"
+                        },
+                        {
+                          "type": "expired-session-url",
+                          "description": "http://localhost:5173/workspace/select"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-014-expired-session-landing",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/01-onboarding-Registration-ffdf9--button-and-expired-session-desktop-chromium/attachments/UX-014-expired-session-landing-b0eb57c0e6ac62a52cb34023c538eef4ae86e27f.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dacac6177a7cb5257661-3b095163494b7edf920c",
+              "file": "01-onboarding.spec.ts",
+              "line": 67,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "02-money.spec.ts",
+      "file": "02-money.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Contributions, confirmations, corrections, disputes (UI + DB)",
+          "file": "02-money.spec.ts",
+          "line": 12,
+          "column": 6,
+          "specs": [
+            {
+              "title": "member records £15 in an NGN workspace — what gets booked?",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "db",
+                      "description": "[{\"original_amount\":15,\"original_currency\":\"GBP\",\"base_amount\":15}]"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11709,
+                      "error": {
+                        "message": "Error: £15 must not be booked as ₦15\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m15\u001b[39m",
+                        "stack": "Error: £15 must not be booked as ₦15\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m15\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:28:76",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                          "column": 76,
+                          "line": 28
+                        },
+                        "snippet": "  26 |     const rows = await sql(`select original_amount::float, original_currency, base_amount::float from ledger_entries where contributor_id=$1`, [s.members[0].memberId]);\n  27 |     test.info().annotations.push({ type: 'db', description: JSON.stringify(rows) });\n> 28 |     expect.soft(rows[0]?.base_amount, '£15 must not be booked as ₦15').not.toBe(15);\n     |                                                                            ^\n  29 |     const actx = await browser.newContext({ viewport: { width: 1366, height: 860 } });\n  30 |     await signInAs(actx, s.admin, s.workspaceId);\n  31 |     const ap = await actx.newPage();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 76,
+                            "line": 28
+                          },
+                          "message": "Error: £15 must not be booked as ₦15\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m15\u001b[39m\n\n  26 |     const rows = await sql(`select original_amount::float, original_currency, base_amount::float from ledger_entries where contributor_id=$1`, [s.members[0].memberId]);\n  27 |     test.info().annotations.push({ type: 'db', description: JSON.stringify(rows) });\n> 28 |     expect.soft(rows[0]?.base_amount, '£15 must not be booked as ₦15').not.toBe(15);\n     |                                                                            ^\n  29 |     const actx = await browser.newContext({ viewport: { width: 1366, height: 860 } });\n  30 |     await signInAs(actx, s.admin, s.workspaceId);\n  31 |     const ap = await actx.newPage();\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:28:76"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:31:43.301Z",
+                      "annotations": [
+                        {
+                          "type": "db",
+                          "description": "[{\"original_amount\":15,\"original_currency\":\"GBP\",\"base_amount\":15}]"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "BUG-002-foreign-currency-add-form",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/attachments/BUG-002-foreign-currency-add-form-8a60e9c2c91d8f777bc432f3da257617a8cedf46.png"
+                        },
+                        {
+                          "name": "BUG-002-admin-dashboard-pending-gbp",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/attachments/BUG-002-admin-dashboard-pending-gbp-864fe525e09001cf41cc8efe29a9f3346e52e117.png"
+                        },
+                        {
+                          "name": "BUG-002-summary-after-confirming-gbp15",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/attachments/BUG-002-summary-after-confirming-gbp15-09fe756c4f3bc1f3c4f16f219145b140b20d9040.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/test-failed-2.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e33e8-rkspace-—-what-gets-booked--desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                        "column": 76,
+                        "line": 28
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-c9bacd388f343a29128e",
+              "file": "02-money.spec.ts",
+              "line": 13,
+              "column": 3
+            },
+            {
+              "title": "recording a contribution with the optional note left blank",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "member POST /ledger",
+                      "description": "400 {\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Expected string, received null\",\"field\":\"note\",\"details\":[{\"field\":\"note\",\"message\":\"Expected string, received null\",\"code\":\"invalid_type\"}]}} | sent: {\"entry_type\":\"contribution\",\"contributor_id\":\"d7419102-e79b-4710-b28c-808aa8da277b\",\"original_amount\":15000,\"original_currency\":\"NGN\",\"base_amount\":15000,\"payment_method\":null,\"note\":null,\"is_crypto\":false}"
+                    },
+                    {
+                      "type": "admin POST /ledger",
+                      "description": "400 {\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Expected string, received null\",\"field\":\"note\",\"details\":[{\"field\":\"note\",\"message\":\"Expected string, received null\",\"code\":\"invalid_type\"}]}} | sent: {\"entry_type\":\"contribution\",\"contributor_id\":\"68fb94e8-592d-418e-a3d1-d8b62af29111\",\"original_amount\":16000,\"original_currency\":\"NGN\",\"base_amount\":16000,\"payment_method\":null,\"note\":null,\"is_crypto\":false}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 6694,
+                      "error": {
+                        "message": "Error: member: Notes is labelled optional; leaving it blank must not fail\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: < \u001b[32m300\u001b[39m\nReceived:   \u001b[31m400\u001b[39m",
+                        "stack": "Error: member: Notes is labelled optional; leaving it blank must not fail\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: < \u001b[32m300\u001b[39m\nReceived:   \u001b[31m400\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:57:101",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                          "column": 101,
+                          "line": 57
+                        },
+                        "snippet": "  55 |       await page.waitForTimeout(500);\n  56 |       await shot(page, `BUG-007-blank-note-rejected-${who}`);\n> 57 |       expect.soft(r.status(), `${who}: Notes is labelled optional; leaving it blank must not fail`).toBeLessThan(300);\n     |                                                                                                     ^\n  58 |       await ctx.close();\n  59 |     }\n  60 |   });"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 101,
+                            "line": 57
+                          },
+                          "message": "Error: member: Notes is labelled optional; leaving it blank must not fail\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: < \u001b[32m300\u001b[39m\nReceived:   \u001b[31m400\u001b[39m\n\n  55 |       await page.waitForTimeout(500);\n  56 |       await shot(page, `BUG-007-blank-note-rejected-${who}`);\n> 57 |       expect.soft(r.status(), `${who}: Notes is labelled optional; leaving it blank must not fail`).toBeLessThan(300);\n     |                                                                                                     ^\n  58 |       await ctx.close();\n  59 |     }\n  60 |   });\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:57:101"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 101,
+                            "line": 57
+                          },
+                          "message": "Error: admin: Notes is labelled optional; leaving it blank must not fail\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: < \u001b[32m300\u001b[39m\nReceived:   \u001b[31m400\u001b[39m\n\n  55 |       await page.waitForTimeout(500);\n  56 |       await shot(page, `BUG-007-blank-note-rejected-${who}`);\n> 57 |       expect.soft(r.status(), `${who}: Notes is labelled optional; leaving it blank must not fail`).toBeLessThan(300);\n     |                                                                                                     ^\n  58 |       await ctx.close();\n  59 |     }\n  60 |   });\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:57:101"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:31:55.753Z",
+                      "annotations": [
+                        {
+                          "type": "member POST /ledger",
+                          "description": "400 {\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Expected string, received null\",\"field\":\"note\",\"details\":[{\"field\":\"note\",\"message\":\"Expected string, received null\",\"code\":\"invalid_type\"}]}} | sent: {\"entry_type\":\"contribution\",\"contributor_id\":\"d7419102-e79b-4710-b28c-808aa8da277b\",\"original_amount\":15000,\"original_currency\":\"NGN\",\"base_amount\":15000,\"payment_method\":null,\"note\":null,\"is_crypto\":false}"
+                        },
+                        {
+                          "type": "admin POST /ledger",
+                          "description": "400 {\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Expected string, received null\",\"field\":\"note\",\"details\":[{\"field\":\"note\",\"message\":\"Expected string, received null\",\"code\":\"invalid_type\"}]}} | sent: {\"entry_type\":\"contribution\",\"contributor_id\":\"68fb94e8-592d-418e-a3d1-d8b62af29111\",\"original_amount\":16000,\"original_currency\":\"NGN\",\"base_amount\":16000,\"payment_method\":null,\"note\":null,\"is_crypto\":false}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "BUG-007-blank-note-rejected-member",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/attachments/BUG-007-blank-note-rejected-member-745e1500a7ada34ed88f0aad099268456edc5950.png"
+                        },
+                        {
+                          "name": "BUG-007-blank-note-rejected-admin",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/attachments/BUG-007-blank-note-rejected-admin-2627ccac61b3a29d5eb6bcba42635534997846eb.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/test-failed-2.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-e6ae1-he-optional-note-left-blank-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                        "column": 101,
+                        "line": 57
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-af4c821fd539b2eb9896",
+              "file": "02-money.spec.ts",
+              "line": 42,
+              "column": 3
+            },
+            {
+              "title": "double-click Submit on a slow network",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "rows-persisted",
+                      "description": "1"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11513,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:03.131Z",
+                      "annotations": [
+                        {
+                          "type": "rows-persisted",
+                          "description": "1"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-020-submit-in-flight",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3a7d0-ck-Submit-on-a-slow-network-desktop-chromium/attachments/UX-020-submit-in-flight-2b3bd3fdfd91c8a856dd2404013c9fe94b8cf085.png"
+                        },
+                        {
+                          "name": "UX-021-duplicate-warning",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3a7d0-ck-Submit-on-a-slow-network-desktop-chromium/attachments/UX-021-duplicate-warning-21b55eabf6718f2fd4fde23c732ac230b7e1327c.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-fac8f098b82c9725335c",
+              "file": "02-money.spec.ts",
+              "line": 62,
+              "column": 3
+            },
+            {
+              "title": "member edits a pending entry 1,000 → 500 through the UI",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "db",
+                      "description": "{\"original_amount\":500,\"base_amount\":1000}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 6399,
+                      "error": {
+                        "message": "Error: amount used in totals must follow the edit\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m500\u001b[39m\nReceived: \u001b[31m1000\u001b[39m",
+                        "stack": "Error: amount used in totals must follow the edit\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m500\u001b[39m\nReceived: \u001b[31m1000\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:111:80",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                          "column": 80,
+                          "line": 111
+                        },
+                        "snippet": "  109 |     await page.goto(summaryUrl(s));\n  110 |     await shot(page, 'BUG-005-summary-still-counts-1000');\n> 111 |     expect.soft(row.base_amount, 'amount used in totals must follow the edit').toBe(500);\n      |                                                                                ^\n  112 |     await ctx.close();\n  113 |   });\n  114 |"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 80,
+                            "line": 111
+                          },
+                          "message": "Error: amount used in totals must follow the edit\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m500\u001b[39m\nReceived: \u001b[31m1000\u001b[39m\n\n  109 |     await page.goto(summaryUrl(s));\n  110 |     await shot(page, 'BUG-005-summary-still-counts-1000');\n> 111 |     expect.soft(row.base_amount, 'amount used in totals must follow the edit').toBe(500);\n      |                                                                                ^\n  112 |     await ctx.close();\n  113 |   });\n  114 |\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:111:80"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:14.788Z",
+                      "annotations": [
+                        {
+                          "type": "db",
+                          "description": "{\"original_amount\":500,\"base_amount\":1000}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "BUG-005-ledger-shows-500-after-edit",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-4bccc--1-000-→-500-through-the-UI-desktop-chromium/attachments/BUG-005-ledger-shows-500-after-edit-c5c297d30421cf08e9aafb26b5a4a448a3859e7a.png"
+                        },
+                        {
+                          "name": "BUG-005-summary-still-counts-1000",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-4bccc--1-000-→-500-through-the-UI-desktop-chromium/attachments/BUG-005-summary-still-counts-1000-7c0c4f7d39d0a6974913b1b9b790b2dcc7c6ca24.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-4bccc--1-000-→-500-through-the-UI-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-4bccc--1-000-→-500-through-the-UI-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-4bccc--1-000-→-500-through-the-UI-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                        "column": 80,
+                        "line": 111
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-f84018ae45c38ec210d2",
+              "file": "02-money.spec.ts",
+              "line": 93,
+              "column": 3
+            },
+            {
+              "title": "admin \"corrects\" a mistyped ₦50,000 entry to ₦5,000 via the Add Correction modal",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "api-summary",
+                      "description": "{\"member_id\":\"9a108171-5c7f-41f3-bfee-d631a031e645\",\"display_name\":\"Tunde0 corr\",\"is_proxy\":false,\"role\":null,\"status\":\"paid\",\"current_target\":{\"amount\":50000,\"currency\":\"NGN\",\"due_date\":null},\"confirmed_paid_base\":55000,\"pending_paid_base\":0,\"outstanding_base\":0}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 7538,
+                      "error": {
+                        "message": "Error: after correcting to 5,000 the member should show 5,000 paid\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m5000\u001b[39m\nReceived: \u001b[31m55000\u001b[39m",
+                        "stack": "Error: after correcting to 5,000 the member should show 5,000 paid\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m5000\u001b[39m\nReceived: \u001b[31m55000\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:136:104",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                          "column": 104,
+                          "line": 136
+                        },
+                        "snippet": "  134 |     const mp = sum.data.participants.find((p: any) => p.member_id === m.memberId);\n  135 |     test.info().annotations.push({ type: 'api-summary', description: JSON.stringify(mp) });\n> 136 |     expect.soft(mp.confirmed_paid_base, 'after correcting to 5,000 the member should show 5,000 paid').toBe(5000);\n      |                                                                                                        ^\n  137 |     await ctx.close();\n  138 |   });\n  139 |"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 104,
+                            "line": 136
+                          },
+                          "message": "Error: after correcting to 5,000 the member should show 5,000 paid\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m5000\u001b[39m\nReceived: \u001b[31m55000\u001b[39m\n\n  134 |     const mp = sum.data.participants.find((p: any) => p.member_id === m.memberId);\n  135 |     test.info().annotations.push({ type: 'api-summary', description: JSON.stringify(mp) });\n> 136 |     expect.soft(mp.confirmed_paid_base, 'after correcting to 5,000 the member should show 5,000 paid').toBe(5000);\n      |                                                                                                        ^\n  137 |     await ctx.close();\n  138 |   });\n  139 |\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:136:104"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:21.788Z",
+                      "annotations": [
+                        {
+                          "type": "api-summary",
+                          "description": "{\"member_id\":\"9a108171-5c7f-41f3-bfee-d631a031e645\",\"display_name\":\"Tunde0 corr\",\"is_proxy\":false,\"role\":null,\"status\":\"paid\",\"current_target\":{\"amount\":50000,\"currency\":\"NGN\",\"due_date\":null},\"confirmed_paid_base\":55000,\"pending_paid_base\":0,\"outstanding_base\":0}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "BUG-001-correction-modal-copy",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/attachments/BUG-001-correction-modal-copy-950d0e392c2d56ccc268a45e45228f82c38efec1.png"
+                        },
+                        {
+                          "name": "BUG-001-ledger-after-correction",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/attachments/BUG-001-ledger-after-correction-9a282a51fa9d3c9e27809be8c39e88dcbd48980e.png"
+                        },
+                        {
+                          "name": "BUG-001-summary-after-correction",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/attachments/BUG-001-summary-after-correction-9f11a81b88212e1662c73e5261e0bbd743bf9693.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-f657a-ia-the-Add-Correction-modal-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                        "column": 104,
+                        "line": 136
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-cd21684216e03e9b1517",
+              "file": "02-money.spec.ts",
+              "line": 115,
+              "column": 3
+            },
+            {
+              "title": "member disputes own unconfirmed ₦300,000 entry; admin resolves it as \"not paid\"",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "dispute-button-on-pending-entry",
+                      "description": "0"
+                    },
+                    {
+                      "type": "admin deep link /app/disputes landed on",
+                      "description": "http://localhost:5173/app/dashboard"
+                    },
+                    {
+                      "type": "db+api",
+                      "description": "{\"entry_status\":\"resolved\",\"participant\":{\"member_id\":\"d8e68b96-49b6-47c3-a825-36c6e4821a42\",\"display_name\":\"Tunde0 disp\",\"is_proxy\":false,\"role\":null,\"status\":\"paid\",\"current_target\":{\"amount\":300000,\"currency\":\"NGN\",\"due_date\":null},\"confirmed_paid_base\":300000,\"pending_paid_base\":0,\"outstanding_base\":0}}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 9896,
+                      "error": {
+                        "message": "Error: admin opening /app/disputes directly should stay there\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: \u001b[32m\"/app/disputes\"\u001b[39m\nReceived string:    \u001b[31m\"http://localhost:5173/app/dashboard\"\u001b[39m",
+                        "stack": "Error: admin opening /app/disputes directly should stay there\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: \u001b[32m\"/app/disputes\"\u001b[39m\nReceived string:    \u001b[31m\"http://localhost:5173/app/dashboard\"\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:169:88",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                          "column": 88,
+                          "line": 169
+                        },
+                        "snippet": "  167 |     test.info().annotations.push({ type: 'admin deep link /app/disputes landed on', description: deepLinkUrl });\n  168 |     if (!deepLinkUrl.includes('/app/disputes')) await shot(ap, 'BUG-010-admin-deep-link-bounced-to-dashboard');\n> 169 |     expect.soft(deepLinkUrl, 'admin opening /app/disputes directly should stay there').toContain('/app/disputes');\n      |                                                                                        ^\n  170 |     await ap.getByRole('link', { name: 'Disputes' }).click();\n  171 |     await shot(ap, 'UX-030-dispute-list');\n  172 |     await ap.getByText('Bank app shows it went through').first().click();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 88,
+                            "line": 169
+                          },
+                          "message": "Error: admin opening /app/disputes directly should stay there\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: \u001b[32m\"/app/disputes\"\u001b[39m\nReceived string:    \u001b[31m\"http://localhost:5173/app/dashboard\"\u001b[39m\n\n  167 |     test.info().annotations.push({ type: 'admin deep link /app/disputes landed on', description: deepLinkUrl });\n  168 |     if (!deepLinkUrl.includes('/app/disputes')) await shot(ap, 'BUG-010-admin-deep-link-bounced-to-dashboard');\n> 169 |     expect.soft(deepLinkUrl, 'admin opening /app/disputes directly should stay there').toContain('/app/disputes');\n      |                                                                                        ^\n  170 |     await ap.getByRole('link', { name: 'Disputes' }).click();\n  171 |     await shot(ap, 'UX-030-dispute-list');\n  172 |     await ap.getByText('Bank app shows it went through').first().click();\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:169:88"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                            "column": 113,
+                            "line": 184
+                          },
+                          "message": "Error: a never-confirmed entry resolved as \"not paid\" must not count as paid\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m0\u001b[39m\nReceived: \u001b[31m300000\u001b[39m\n\n  182 |     const p = sum.data.participants.find((x: any) => x.member_id === m.memberId);\n  183 |     test.info().annotations.push({ type: 'db+api', description: JSON.stringify({ entry_status: row.status, participant: p }) });\n> 184 |     expect.soft(p.confirmed_paid_base, 'a never-confirmed entry resolved as \"not paid\" must not count as paid').toBe(0);\n      |                                                                                                                 ^\n  185 |     await mctx.close(); await actx.close();\n  186 |   });\n  187 |\n    at /home/claude/Kith/frontend/e2e-audit/02-money.spec.ts:184:113"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:30.126Z",
+                      "annotations": [
+                        {
+                          "type": "dispute-button-on-pending-entry",
+                          "description": "0"
+                        },
+                        {
+                          "type": "admin deep link /app/disputes landed on",
+                          "description": "http://localhost:5173/app/dashboard"
+                        },
+                        {
+                          "type": "db+api",
+                          "description": "{\"entry_status\":\"resolved\",\"participant\":{\"member_id\":\"d8e68b96-49b6-47c3-a825-36c6e4821a42\",\"display_name\":\"Tunde0 disp\",\"is_proxy\":false,\"role\":null,\"status\":\"paid\",\"current_target\":{\"amount\":300000,\"currency\":\"NGN\",\"due_date\":null},\"confirmed_paid_base\":300000,\"pending_paid_base\":0,\"outstanding_base\":0}}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "BUG-010-admin-deep-link-bounced-to-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/attachments/BUG-010-admin-deep-link-bounced-to-dashboard-c7f552dc6d0494397237d85c46c9ff0ba4fde9d2.png"
+                        },
+                        {
+                          "name": "UX-030-dispute-list",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/attachments/UX-030-dispute-list-110666f0c5ccfcc5d61f1da02c49ae61746ebab2.png"
+                        },
+                        {
+                          "name": "BUG-003-resolve-dispute-only-one-outcome",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/attachments/BUG-003-resolve-dispute-only-one-outcome-734228d2ee886b873bd75bd4d0d22f6b398fcc4e.png"
+                        },
+                        {
+                          "name": "BUG-003-summary-counts-unpaid-as-paid",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/attachments/BUG-003-summary-counts-unpaid-as-paid-396a35ee9268bca4355f3b5d3ad39394759f68bc.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/test-failed-2.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-3798b-in-resolves-it-as-not-paid--desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/02-money.spec.ts",
+                        "column": 88,
+                        "line": 169
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-0d02a755d497cc72336e",
+              "file": "02-money.spec.ts",
+              "line": 140,
+              "column": 3
+            },
+            {
+              "title": "API failure and offline during submit — is the user told the truth?",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "persisted-despite-error",
+                      "description": "1"
+                    },
+                    {
+                      "type": "console-errors",
+                      "description": "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error) | console: Contribution error: AxiosError: Request failed with status code 500\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://lo | console: Contribution error: AxiosError: timeout of 30000ms exceeded\n    at XMLHttpRequest.handleTimeout (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:2046:9) | console: Failed to load resource: net::ERR_TIMED_OUT"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9940,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:40.885Z",
+                      "annotations": [
+                        {
+                          "type": "persisted-despite-error",
+                          "description": "1"
+                        },
+                        {
+                          "type": "console-errors",
+                          "description": "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error) | console: Contribution error: AxiosError: Request failed with status code 500\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://lo | console: Contribution error: AxiosError: timeout of 30000ms exceeded\n    at XMLHttpRequest.handleTimeout (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:2046:9) | console: Failed to load resource: net::ERR_TIMED_OUT"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-022-server-error-on-submit",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-41c1c-is-the-user-told-the-truth--desktop-chromium/attachments/UX-022-server-error-on-submit-3e4ec90ad6c4c6957b497015494f9b94b6bcdc08.png"
+                        },
+                        {
+                          "name": "BUG-009-lost-response-after-commit",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-41c1c-is-the-user-told-the-truth--desktop-chromium/attachments/BUG-009-lost-response-after-commit-b6805dadc46d8615ceb0ca518f39e6864bf6d004.png"
+                        },
+                        {
+                          "name": "UX-023-offline-submit",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/02-money-Contributions-con-41c1c-is-the-user-told-the-truth--desktop-chromium/attachments/UX-023-offline-submit-37d8177f176a94991ff536621206f699f7d09a91.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "e33a0a1308cf2c71b376-d5d8ff6d3e642db9a72f",
+              "file": "02-money.spec.ts",
+              "line": 188,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "03-invite-and-roles.spec.ts",
+      "file": "03-invite-and-roles.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Invites, joining and role boundaries",
+          "file": "03-invite-and-roles.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "admin creates invite in UI, new person joins through it, link is single-use",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "invite-modal-text",
+                      "description": "Invite Members\n\nInvite new members\n\nShare a link to invite people to this workspace\n\nCreate Link\nActive Invites\n\nbe44dd1cfd90d4de89b1ea92dd58ac5a27b342a6c32a7fff\n\nCreated by Adaeze inv\nExpires 12/18/2026\n\n🔗 Anyone with an invite link can join this workspace. Links expire after 7 days. You can revoke any link at any time."
+                    },
+                    {
+                      "type": "invite-expiry",
+                      "description": "Fri Dec 18 2026 12:32:53 GMT+0100 (West Africa Time)"
+                    },
+                    {
+                      "type": "invitee-console-errors",
+                      "description": ""
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11765,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:32:51.023Z",
+                      "annotations": [
+                        {
+                          "type": "invite-modal-text",
+                          "description": "Invite Members\n\nInvite new members\n\nShare a link to invite people to this workspace\n\nCreate Link\nActive Invites\n\nbe44dd1cfd90d4de89b1ea92dd58ac5a27b342a6c32a7fff\n\nCreated by Adaeze inv\nExpires 12/18/2026\n\n🔗 Anyone with an invite link can join this workspace. Links expire after 7 days. You can revoke any link at any time."
+                        },
+                        {
+                          "type": "invite-expiry",
+                          "description": "Fri Dec 18 2026 12:32:53 GMT+0100 (West Africa Time)"
+                        },
+                        {
+                          "type": "invitee-console-errors",
+                          "description": ""
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-040-invite-modal-before-link",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-040-invite-modal-before-link-630e28909afb24cfa71a44be0f54d122ae223b33.png"
+                        },
+                        {
+                          "name": "UX-041-invite-modal-link-created",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-041-invite-modal-link-created-1f87dd00baa35fb3737735fc2f73844d8408ea90.png"
+                        },
+                        {
+                          "name": "UX-042-invite-landing-logged-out",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-042-invite-landing-logged-out-978a2725e2c23a8d82ef8704c8c9740bf5e82549.png"
+                        },
+                        {
+                          "name": "UX-043-invite-after-signup-accept",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-043-invite-after-signup-accept-268f0eff4406ec348a3515f6c8f2c2bdb0b4de8b.png"
+                        },
+                        {
+                          "name": "UX-044-invitee-first-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-044-invitee-first-dashboard-146efee33e527dd65bf4387aeeb32bdd723e078a.png"
+                        },
+                        {
+                          "name": "UX-045-reused-invite-link",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-a2773-rough-it-link-is-single-use-desktop-chromium/attachments/UX-045-reused-invite-link-ebd67b99e88f97c885a78f381074c22b87027026.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "9d7ee3bbec0b5675e563-ba62c95b8c92e91fc7ae",
+              "file": "03-invite-and-roles.spec.ts",
+              "line": 5,
+              "column": 3
+            },
+            {
+              "title": "member cannot reach admin screens or confirm money",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "member-admin-route-results",
+                      "description": "{\"/app/disputes\":\"/app/dashboard\",\"/app/settings/workspace\":\"/app/dashboard\",\"/app/groups\":\"/app/dashboard\",\"/app/containers/5c280504-03f8-4e36-8b9c-7227cdf3409c/participants\":\"/app/dashboard\",\"/app/containers/5c280504-03f8-4e36-8b9c-7227cdf3409c/cycles\":\"/app/dashboard\"}"
+                    },
+                    {
+                      "type": "console",
+                      "description": ""
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 14594,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:02.802Z",
+                      "annotations": [
+                        {
+                          "type": "member-admin-route-results",
+                          "description": "{\"/app/disputes\":\"/app/dashboard\",\"/app/settings/workspace\":\"/app/dashboard\",\"/app/groups\":\"/app/dashboard\",\"/app/containers/5c280504-03f8-4e36-8b9c-7227cdf3409c/participants\":\"/app/dashboard\",\"/app/containers/5c280504-03f8-4e36-8b9c-7227cdf3409c/cycles\":\"/app/dashboard\"}"
+                        },
+                        {
+                          "type": "console",
+                          "description": ""
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-046-member-ledger-view",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-5fbd9-in-screens-or-confirm-money-desktop-chromium/attachments/UX-046-member-ledger-view-f17c2ebd0fac69ea09366fd13e7a7aa4e415daca.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "9d7ee3bbec0b5675e563-91bde6bc19ac4083e4f1",
+              "file": "03-invite-and-roles.spec.ts",
+              "line": 62,
+              "column": 3
+            },
+            {
+              "title": "member removed by admin is locked out on next navigation",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "remove-status",
+                      "description": "200"
+                    },
+                    {
+                      "type": "removed-member-sees",
+                      "description": "/app/containers/43e1ed00-caec-4f7a-9754-5eb048be1251/summary :: kith\nDashboard\nEvents & Pools\nMembers\nTimeline\nNotifications\nProfile\nSelect Workspace\nTR\nTunde0 rm\nFailed to load summary. Please try again.\nNotifications\n\nYou're all caught up 🎉"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5813,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:17.411Z",
+                      "annotations": [
+                        {
+                          "type": "remove-status",
+                          "description": "200"
+                        },
+                        {
+                          "type": "removed-member-sees",
+                          "description": "/app/containers/43e1ed00-caec-4f7a-9754-5eb048be1251/summary :: kith\nDashboard\nEvents & Pools\nMembers\nTimeline\nNotifications\nProfile\nSelect Workspace\nTR\nTunde0 rm\nFailed to load summary. Please try again.\nNotifications\n\nYou're all caught up 🎉"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-047-removed-member-after-reload",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/03-invite-and-roles-Invite-53c14-cked-out-on-next-navigation-desktop-chromium/attachments/UX-047-removed-member-after-reload-01b8c17ce864c96aaee73b02521b16bcd97dd92b.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "9d7ee3bbec0b5675e563-a80388e8c173a7f4c9fc",
+              "file": "03-invite-and-roles.spec.ts",
+              "line": 93,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "04-adversarial.spec.ts",
+      "file": "04-adversarial.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Adversarial and edge-case behaviour in the browser",
+          "file": "04-adversarial.spec.ts",
+          "line": 6,
+          "column": 6,
+          "specs": [
+            {
+              "title": "HTML/script payloads in names and notes render as text",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 13486,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:23.242Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "SEC-010-xss-payload-rendered-as-text",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-944f7-es-and-notes-render-as-text-desktop-chromium/attachments/SEC-010-xss-payload-rendered-as-text-c35d20f80ad64ad7c236e3c5640198af824bfc57.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "eabfd9dd128e40bbf108-0efd5a2b1c886912d315",
+              "file": "04-adversarial.spec.ts",
+              "line": 7,
+              "column": 3
+            },
+            {
+              "title": "very long names and amounts do not break layout",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "horizontal-overflow-px",
+                      "description": "{\"dashboard\":0,\"ledger\":0,\"summary\":0}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8392,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:36.742Z",
+                      "annotations": [
+                        {
+                          "type": "horizontal-overflow-px",
+                          "description": "{\"dashboard\":0,\"ledger\":0,\"summary\":0}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-050-long-content-mobile-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-7b8c8-amounts-do-not-break-layout-desktop-chromium/attachments/UX-050-long-content-mobile-dashboard-aee93d6825c02eee654a2062c668346be15d9dde.png"
+                        },
+                        {
+                          "name": "UX-050-long-content-mobile-ledger",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-7b8c8-amounts-do-not-break-layout-desktop-chromium/attachments/UX-050-long-content-mobile-ledger-22542e7c7eaa64829ccf9520cbf0acb2547018ee.png"
+                        },
+                        {
+                          "name": "UX-050-long-content-mobile-summary",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-7b8c8-amounts-do-not-break-layout-desktop-chromium/attachments/UX-050-long-content-mobile-summary-6ef825305b501ef11d592f9a4c48f90fe22c6427.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "eabfd9dd128e40bbf108-5ebe16bc56d1e1274f58",
+              "file": "04-adversarial.spec.ts",
+              "line": 29,
+              "column": 3
+            },
+            {
+              "title": "member opening another workspace's container by URL",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "malformed-url-text",
+                      "description": "Ledger\nAll statuses\npending\nproof uploaded\nconfirmed\ndisputed\nresolved\nAdd\n\nNo contributions yet\n\nRecord the first contribution to get started."
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10345,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:45.145Z",
+                      "annotations": [
+                        {
+                          "type": "malformed-url-text",
+                          "description": "Ledger\nAll statuses\npending\nproof uploaded\nconfirmed\ndisputed\nresolved\nAdd\n\nNo contributions yet\n\nRecord the first contribution to get started."
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-051-foreign-container-url",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-1eed8-orkspace-s-container-by-URL-desktop-chromium/attachments/UX-051-foreign-container-url-819c71df00bba68214ad8271973628310c6a3944.png"
+                        },
+                        {
+                          "name": "UX-052-malformed-container-url",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-1eed8-orkspace-s-container-by-URL-desktop-chromium/attachments/UX-052-malformed-container-url-c46030ea446eb1e991f87e4044f5a1f868dffbaa.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "eabfd9dd128e40bbf108-bce5c8eaec7bbf336cdb",
+              "file": "04-adversarial.spec.ts",
+              "line": 49,
+              "column": 3
+            },
+            {
+              "title": "logout in one tab, then act in another tab; back button after logout",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "multi-tab",
+                      "description": "{\"afterLogout\":\"/login\",\"afterBack\":\"/login\",\"tab2Url\":\"/app/containers/b01af2fd-e371-4ab1-9c84-5cde7e45467e/ledger\",\"rowsCreatedFromTab2AfterLogout\":1}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9683,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:33:55.500Z",
+                      "annotations": [
+                        {
+                          "type": "multi-tab",
+                          "description": "{\"afterLogout\":\"/login\",\"afterBack\":\"/login\",\"tab2Url\":\"/app/containers/b01af2fd-e371-4ab1-9c84-5cde7e45467e/ledger\",\"rowsCreatedFromTab2AfterLogout\":1}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-053-back-after-logout",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-c6f43-ab-back-button-after-logout-desktop-chromium/attachments/UX-053-back-after-logout-fb7e3991d3485ab11532d4d37bbc418be1c41781.png"
+                        },
+                        {
+                          "name": "UX-054-second-tab-after-logout",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-c6f43-ab-back-button-after-logout-desktop-chromium/attachments/UX-054-second-tab-after-logout-22e37b1d0bc918ab5c4955c8d303e6c97c2daf53.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "eabfd9dd128e40bbf108-74b3870fb2827363e757",
+              "file": "04-adversarial.spec.ts",
+              "line": 69,
+              "column": 3
+            },
+            {
+              "title": "rate-limited (429) boot shows a usable message",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "429-boot",
+                      "description": "/app/dashboard :: kith\nWe can’t reach Kith right now\n\nSomething went wrong on our side or your connection is unstable. You’re still signed in. Try again in a moment.\n\nTry again\n\nFor your privacy, financial details are never stored on this device for offline use. :: 4 console errors"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5465,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:34:05.190Z",
+                      "annotations": [
+                        {
+                          "type": "429-boot",
+                          "description": "/app/dashboard :: kith\nWe can’t reach Kith right now\n\nSomething went wrong on our side or your connection is unstable. You’re still signed in. Try again in a moment.\n\nTry again\n\nFor your privacy, financial details are never stored on this device for offline use. :: 4 console errors"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-055-rate-limited-boot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/04-adversarial-Adversarial-afe4d-boot-shows-a-usable-message-desktop-chromium/attachments/UX-055-rate-limited-boot-0a042eaaf969c47c360a49c1432ac2e58cf3a95f.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "eabfd9dd128e40bbf108-7063583337d94f4e41eb",
+              "file": "04-adversarial.spec.ts",
+              "line": 98,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "05-responsive-a11y.spec.ts",
+      "file": "05-responsive-a11y.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Responsive layout",
+          "file": "05-responsive-a11y.spec.ts",
+          "line": 25,
+          "column": 6,
+          "specs": [
+            {
+              "title": "core screens at phone-390",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "layout-phone-390",
+                      "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"container\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"ledger\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"summary\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"members\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]}}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 13648,
+                      "error": {
+                        "message": "Error: phone-390 dashboard: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: phone-390 dashboard: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                          "column": 122,
+                          "line": 49
+                        },
+                        "snippet": "  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 122,
+                            "line": 49
+                          },
+                          "message": "Error: phone-390 dashboard: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 122,
+                            "line": 49
+                          },
+                          "message": "Error: phone-390 container: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 122,
+                            "line": 49
+                          },
+                          "message": "Error: phone-390 ledger: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 122,
+                            "line": 49
+                          },
+                          "message": "Error: phone-390 summary: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122"
+                        },
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 122,
+                            "line": 49
+                          },
+                          "message": "Error: phone-390 members: clipped/off-screen content\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"header button off-screen (Logout)\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  47 |       }\n  48 |       test.info().annotations.push({ type: `layout-${vp.name}`, description: JSON.stringify(report) });\n> 49 |       for (const [k, v] of Object.entries(report)) expect.soft(v.clipped, `${vp.name} ${k}: clipped/off-screen content`).toEqual([]);\n     |                                                                                                                          ^\n  50 |       await ctx.close();\n  51 |     });\n  52 |   }\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:49:122"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:34:10.674Z",
+                      "annotations": [
+                        {
+                          "type": "layout-phone-390",
+                          "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"container\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"ledger\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"summary\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]},\"members\":{\"overflowPx\":0,\"clipped\":[\"header button off-screen (Logout)\"]}}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-060-phone-390-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/attachments/UX-060-phone-390-dashboard-9a4a486795c015b9d6193edecad82af21dd8422a.png"
+                        },
+                        {
+                          "name": "UX-060-phone-390-container",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/attachments/UX-060-phone-390-container-efdd940a733b3d4128c51fc9a73df32dfa41918e.png"
+                        },
+                        {
+                          "name": "UX-060-phone-390-ledger",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/attachments/UX-060-phone-390-ledger-cd7b9edb73d8dee3bdcdf519472e0fd0edc8d771.png"
+                        },
+                        {
+                          "name": "UX-060-phone-390-summary",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/attachments/UX-060-phone-390-summary-777e169e376ed03f4217ea029aff6db2cd087241.png"
+                        },
+                        {
+                          "name": "UX-060-phone-390-members",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/attachments/UX-060-phone-390-members-d8fb2d7fc3ad48ae39a16000d9c70883cd8dbee7.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-a6bde-t-core-screens-at-phone-390-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                        "column": 122,
+                        "line": 49
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "770810210edad9b6fa2b-8f848114a74bdc61375b",
+              "file": "05-responsive-a11y.spec.ts",
+              "line": 27,
+              "column": 5
+            },
+            {
+              "title": "core screens at tablet-768",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "layout-tablet-768",
+                      "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[]},\"container\":{\"overflowPx\":0,\"clipped\":[]},\"ledger\":{\"overflowPx\":0,\"clipped\":[]},\"summary\":{\"overflowPx\":0,\"clipped\":[]},\"members\":{\"overflowPx\":0,\"clipped\":[]}}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 13859,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:34:25.068Z",
+                      "annotations": [
+                        {
+                          "type": "layout-tablet-768",
+                          "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[]},\"container\":{\"overflowPx\":0,\"clipped\":[]},\"ledger\":{\"overflowPx\":0,\"clipped\":[]},\"summary\":{\"overflowPx\":0,\"clipped\":[]},\"members\":{\"overflowPx\":0,\"clipped\":[]}}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-061-tablet-768-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-6e2ac--core-screens-at-tablet-768-desktop-chromium/attachments/UX-061-tablet-768-dashboard-1e46a8f9e1b77070e573213b4c1e16865d0fdd6a.png"
+                        },
+                        {
+                          "name": "UX-061-tablet-768-container",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-6e2ac--core-screens-at-tablet-768-desktop-chromium/attachments/UX-061-tablet-768-container-1d51ef1191c90b03304a224c4c2c940773f60589.png"
+                        },
+                        {
+                          "name": "UX-061-tablet-768-ledger",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-6e2ac--core-screens-at-tablet-768-desktop-chromium/attachments/UX-061-tablet-768-ledger-e38c7eed4547d5b85b33d60e2995b29266f42c62.png"
+                        },
+                        {
+                          "name": "UX-061-tablet-768-summary",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-6e2ac--core-screens-at-tablet-768-desktop-chromium/attachments/UX-061-tablet-768-summary-1f476607ceef97f40905ad5b6eb2b2a7beeacda5.png"
+                        },
+                        {
+                          "name": "UX-061-tablet-768-members",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-6e2ac--core-screens-at-tablet-768-desktop-chromium/attachments/UX-061-tablet-768-members-b77f96ab17ca04051b3965b7614f6f1e08c30247.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "770810210edad9b6fa2b-de19d5fecca69adb00f9",
+              "file": "05-responsive-a11y.spec.ts",
+              "line": 27,
+              "column": 5
+            },
+            {
+              "title": "core screens at desktop-1366",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "layout-desktop-1366",
+                      "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[]},\"container\":{\"overflowPx\":0,\"clipped\":[]},\"ledger\":{\"overflowPx\":0,\"clipped\":[]},\"summary\":{\"overflowPx\":0,\"clipped\":[]},\"members\":{\"overflowPx\":0,\"clipped\":[]}}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 14062,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:34:39.087Z",
+                      "annotations": [
+                        {
+                          "type": "layout-desktop-1366",
+                          "description": "{\"dashboard\":{\"overflowPx\":0,\"clipped\":[]},\"container\":{\"overflowPx\":0,\"clipped\":[]},\"ledger\":{\"overflowPx\":0,\"clipped\":[]},\"summary\":{\"overflowPx\":0,\"clipped\":[]},\"members\":{\"overflowPx\":0,\"clipped\":[]}}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-062-desktop-1366-dashboard",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-b4039-ore-screens-at-desktop-1366-desktop-chromium/attachments/UX-062-desktop-1366-dashboard-c14f03e55bb4447c9dbf2fa071289ba2a9bb254d.png"
+                        },
+                        {
+                          "name": "UX-062-desktop-1366-container",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-b4039-ore-screens-at-desktop-1366-desktop-chromium/attachments/UX-062-desktop-1366-container-344601fbcb8b1399384021a56997c1a90cd45af7.png"
+                        },
+                        {
+                          "name": "UX-062-desktop-1366-ledger",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-b4039-ore-screens-at-desktop-1366-desktop-chromium/attachments/UX-062-desktop-1366-ledger-6d9977d9a618a23be97a5880907e6a362c65494b.png"
+                        },
+                        {
+                          "name": "UX-062-desktop-1366-summary",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-b4039-ore-screens-at-desktop-1366-desktop-chromium/attachments/UX-062-desktop-1366-summary-ad83e3398962d249c8ddfc88661a2c2c959b8760.png"
+                        },
+                        {
+                          "name": "UX-062-desktop-1366-members",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Respons-b4039-ore-screens-at-desktop-1366-desktop-chromium/attachments/UX-062-desktop-1366-members-1e4d17d43ae8541f02c6e9d50d2583206cb9ffdb.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "770810210edad9b6fa2b-22c9318d0696b306bc0b",
+              "file": "05-responsive-a11y.spec.ts",
+              "line": 27,
+              "column": 5
+            }
+          ]
+        },
+        {
+          "title": "Accessibility",
+          "file": "05-responsive-a11y.spec.ts",
+          "line": 55,
+          "column": 6,
+          "specs": [
+            {
+              "title": "axe-core scan (WCAG 2.1 A/AA) on core screens and the payment form",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "payment-form-labels",
+                      "description": "[{\"tag\":\"input\",\"placeholder\":\"10000\",\"accessibleLabel\":\"Amount\"},{\"tag\":\"input\",\"placeholder\":\"USD\",\"accessibleLabel\":\"Currency\"},{\"tag\":\"select\",\"placeholder\":null,\"accessibleLabel\":\"\"},{\"tag\":\"textarea\",\"placeholder\":\"Payment for…\",\"accessibleLabel\":\"\"}]"
+                    },
+                    {
+                      "type": "modal-keyboard",
+                      "description": "{\"focusInDialog\":true,\"dialogClosedByEscape\":true}"
+                    },
+                    {
+                      "type": "unnamed-icon-buttons-dashboard",
+                      "description": "4"
+                    },
+                    {
+                      "type": "tab-order",
+                      "description": "a:Dashboard → a:Events & Pools → a:Members → a:Timeline → a:Notifications → a:Profile → button:a11y Family → button:Search members and events → button: → button:TA\nTunde1 a11y → button:Logout → main:a11y Family\n\nOverview of "
+                    },
+                    {
+                      "type": "axe-violations",
+                      "description": "{\"dashboard\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"scrollable-region-focusable\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Scrollable region must have keyboard access\"}],\"ledger\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"select-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Select element must have an accessible name\"}],\"summary\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":3,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"}],\"payment-form-modal\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"select-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Select element must have an accessible name\"}]}"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop-chromium",
+                  "projectName": "desktop-chromium",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 13959,
+                      "error": {
+                        "message": "Error: no serious/critical WCAG violations\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  1\u001b[39m\n\u001b[31m+ Received  + 68\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Scrollable region must have keyboard access\",\u001b[39m\n\u001b[31m+     \"id\": \"scrollable-region-focusable\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 3,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: no serious/critical WCAG violations\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  1\u001b[39m\n\u001b[31m+ Received  + 68\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Scrollable region must have keyboard access\",\u001b[39m\n\u001b[31m+     \"id\": \"scrollable-region-focusable\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 3,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:102:65",
+                        "location": {
+                          "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                          "column": 65,
+                          "line": 102
+                        },
+                        "snippet": "  100 |     writeFileSync('../audit-evidence/api/05-axe-violations.json', JSON.stringify({ summary, controls, focusInDialog, dialogClosed, unnamed, order }, null, 2));\n  101 |     const serious = Object.values(summary).flat().filter((v) => v.impact === 'critical' || v.impact === 'serious');\n> 102 |     expect.soft(serious, 'no serious/critical WCAG violations').toEqual([]);\n      |                                                                 ^\n  103 |     await ctx.close();\n  104 |   });\n  105 | });"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                            "column": 65,
+                            "line": 102
+                          },
+                          "message": "Error: no serious/critical WCAG violations\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  1\u001b[39m\n\u001b[31m+ Received  + 68\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Scrollable region must have keyboard access\",\u001b[39m\n\u001b[31m+     \"id\": \"scrollable-region-focusable\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 2,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 3,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Buttons must have discernible text\",\u001b[39m\n\u001b[31m+     \"id\": \"button-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Elements must meet minimum color contrast ratio thresholds\",\u001b[39m\n\u001b[31m+     \"id\": \"color-contrast\",\u001b[39m\n\u001b[31m+     \"impact\": \"serious\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   Object {\u001b[39m\n\u001b[31m+     \"help\": \"Select element must have an accessible name\",\u001b[39m\n\u001b[31m+     \"id\": \"select-name\",\u001b[39m\n\u001b[31m+     \"impact\": \"critical\",\u001b[39m\n\u001b[31m+     \"nodes\": 1,\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  100 |     writeFileSync('../audit-evidence/api/05-axe-violations.json', JSON.stringify({ summary, controls, focusInDialog, dialogClosed, unnamed, order }, null, 2));\n  101 |     const serious = Object.values(summary).flat().filter((v) => v.impact === 'critical' || v.impact === 'serious');\n> 102 |     expect.soft(serious, 'no serious/critical WCAG violations').toEqual([]);\n      |                                                                 ^\n  103 |     await ctx.close();\n  104 |   });\n  105 | });\n    at /home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts:102:65"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T11:34:53.167Z",
+                      "annotations": [
+                        {
+                          "type": "payment-form-labels",
+                          "description": "[{\"tag\":\"input\",\"placeholder\":\"10000\",\"accessibleLabel\":\"Amount\"},{\"tag\":\"input\",\"placeholder\":\"USD\",\"accessibleLabel\":\"Currency\"},{\"tag\":\"select\",\"placeholder\":null,\"accessibleLabel\":\"\"},{\"tag\":\"textarea\",\"placeholder\":\"Payment for…\",\"accessibleLabel\":\"\"}]"
+                        },
+                        {
+                          "type": "modal-keyboard",
+                          "description": "{\"focusInDialog\":true,\"dialogClosedByEscape\":true}"
+                        },
+                        {
+                          "type": "unnamed-icon-buttons-dashboard",
+                          "description": "4"
+                        },
+                        {
+                          "type": "tab-order",
+                          "description": "a:Dashboard → a:Events & Pools → a:Members → a:Timeline → a:Notifications → a:Profile → button:a11y Family → button:Search members and events → button: → button:TA\nTunde1 a11y → button:Logout → main:a11y Family\n\nOverview of "
+                        },
+                        {
+                          "type": "axe-violations",
+                          "description": "{\"dashboard\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"scrollable-region-focusable\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Scrollable region must have keyboard access\"}],\"ledger\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"select-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Select element must have an accessible name\"}],\"summary\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":2,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":3,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"}],\"payment-form-modal\":[{\"id\":\"button-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Buttons must have discernible text\"},{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1,\"help\":\"Elements must meet minimum color contrast ratio thresholds\"},{\"id\":\"select-name\",\"impact\":\"critical\",\"nodes\":1,\"help\":\"Select element must have an accessible name\"}]}"
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "UX-070-keyboard-focus-visible",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Accessi-0a132-creens-and-the-payment-form-desktop-chromium/attachments/UX-070-keyboard-focus-visible-1ccd4c6a5a1c6d2197e77e9ba8e9fa40309cd309.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Accessi-0a132-creens-and-the-payment-form-desktop-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Accessi-0a132-creens-and-the-payment-form-desktop-chromium/error-context.md"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/home/claude/Kith/audit-evidence/playwright/test-results/05-responsive-a11y-Accessi-0a132-creens-and-the-payment-form-desktop-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/claude/Kith/frontend/e2e-audit/05-responsive-a11y.spec.ts",
+                        "column": 65,
+                        "line": 102
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "770810210edad9b6fa2b-50217ec3f274f66a6ad2",
+              "file": "05-responsive-a11y.spec.ts",
+              "line": 56,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-11T11:31:17.985Z",
+    "duration": 229561.187,
+    "expected": 14,
+    "skipped": 0,
+    "unexpected": 8,
+    "flaky": 0
+  }
+}
