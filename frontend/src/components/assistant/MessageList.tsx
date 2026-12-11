@@ -20,7 +20,13 @@ export function dayLabel(date: Date): string {
 }
 
 function DaySeparator({ date }: { date: Date }) {
-  return <p className="text-center text-xs text-text-secondary">{dayLabel(date)}</p>;
+  return (
+    <div className="flex items-center gap-3 pt-2" role="separator" aria-label={dayLabel(date)}>
+      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      <span className="text-xs font-medium text-text-secondary">{dayLabel(date)}</span>
+      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+    </div>
+  );
 }
 
 export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadingOlder, onLoadOlder, busy, onReload }: {
@@ -74,7 +80,7 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
       <div ref={scroller} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="off" tabIndex={0}
         className="h-full overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
         data-testid="assistant-messages">
-        <div ref={content} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6">
+        <div ref={content} className="mx-auto w-full max-w-3xl space-y-7 px-4 pb-8 pt-5 sm:px-6">
           {hasOlder && (
             <div className="flex justify-center">
               <Button variant="secondary" size="sm" loading={loadingOlder} onClick={() => { holdPosition(); onLoadOlder(); }}>
@@ -83,7 +89,10 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
             </div>
           )}
           {rows.map((message) => (
-            <Fragment key={message.id}>
+            // Keyed by turn, not row id: the optimistic row and the saved row of the
+            // same reply are one element, so a card is not torn down and rebuilt
+            // (losing focus or a tap) when the saved copy arrives.
+            <Fragment key={`${message.turn_id}:${message.role}`}>
               {separator(new Date(message.created_at))}
               {message.role === 'user' ? (
                 <MessageTime at={message.created_at}>
@@ -92,7 +101,7 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
                   )}
                 </MessageTime>
               ) : (
-                <div className="!mt-2">
+                <div className="!mt-3">
                   <AssistantMessage message={message} steps={stepHistory[message.turn_id]}
                     interactive={message.id === answerable} onChoose={choose(message)} />
                 </div>
@@ -105,7 +114,9 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
             : <TurnProblem turn={local} busy={busy} onReload={onReload} />)}
         </div>
       </div>
-      <JumpToLatest visible={showJump} onClick={jump} />
+      {/* Messages fade out under the composer instead of being cut off by a hard edge. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-surface-page to-transparent" />
+      <JumpToLatest visible={showJump} streaming={live !== null} onClick={jump} />
     </div>
   );
 }
