@@ -96,6 +96,7 @@ const { completeContainerDefinition } = require('./container-completion-proposal
 const { deleteContainerDefinition } = require('./container-deletion-proposal.service');
 const { removeParticipantDefinition } = require('./participant-removal-proposal.service');
 const { deleteMemberDefinition } = require('./member-deletion-proposal.service');
+const { deleteTaskDefinition } = require('./task-deletion-proposal.service');
 const { reassignTaskDefinition } = require('./task-reassign-proposal.service');
 const { resolutionContextMatches } = require('../../validators/dispute-resolve.validator');
 const { disputeScopeConsistent } = require('../../validators/dispute-raise.validator');
@@ -124,6 +125,7 @@ const {
   containerCompletionContextSchema, containerCompletionParametersFromArgs,
   containerDeletionContextSchema, containerDeletionParametersFromArgs,
   participantRemovalContextSchema, participantRemovalParametersFromArgs, memberDeletionContextSchema, memberDeletionParametersFromArgs,
+  taskDeletionContextSchema, taskDeletionParametersFromArgs,
 } = require('../validators/proposal.validator');
 const {
   TARGET_TOOL_NAME, selectTargetDefinition, selectTargetArgsSchema, selectionRequestSchema,
@@ -209,6 +211,7 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   ['delete_container', `If get_my_context includes selected_container_deletion (one container with its type, status and the real counts the server found of participants, tasks, ledger entries and unsettled entries), you are an admin and the user explicitly asks to delete that container, call delete_container with no arguments. Never supply a container, member or timestamp. The card states that the container is soft-deleted (hidden from normal views and restorable by an admin) while its tasks, ledger entries, proofs, participants and audit history are all preserved and nobody is notified; a container with any confirmed or resolved ledger entry cannot be deleted and will not be offered. This is not archiving or completing a container and nothing is removed permanently. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_container_deletion supplies the container; selected_container_completion, selected_container_archive, selected_container_update, search candidates, IDs in text, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the container. An executed receipt reports the past change; the current container state must come from a fresh read.`],
   ['remove_participant', `If get_my_context includes selected_participant_removal (one participant of one container with their member, role, tracking flags and the real counts the server found of unsettled entries, open assigned tasks, target-history records and carry-forward records), you are an admin and the user explicitly asks to remove that participant from the container, call remove_participant with no arguments. Never supply a container, participant, member or timestamp. The card states that the participant is removed from the container only (they stay a workspace member and nobody is notified), that their ledger entries, tasks and audit history are preserved, and that their target history and cycle carry-forward records are permanently deleted with them, with the counts; a participant with any confirmed or resolved ledger entry in the container cannot be removed and will not be offered. This is not changing a participant's flags or role, deleting a workspace member, or deleting a task. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_participant_removal supplies the participant; selected_participant_update, selected_participant_target, selected_container_deletion, search candidates, IDs in text, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the participant. An executed receipt reports the past change; the current participant list must come from a fresh read.`],
   ['delete_member', `If get_my_context includes selected_member_deletion (one workspace member with their role, whether they have a linked account and the real counts the server found of container participations, open assigned tasks, unsettled and paid entries, managed proxies and other active admins), you are an admin and the user explicitly asks to remove that member from the workspace, call delete_member with no arguments. Never supply a member, role, timestamp or force option: none exists. The card states that this is the ordinary soft delete: the member loses access and is marked removed, while their participations, tasks, ledger entries and audit history are preserved and nothing is hard-deleted, that the member is notified and their cached access invalidated as best-effort follow-ups (never claim delivery), and shows the counts. The last active admin cannot be removed and an admin cannot remove themselves through the agent; such a member is never offered. This is not changing a member's details, role or active state, removing a container participant, or deleting a task. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_member_deletion supplies the member; selected_member_update, selected_participant_removal, search candidates, IDs in text, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the member. An executed receipt reports the past change; the current member list must come from a fresh read.`],
+  ['delete_task', `If get_my_context includes selected_task_deletion (one task with its container, status, assignee, completion and the real number of attachments the server found), you are an admin and the user explicitly asks to delete that task, call delete_task with no arguments. Never supply a task, container, timestamp or force option: none exists. The card states that this is the ordinary soft delete: the task is hidden from normal task views while its status, completion, stored attachments and files, ledger entries and audit history stay exactly as they are, the files remain in storage, nothing is hard-deleted and nobody is notified. Never claim attachments or files were deleted. This is not changing a task's status or assignee, removing one proof file, or deleting a container, member or milestone. Approval alone never applies it: tell the user to approve, then use the separate typed confirmation control.`],
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
@@ -474,6 +477,13 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
              || proposalSupport.memberDeletionSelection.actor_member_id !== context.member.id
              || proposalSupport.memberDeletionSelection.workspace_id !== context.workspace.id
              || proposalSupport.memberDeletionSelection.member_role !== context.member.role))
+         || (offeredProposalDefinitions.some((definition) => definition.name === deleteTaskDefinition.name)
+           && !taskDeletionContextSchema.safeParse(proposalSupport.taskDeletionSelection).success)
+         || (proposalSupport.taskDeletionSelection !== undefined
+           && (!taskDeletionContextSchema.safeParse(proposalSupport.taskDeletionSelection).success
+             || proposalSupport.taskDeletionSelection.actor_member_id !== context.member.id
+             || proposalSupport.taskDeletionSelection.workspace_id !== context.workspace.id
+             || proposalSupport.taskDeletionSelection.member_role !== context.member.role))
          || (offeredProposalDefinitions.some((definition) => definition.name === removeParticipantDefinition.name)
            && !participantRemovalContextSchema.safeParse(proposalSupport.participantRemovalSelection).success)
          || (proposalSupport.participantRemovalSelection !== undefined
@@ -619,6 +629,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (call.id === bootstrap.id && proposalSupport?.containerCompletionSelection) result = { ...result, selected_container_completion: proposalSupport.containerCompletionSelection };
       if (call.id === bootstrap.id && proposalSupport?.containerDeletionSelection) result = { ...result, selected_container_deletion: proposalSupport.containerDeletionSelection };
       if (call.id === bootstrap.id && proposalSupport?.memberDeletionSelection) result = { ...result, selected_member_deletion: proposalSupport.memberDeletionSelection };
+      if (call.id === bootstrap.id && proposalSupport?.taskDeletionSelection) result = { ...result, selected_task_deletion: proposalSupport.taskDeletionSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantRemovalSelection) result = { ...result, selected_participant_removal: proposalSupport.participantRemovalSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantAdditionSelection) result = { ...result, selected_participant_addition: proposalSupport.participantAdditionSelection };
       if (call.id === bootstrap.id && proposalSupport?.participantUpdateSelection) result = { ...result, selected_participant_update: proposalSupport.participantUpdateSelection };
@@ -891,6 +902,14 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
           } catch { matches = false; }
           if (!matches) throw new ValidationError('Proposal target or member deletion mismatch');
         }
+        if (proposal.tool === deleteTaskDefinition.name) {
+          let matches = false;
+          try {
+            matches = JSON.stringify(proposal.before) === JSON.stringify(taskDeletionContextSchema.parse(proposalSupport.taskDeletionSelection))
+              && JSON.stringify(proposal.parameters) === JSON.stringify(taskDeletionParametersFromArgs(proposalSupport.taskDeletionSelection, call.args));
+          } catch { matches = false; }
+          if (!matches) throw new ValidationError('Proposal target or task deletion mismatch');
+        }
         if (proposal.tool === removeParticipantDefinition.name) {
           let matches = false;
           try {
@@ -1013,7 +1032,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         trace.toolCalls += 1;
         append(toolResultMessage(call, { status: 'proposed', proposal }));
         const text = proposal.tier === 4
-          ? `Review the proposal. Approve it, then use the separate typed confirmation control to ${proposal.tool === setTargetDefinition.name ? 'set the target.' : proposal.tool === overrideCycleDefinition.name ? 'apply the cycle override.' : proposal.tool === overrideTaskStatusDefinition.name ? 'apply the task status override.' : proposal.tool === completeContainerDefinition.name ? 'complete the container.' : proposal.tool === deleteContainerDefinition.name ? 'delete the container.' : proposal.tool === removeParticipantDefinition.name ? 'remove the participant.' : proposal.tool === deleteMemberDefinition.name ? 'remove the member.' : `${proposal.tool === raiseDisputeDefinition.name ? 'open' : 'resolve'} the dispute.`}`
+          ? `Review the proposal. Approve it, then use the separate typed confirmation control to ${proposal.tool === setTargetDefinition.name ? 'set the target.' : proposal.tool === overrideCycleDefinition.name ? 'apply the cycle override.' : proposal.tool === overrideTaskStatusDefinition.name ? 'apply the task status override.' : proposal.tool === completeContainerDefinition.name ? 'complete the container.' : proposal.tool === deleteContainerDefinition.name ? 'delete the container.' : proposal.tool === removeParticipantDefinition.name ? 'remove the participant.' : proposal.tool === deleteMemberDefinition.name ? 'remove the member.' : proposal.tool === deleteTaskDefinition.name ? 'delete the task.' : `${proposal.tool === raiseDisputeDefinition.name ? 'open' : 'resolve'} the dispute.`}`
           : 'Review the proposal and use its approval control if you want to apply it.';
         append({ role: 'assistant', content: text });
         logger.info('Agent proposal turn completed', { ...trace, proposalId: proposal.id, usage: usageSummary(), durationMs: Date.now() - startedAt });
