@@ -105,7 +105,7 @@ describe('ActivityLine', () => {
       { id: '2', kind: 'read', label: 'Checking members', status: 'started' },
     ] })} />);
     expect(screen.queryByText('Working on it')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: '2 steps' }));
+    await userEvent.click(screen.getByRole('button', { name: /Checking members.*2 steps/ }));
     expect(screen.getByTestId('assistant-step-failed')).toBeInTheDocument();
   });
 });

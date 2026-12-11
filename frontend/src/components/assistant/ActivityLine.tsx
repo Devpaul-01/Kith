@@ -15,26 +15,29 @@ function useElapsed(since: number, ms: number): boolean {
   return passed;
 }
 
-/** What the server says it is doing; nothing is implied beyond that. */
+/**
+ * What the server says it is doing, and nothing beyond that. Before the reply
+ * starts it names the running step; once text arrives it settles into the
+ * same "Used N steps" line the saved reply shows.
+ */
 export function ActivityLine({ turn }: { turn: LocalTurn }) {
   const hasText = Object.values(turn.drafts).some(Boolean);
   const pastDelay = useElapsed(turn.startedAt, AGENT_LIMITS.workingDelayMs);
   const slow = useElapsed(turn.startedAt, AGENT_LIMITS.stillWorkingMs);
   const started = turn.steps.filter((step) => step.status === 'started');
-  const current = started[started.length - 1] ?? turn.steps[turn.steps.length - 1];
-  const waiting = !current && !hasText && (turn.status === 'working' || pastDelay);
+  const current = started[started.length - 1];
+
+  if (hasText) {
+    if (!turn.steps.length) return null;
+    return <div className="mb-1"><StepList steps={turn.steps} label={`Used ${stepCount(turn.steps.length)}`} /></div>;
+  }
+  const waiting = turn.steps.length > 0 || turn.status === 'working' || pastDelay;
   const label = current?.label ?? (waiting ? 'Working on it' : null);
-  if (!label && !slow) return null;
+  if (!label) return null;
   return (
-    <div className="space-y-1" data-testid="assistant-activity">
-      {label && (
-        <div className="flex items-center gap-2 text-sm text-text-secondary">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent motion-safe:animate-activity" />
-          <span>{label}</span>
-        </div>
-      )}
-      {turn.steps.length > 1 && <StepList steps={turn.steps} summary={stepCount(turn.steps.length)} />}
-      {slow && <p className="text-xs text-text-secondary">Still working. Larger questions can take up to a minute.</p>}
+    <div className="mb-1" data-testid="assistant-activity" role="status">
+      <StepList steps={turn.steps} label={label} active />
+      {slow && <p className="mt-0.5 text-xs text-text-secondary">Still working. Larger questions can take up to a minute.</p>}
     </div>
   );
 }
