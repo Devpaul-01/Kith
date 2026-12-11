@@ -19,10 +19,20 @@ import { savedRows } from './mergeTurn';
 
 function Loading() {
   return (
-    <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-5 sm:px-6" data-testid="assistant-loading">
-      <Skeleton className="ml-auto h-10 w-2/3" />
-      <Skeleton className="h-20 w-5/6" />
-      <Skeleton className="ml-auto h-10 w-1/2" />
+    <div className="mx-auto w-full max-w-3xl flex-1 space-y-7 px-4 pt-5 sm:px-6" data-testid="assistant-loading" aria-busy="true">
+      {[0, 1].map((turn) => (
+        <div key={turn} className="space-y-3">
+          <Skeleton className="ml-auto h-10 w-1/2 rounded-[18px]" />
+          <div className="flex gap-3">
+            <Skeleton className="hidden h-6 w-6 flex-shrink-0 rounded-[7px] sm:block" />
+            <div className="flex-1 space-y-2.5 pt-1">
+              <Skeleton className="h-3.5 w-11/12" />
+              <Skeleton className="h-3.5 w-4/5" />
+              <Skeleton className="h-3.5 w-2/5" />
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -70,7 +80,7 @@ export function ConversationPane({ conversationId, onOpenHistory, onNewChat }: {
   const empty = rows.length === 0 && !local && !loading && !failed;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-w-0 flex-1 flex-col bg-surface-page">
       <ConversationHeader workspaceId={workspaceId} conversationId={conversationId} title={title}
         onOpenHistory={onOpenHistory} onNewChat={onNewChat} />
       {loading && <Loading />}
