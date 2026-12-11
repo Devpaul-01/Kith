@@ -38,7 +38,7 @@ export function ConversationListItem({ workspaceId, conversation, active, onNavi
           </Link>
           <ConversationMenu label={`Options for ${conversation.title}`} deleteDisabled={live}
             onRename={() => setEditing(true)} onDelete={() => onDelete(conversation.id)}
-            className="lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 lg:data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100" />
+            className="[@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100 [@media(pointer:fine)]:data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100" />
         </>
       )}
     </li>

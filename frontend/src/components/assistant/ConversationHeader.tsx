@@ -6,7 +6,7 @@ import { ConversationMenu } from './ConversationMenu';
 import { DeleteConversationModal } from './DeleteConversationModal';
 import { RenameField } from './RenameField';
 
-const icon = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:hidden';
+const icon = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 xl:hidden';
 
 export function ConversationHeader({ workspaceId, conversationId, title, onOpenHistory, onNewChat }: {
   workspaceId: string; conversationId: string | null; title?: string;
@@ -19,7 +19,7 @@ export function ConversationHeader({ workspaceId, conversationId, title, onOpenH
   useEffect(() => setEditing(false), [conversationId]);
 
   return (
-    <div className="flex min-h-[52px] items-center gap-1 border-b border-border bg-surface-card px-2 lg:px-6">
+    <div className="flex min-h-[52px] items-center gap-1 border-b border-border bg-surface-card px-2 xl:px-6">
       <button type="button" aria-label="Conversation history" onClick={onOpenHistory} className={icon}>
         <History size={18} aria-hidden="true" />
       </button>

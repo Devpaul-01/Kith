@@ -38,7 +38,8 @@ export default function AssistantPage() {
 
   return (
     <div className="flex h-full overflow-hidden" data-testid="assistant-page">
-      <div className="hidden w-64 flex-shrink-0 border-r border-border lg:block xl:w-72">{sidebar}</div>
+      {/* The history gets its own column from 1280px; below that it opens as a sheet, so the conversation keeps its width. */}
+      <div className="hidden w-72 flex-shrink-0 border-r border-border xl:block">{sidebar}</div>
       <ConversationPane conversationId={conversationId} onOpenHistory={() => setHistoryOpen(true)} onNewChat={newChat} />
       <HistorySheet open={historyOpen} onOpenChange={setHistoryOpen}>{sidebar}</HistorySheet>
     </div>
