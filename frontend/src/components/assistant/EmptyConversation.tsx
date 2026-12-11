@@ -2,6 +2,7 @@ import { ADMIN_STARTER_PROMPTS, STARTER_PROMPTS } from '@/constants/agent';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { AssistantMark } from './AssistantMark';
 
+/** A new conversation: what the assistant is for, and a few ways to start. */
 export function EmptyConversation({ workspaceName, disabled, onPick }: {
   workspaceName?: string; disabled: boolean; onPick: (text: string) => void;
 }) {
@@ -9,21 +10,19 @@ export function EmptyConversation({ workspaceName, disabled, onPick }: {
   const prompts: readonly string[] = admin ? [...STARTER_PROMPTS, ...ADMIN_STARTER_PROMPTS] : STARTER_PROMPTS;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="assistant-empty">
-      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-4 px-4 py-8 sm:px-6">
-        <AssistantMark />
-        <div>
-          <h2 className="break-words text-xl font-semibold text-text-primary">
-            What do you want to know about {workspaceName ?? 'your workspace'}?
-          </h2>
-          <p className="mt-1 text-sm text-text-secondary">
-            Ask about tasks, contributions or members. Changes always wait for your approval.
-          </p>
-        </div>
-        <ul className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end px-4 pb-6 pt-8 sm:justify-center sm:px-6 sm:py-10">
+        <AssistantMark size="lg" />
+        <h2 className="mt-4 break-words text-[22px] font-semibold leading-8 tracking-[-0.015em] text-text-primary sm:text-2xl">
+          What do you want to know about {workspaceName ?? 'your workspace'}?
+        </h2>
+        <p className="mt-1.5 max-w-[52ch] text-[15px] leading-6 text-text-secondary">
+          Ask about tasks, contributions or members. Changes always wait for your approval.
+        </p>
+        <ul className="mt-6 grid gap-2 sm:grid-cols-2" aria-label="Suggestions">
           {prompts.map((prompt) => (
-            <li key={prompt}>
+            <li key={prompt} className="min-w-0">
               <button type="button" disabled={disabled} onClick={() => onPick(prompt)}
-                className="min-h-[44px] rounded-xl border border-border bg-surface-card px-3.5 py-2 text-left text-sm text-text-primary hover:border-primary hover:bg-primary-light/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50">
+                className="flex h-full min-h-[48px] w-full items-center rounded-xl border border-border bg-surface-card px-3.5 py-2.5 text-left text-sm leading-5 text-text-primary transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50">
                 {prompt}
               </button>
             </li>
