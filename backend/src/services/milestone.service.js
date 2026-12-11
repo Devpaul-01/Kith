@@ -10,7 +10,13 @@
 // client has them from a previous response.
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { AppError, NotFoundError } = require('../utils/errors');
+const { AppError, NotFoundError, ForbiddenError, ConflictError, ValidationError } = require('../utils/errors');
+const audit                  = require('./audit.service');
+const { AUDIT_ACTIONS }      = require('../constants/audit-actions');
+const {
+  milestoneDeletionCallerSchema, milestoneDeletionContextSchema, milestoneDeletionReadRowSchema,
+  milestoneDeletionUpdatedRowSchema, milestoneDeletionResultSchema, reviewedMilestoneDeletionSchema,
+} = require('../validators/milestone-deletion.validator');
 const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 
 async function getTimelinePage({ workspaceId, limit, cursor }) {
@@ -165,6 +171,110 @@ async function updateMilestone({ workspaceId, milestoneId, data }) {
   return milestone;
 }
 
+const milestoneDeletionUnavailable = () => new AppError('Milestone deletion is unavailable. Please try again.', 503, 'MILESTONE_DELETION_UNAVAILABLE');
+
+/**
+ * Fresh admin authority and the exact stored milestone for deleting one explicitly selected milestone. The milestone
+ * comes from the existing workspace-scoped detail read (metadata only), so no photo or file information is read here.
+ */
+async function getMilestoneDeletionContext({ workspaceId, milestoneId, callerId, userId }) {
+  if (!milestoneDeletionCallerSchema.safeParse({ workspaceId, milestoneId, callerId, userId }).success) {
+    throw new ValidationError('Invalid milestone deletion context');
+  }
+  const read = async (operation) => {
+    let response;
+    try { response = await operation(); } catch { throw milestoneDeletionUnavailable(); }
+    if (!response || typeof response !== 'object' || response.error || !Object.hasOwn(response, 'data')
+        || (response.data !== null && (typeof response.data !== 'object' || Array.isArray(response.data)))) {
+      throw milestoneDeletionUnavailable();
+    }
+    return response.data;
+  };
+  const workspace = await read(() => supabaseAdmin.from('workspaces')
+    .select('id, deleted_at').eq('id', workspaceId).is('deleted_at', null).maybeSingle());
+  if (workspace === null) throw new NotFoundError('Workspace not found');
+  if (workspace.id !== workspaceId || workspace.deleted_at !== null) throw milestoneDeletionUnavailable();
+  const actor = await read(() => supabaseAdmin.from('workspace_members')
+    .select('id, workspace_id, user_id, role, is_active, is_proxy, deleted_at')
+    .eq('id', callerId).eq('workspace_id', workspaceId).eq('user_id', userId)
+    .eq('role', 'admin').eq('is_active', true).eq('is_proxy', false).is('deleted_at', null).maybeSingle());
+  if (!actor) throw new ForbiddenError('Active workspace admin membership required');
+  if (actor.id !== callerId || actor.workspace_id !== workspaceId || actor.user_id !== userId
+      || actor.role !== 'admin' || actor.is_active !== true || actor.is_proxy !== false || actor.deleted_at !== null) {
+    throw new ForbiddenError('Workspace admin membership changed. Please retry.');
+  }
+  let raw;
+  try { raw = await getMilestone({ workspaceId, milestoneId, metadataOnly: true }); } catch (err) {
+    if (err.code === 'NOT_FOUND') throw err;
+    throw milestoneDeletionUnavailable();
+  }
+  const row = milestoneDeletionReadRowSchema.safeParse(raw);
+  if (!row.success || row.data.id !== milestoneId) throw milestoneDeletionUnavailable();
+  const selected = milestoneDeletionContextSchema.safeParse({
+    workspace_id: workspaceId, actor_member_id: callerId, member_role: 'admin',
+    milestone: { milestone_id: row.data.id, title: row.data.title, milestone_date: row.data.milestone_date,
+      milestone_type: row.data.milestone_type, created_at: row.data.created_at, updated_at: row.data.updated_at },
+  });
+  if (!selected.success) throw milestoneDeletionUnavailable();
+  return selected.data;
+}
+
+/**
+ * Soft-deletes exactly the reviewed milestone version with ONE conditional update that sets only deleted_at (never a
+ * hard delete; photos and stored files are untouched). The context is re-read just before the write, so any change
+ * makes the proposal stale. Zero matched rows prove nothing was written; any error, unverifiable result or failed
+ * required audit is uncertain and never retried. Nobody is notified.
+ */
+async function deleteReviewedMilestone({ workspaceId, milestoneId, expected, actorCtx, proposalId, now = new Date() }) {
+  const reviewed = reviewedMilestoneDeletionSchema.safeParse({ userId: actorCtx?.actorUserId, proposalId, expected,
+    parameters: { milestone_id: milestoneId } });
+  if (!reviewed.success || reviewed.data.expected.workspace_id !== workspaceId || actorCtx?.workspaceId !== workspaceId
+      || reviewed.data.expected.milestone.milestone_id !== milestoneId
+      || reviewed.data.expected.actor_member_id !== actorCtx?.actorMemberId) {
+    throw new ValidationError('Valid reviewed milestone deletion details are required');
+  }
+  const { expected: context, userId } = reviewed.data;
+  let current;
+  try {
+    current = await getMilestoneDeletionContext({ workspaceId, milestoneId, callerId: context.actor_member_id, userId });
+  } catch (err) {
+    if (['NOT_FOUND', 'FORBIDDEN', 'BUSINESS_RULE_VIOLATION'].includes(err.code)) {
+      throw new ConflictError('The reviewed milestone deletion is no longer available');
+    }
+    throw err;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(context)) throw new ConflictError('The milestone changed since review');
+
+  const deletedAt = now.toISOString();
+  const before = context.milestone;
+  let response;
+  try {
+    response = await supabaseAdmin.from('milestones').update({ deleted_at: deletedAt })
+      .eq('id', milestoneId).eq('workspace_id', workspaceId).eq('updated_at', before.updated_at).is('deleted_at', null)
+      .select('id, workspace_id, deleted_at, updated_at').maybeSingle();
+  } catch { throw milestoneDeletionUnavailable(); }
+  if (response && response.error === null && response.data === null) {
+    throw new ConflictError('The milestone changed and can no longer be deleted');
+  }
+  const updated = milestoneDeletionUpdatedRowSchema.safeParse(response && response.error === null ? response.data : undefined);
+  // The milestones_updated_at trigger overwrites updated_at with the database clock, so it is only required to have
+  // moved forward; deleted_at is not touched by the trigger and must be exactly this execution's time.
+  if (!updated.success || updated.data.id !== milestoneId || updated.data.workspace_id !== workspaceId
+      || Date.parse(updated.data.deleted_at) !== Date.parse(deletedAt)
+      || !(Date.parse(updated.data.updated_at) > Date.parse(before.updated_at))) {
+    throw milestoneDeletionUnavailable();
+  }
+  try {
+    await audit.log({ ...actorCtx, workspaceId, action: AUDIT_ACTIONS.MILESTONE_DELETED, targetType: 'milestone', targetId: milestoneId,
+      required: true, metadata: { agent_initiated: true, proposal_id: proposalId, deletion: 'soft',
+        milestone_type: before.milestone_type, milestone_date: before.milestone_date } });
+  } catch { throw milestoneDeletionUnavailable(); }
+  const result = milestoneDeletionResultSchema.safeParse({ milestone_id: updated.data.id,
+    deleted_at: updated.data.deleted_at, updated_at: updated.data.updated_at });
+  if (!result.success) throw milestoneDeletionUnavailable();
+  return result.data;
+}
+
 async function deleteMilestone({ workspaceId, milestoneId }) {
   await supabaseAdmin.from('milestones').update({ deleted_at: new Date().toISOString() }).eq('id', milestoneId).eq('workspace_id', workspaceId);
 }
@@ -202,6 +312,8 @@ module.exports = {
   getMilestone,
   updateMilestone,
   deleteMilestone,
+  getMilestoneDeletionContext,
+  deleteReviewedMilestone,
   getMilestonePhotoUploadUrl,
   confirmMilestonePhoto,
 };
