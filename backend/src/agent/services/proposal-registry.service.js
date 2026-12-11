@@ -21,6 +21,7 @@ const containerDeletion = require('./container-deletion-proposal.service');
 const participantRemoval = require('./participant-removal-proposal.service');
 const memberDeletion = require('./member-deletion-proposal.service');
 const taskDeletion = require('./task-deletion-proposal.service');
+const milestoneDeletion = require('./milestone-deletion-proposal.service');
 const taskReassign = require('./task-reassign-proposal.service');
 const taskBulkCreation = require('./task-bulk-creation-proposal.service');
 const ledger = require('./ledger-proposal.service');
@@ -37,7 +38,7 @@ const containerCreation = require('./container-creation-proposal.service');
 const memberCreation = require('./member-creation-proposal.service');
 const participantAddition = require('./participant-addition-proposal.service');
 
-const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion, participantRemoval, memberDeletion, taskDeletion]);
+const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion, participantRemoval, memberDeletion, taskDeletion, milestoneDeletion]);
 const definitions = Object.freeze(domains.flatMap((domain) => domain.definitions));
 const entries = new Map();
 for (const domain of domains) {
