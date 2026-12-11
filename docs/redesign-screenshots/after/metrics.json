@@ -1,0 +1,47 @@
+{
+  "card-320": {
+    "width": 288,
+    "height": 345,
+    "viewportHeight": 640
+  },
+  "card-360": {
+    "width": 328,
+    "height": 345,
+    "viewportHeight": 740
+  },
+  "card-375": {
+    "width": 343,
+    "height": 345,
+    "viewportHeight": 667
+  },
+  "card-390": {
+    "width": 358,
+    "height": 345,
+    "viewportHeight": 844
+  },
+  "card-430": {
+    "width": 398,
+    "height": 301,
+    "viewportHeight": 932
+  },
+  "card-768": {
+    "width": 684,
+    "height": 261,
+    "viewportHeight": 1024
+  },
+  "card-1024": {
+    "width": 684,
+    "height": 253,
+    "viewportHeight": 768
+  },
+  "card-1280": {
+    "width": 652,
+    "height": 293,
+    "viewportHeight": 800
+  },
+  "card-1440": {
+    "width": 684,
+    "height": 253,
+    "viewportHeight": 900
+  }
+}
