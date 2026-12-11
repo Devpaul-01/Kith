@@ -1209,6 +1209,12 @@ delete (the member loses access and is marked removed; participations, tasks, en
 history are preserved; nothing is hard-deleted), that the member is notified and their cached access
 invalidated as best-effort follow-ups, and shows the counts. The last active admin and the acting
 admin are never offered. See [member deletion](PROPOSALS.md#member-deletion).
+An admin's verified current `selected_task_deletion` (one task with its container, status, assignee,
+completion state and the server-counted number of attachments) adds Tier 4 `delete_task`, which takes no
+arguments. The card states that this is the ordinary soft delete (the task is hidden from normal views;
+status, completion, stored proofs and files, ledger entries and audit history are untouched; the files
+stay in storage; nothing is hard-deleted and nobody is notified) and shows the attachment count. See
+[task deletion](PROPOSALS.md#task-deletion).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
