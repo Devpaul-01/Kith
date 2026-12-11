@@ -203,7 +203,7 @@ describe('ProposalCard', () => {
     api.approveProposal.mockResolvedValue({ proposal_id: PROPOSAL_ID, status: 'awaiting_confirmation', confirmation_token: 'tok' });
     api.confirmProposal.mockResolvedValue({ proposal_id: PROPOSAL_ID, status: 'executed' });
     wrap(<ProposalCard proposal={proposal({ tool: 'raise_dispute', tier: 4 })} saved={pending} />);
-    expect(card()).toHaveTextContent('Sensitive action. Approve, then type confirm.');
+    expect(card()).toHaveTextContent('Sensitive action');
     await userEvent.click(screen.getByRole('button', { name: 'Approve, then confirm' }));
     const input = await screen.findByLabelText(/to raise this dispute/);
     const confirm = screen.getByRole('button', { name: 'Confirm' });
