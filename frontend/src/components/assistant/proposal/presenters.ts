@@ -253,3 +253,20 @@ export function invalidationKeys(tool: string, workspaceId: string): readonly (r
   if (tool === 'create_member') return [KEYS.members(workspaceId)];
   return [KEYS.workspace(workspaceId), KEYS.notifications()];
 }
+
+/** How much of a card shows before "Show all details". */
+export const SUMMARY_ROWS = 3;
+/** Text longer than this is clamped to two lines until the card is opened. */
+export const LONG_TEXT = 90;
+
+const emptyRow = (row: CardRow) => !row.before && row.after.kind === 'text' && row.after.text === '—';
+const longRow = (row: CardRow) => row.after.kind === 'text' && row.after.text.length > LONG_TEXT;
+
+/**
+ * The rows a card shows before it is opened: up to three that carry a value,
+ * in the builder's order. Empty fields and the rest wait behind the toggle.
+ */
+export function summaryRows(rows: CardRow[]): { shown: CardRow[]; more: number; clamped: boolean } {
+  const shown = rows.filter((row) => !emptyRow(row)).slice(0, SUMMARY_ROWS);
+  return { shown, more: rows.length - shown.length, clamped: shown.some(longRow) };
+}

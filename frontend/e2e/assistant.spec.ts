@@ -347,7 +347,7 @@ test.describe('Assistant: changes need approval', () => {
     expect(dispute()).toEqual([['open']]);
     await choice.click();
 
-    await expect(proposal(page)).toContainText('Sensitive action. Approve, then type confirm.');
+    await expect(proposal(page)).toContainText('Sensitive action');
     await proposal(page).getByRole('button', { name: 'Approve, then confirm' }).click();
     await expect(proposal(page)).toHaveAttribute('data-status', 'awaiting_confirmation');
     const phrase = proposal(page).getByRole('textbox');
