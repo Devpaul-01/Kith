@@ -1,0 +1,850 @@
+[
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "http",
+  "status": 404,
+  "url": "http://localhost:3000/v1/public/track-visit",
+  "page": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "url": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "http",
+  "status": 404,
+  "url": "http://localhost:3000/v1/public/track-visit",
+  "page": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "url": "http://localhost:5173/"
+ },
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/signup"
+ },
+ {
+  "tag": "newuser",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/signup"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/participants"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/participants"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/tasks"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/tasks"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/workspace"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/workspace"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/profile"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/profile"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members/engagement"
+ },
+ {
+  "tag": "admin-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members/engagement"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "admin-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/participants"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/participants"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/tasks"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/tasks"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/notifications/count?workspace_id=:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/notifications?page=1&per_page=20&workspace_id=:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/workspaces/:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/workspaces/:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/workspaces/:id/members",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/notifications/count?workspace_id=:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/notifications?page=1&per_page=20&workspace_id=:id",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/workspaces/:id/members",
+  "page": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/activities"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/timeline"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/notifications"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/groups"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "http",
+  "status": 429,
+  "url": "http://localhost:3000/v1/auth/me",
+  "page": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "[Kith] Boot error: AxiosError: Request failed with status code 429\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1534:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=93e285b7:1997:7)",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/disputes"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/workspace"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/workspace"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/profile"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/settings/profile"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members/engagement"
+ },
+ {
+  "tag": "member-desk",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members/engagement"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/dashboard"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ },
+ {
+  "tag": "member-mob",
+  "type": "console.error",
+  "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+  "url": "http://localhost:5173/app/members"
+ }
+]
