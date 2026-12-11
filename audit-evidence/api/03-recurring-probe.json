@@ -1,0 +1,797 @@
+{
+  "run": "mxijk21k",
+  "generated_at": "2026-12-11T05:24:30.571Z",
+  "scenario": {
+    "workspaceId": "538ac151-9204-4752-bf6a-16ade671f8bd",
+    "containerId": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b"
+  },
+  "results": [
+    {
+      "id": "R1",
+      "title": "Paid-in-full member in a recurring pool",
+      "details": {
+        "recurrence_start": "2026-10-01",
+        "add_participants": 201,
+        "cycles_before": [
+          {
+            "id": "e05d7d47-915e-4e9f-9bee-7639fc2e50ca",
+            "cycle_number": 1,
+            "cycle_start": "2026-09-30T23:00:00.000Z",
+            "cycle_end": "2026-10-30T23:00:00.000Z",
+            "status": "open"
+          },
+          {
+            "id": "40d43967-53fa-4086-83d4-33b209c4d321",
+            "cycle_number": 2,
+            "cycle_start": "2026-10-31T23:00:00.000Z",
+            "cycle_end": "2026-11-29T23:00:00.000Z",
+            "status": "open"
+          },
+          {
+            "id": "b88b6f14-2a32-4360-90db-5899c52a7fc3",
+            "cycle_number": 3,
+            "cycle_start": "2026-11-30T23:00:00.000Z",
+            "cycle_end": "2026-12-30T23:00:00.000Z",
+            "status": "open"
+          },
+          {
+            "id": "ebfc5135-05fc-443f-af38-14750bad1097",
+            "cycle_number": 4,
+            "cycle_start": "2026-12-31T23:00:00.000Z",
+            "cycle_end": "2027-01-30T23:00:00.000Z",
+            "status": "upcoming"
+          },
+          {
+            "id": "e97101a2-0945-46de-a383-b01414450bff",
+            "cycle_number": 5,
+            "cycle_start": "2027-01-31T23:00:00.000Z",
+            "cycle_end": "2027-02-27T23:00:00.000Z",
+            "status": "upcoming"
+          },
+          {
+            "id": "c08a4397-1940-44cc-8ff8-e004b8891890",
+            "cycle_number": 6,
+            "cycle_start": "2027-02-28T23:00:00.000Z",
+            "cycle_end": "2027-03-30T23:00:00.000Z",
+            "status": "upcoming"
+          }
+        ],
+        "payment": 201,
+        "confirm": 200,
+        "entry_after": {
+          "cycle_id": null,
+          "status": "confirmed",
+          "base_amount": "10000.00"
+        },
+        "cycles_after_lifecycle": [
+          {
+            "id": "e05d7d47-915e-4e9f-9bee-7639fc2e50ca",
+            "cycle_number": 1,
+            "cycle_start": "2026-09-30T23:00:00.000Z",
+            "cycle_end": "2026-10-30T23:00:00.000Z",
+            "status": "closed"
+          },
+          {
+            "id": "40d43967-53fa-4086-83d4-33b209c4d321",
+            "cycle_number": 2,
+            "cycle_start": "2026-10-31T23:00:00.000Z",
+            "cycle_end": "2026-11-29T23:00:00.000Z",
+            "status": "closed"
+          },
+          {
+            "id": "b88b6f14-2a32-4360-90db-5899c52a7fc3",
+            "cycle_number": 3,
+            "cycle_start": "2026-11-30T23:00:00.000Z",
+            "cycle_end": "2026-12-30T23:00:00.000Z",
+            "status": "open"
+          },
+          {
+            "id": "ebfc5135-05fc-443f-af38-14750bad1097",
+            "cycle_number": 4,
+            "cycle_start": "2026-12-31T23:00:00.000Z",
+            "cycle_end": "2027-01-30T23:00:00.000Z",
+            "status": "upcoming"
+          },
+          {
+            "id": "e97101a2-0945-46de-a383-b01414450bff",
+            "cycle_number": 5,
+            "cycle_start": "2027-01-31T23:00:00.000Z",
+            "cycle_end": "2027-02-27T23:00:00.000Z",
+            "status": "upcoming"
+          },
+          {
+            "id": "c08a4397-1940-44cc-8ff8-e004b8891890",
+            "cycle_number": 6,
+            "cycle_start": "2027-02-28T23:00:00.000Z",
+            "cycle_end": "2027-03-30T23:00:00.000Z",
+            "status": "upcoming"
+          }
+        ],
+        "carry_forwards": [],
+        "targets": [
+          {
+            "cycle_id": null,
+            "cycle_number": null,
+            "target_amount": "10000.00",
+            "is_current": true
+          }
+        ],
+        "cycle_targets_api": {
+          "participant": {
+            "id": "a2707514-ce5a-496a-8c7b-7d5d11f1b2f1",
+            "container_id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+            "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "role": null,
+            "money_enabled": true,
+            "tasks_enabled": false,
+            "notes": null,
+            "exclude_from_public": false,
+            "added_at": "2026-12-11T05:24:27.201053+00:00",
+            "added_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "display_name": "Member0 rec"
+          },
+          "cycle_targets": [
+            {
+              "cycle": {
+                "id": "e05d7d47-915e-4e9f-9bee-7639fc2e50ca",
+                "cycle_number": 1,
+                "cycle_start": "2026-10-01",
+                "cycle_end": "2026-10-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "40d43967-53fa-4086-83d4-33b209c4d321",
+                "cycle_number": 2,
+                "cycle_start": "2026-11-01",
+                "cycle_end": "2026-11-30",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "b88b6f14-2a32-4360-90db-5899c52a7fc3",
+                "cycle_number": 3,
+                "cycle_start": "2026-12-01",
+                "cycle_end": "2026-12-31",
+                "status": "open"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "ebfc5135-05fc-443f-af38-14750bad1097",
+                "cycle_number": 4,
+                "cycle_start": "2027-01-01",
+                "cycle_end": "2027-01-31",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "e97101a2-0945-46de-a383-b01414450bff",
+                "cycle_number": 5,
+                "cycle_start": "2027-02-01",
+                "cycle_end": "2027-02-28",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "c08a4397-1940-44cc-8ff8-e004b8891890",
+                "cycle_number": 6,
+                "cycle_start": "2027-03-01",
+                "cycle_end": "2027-03-31",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "http_log": [
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+rec-admin-mxijk21k@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Ada Admin rec",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMWEzYjE3MS1lOTEyLTRiMzEtOTNhNi05YmJmYWY3Y2E0ZDkiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMjY2LCJpYXQiOjE3OTY5NjY2NjYsImVtYWlsIjoiYXVkaXQrcmVjLWFkbWluLW14aWprMjFrQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtyZWMtYWRtaW4tbXhpamsyMWtAa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6IkFkYSBBZG1pbiByZWMiLCJwaG9uZV92ZXJpZmllZCI6ZmFsc2UsInByb3ZpZGVyIjoiZW1haWwiLCJzdWIiOiIxMWEzYjE3MS1lOTEyLTRiMzEtOTNhNi05YmJmYWY3Y2E0ZDkifSwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJhYWwiOiJhYWwxIiwiYW1yIjpbeyJtZXRob2QiOiJwYXNzd29yZCIsInRpbWVzdGFtcCI6MTc5Njk2NjY2Nn1dLCJzZXNzaW9uX2lkIjoiZGNjM2ZkZWQtMmJhMy00NGZjLTg2YzItMjI2YWRiNjNhMjAzIiwiaXNfYW5vbnltb3VzIjpmYWxzZX0.I9AXbbxC9HTP26DuoSj7FA9d4-i7eXkMsZZv1fB9J_0",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "11a3b171-e912-4b31-93a6-9bbfaf7ca4d9",
+            "email": "audit+rec-admin-mxijk21k@kith.test",
+            "full_name": "Ada Admin rec"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces",
+      "status": 201,
+      "body": {
+        "name": "Audit rec Family",
+        "base_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "member": {
+            "id": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "role": "admin",
+            "user_id": "11a3b171-e912-4b31-93a6-9bbfaf7ca4d9",
+            "is_proxy": false,
+            "is_active": true,
+            "joined_at": "2026-12-11T05:24:26.967463+00:00",
+            "created_at": "2026-12-11T05:24:26.967463+00:00",
+            "deleted_at": null,
+            "invited_at": null,
+            "updated_at": "2026-12-11T05:24:26.967463+00:00",
+            "admin_notes": null,
+            "display_name": "Ada Admin rec",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "date_of_birth": null,
+            "invite_status": "accepted",
+            "last_active_at": null,
+            "proxy_managed_by": null,
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "last_contribution_date": null,
+            "contribution_streak_months": 0
+          },
+          "workspace": {
+            "id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "name": "Audit rec Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:24:26.967463+00:00",
+            "created_by": "11a3b171-e912-4b31-93a6-9bbfaf7ca4d9",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:24:26.967463+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+rec-m0-mxijk21k@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Member0 rec",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTI3MjMyNy0zZTEyLTQ4YTEtYjE1Yi0xMTM1OWQ4ODUxN2MiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMjY3LCJpYXQiOjE3OTY5NjY2NjcsImVtYWlsIjoiYXVkaXQrcmVjLW0wLW14aWprMjFrQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtyZWMtbTAtbXhpamsyMWtAa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6Ik1lbWJlcjAgcmVjIiwicGhvbmVfdmVyaWZpZWQiOmZhbHNlLCJwcm92aWRlciI6ImVtYWlsIiwic3ViIjoiYTEyNzIzMjctM2UxMi00OGExLWIxNWItMTEzNTlkODg1MTdjIn0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTY5NjY2Njd9XSwic2Vzc2lvbl9pZCI6IjllZjgxYjMzLTkyNzEtNDZkNS1hYmI4LTBlMDczODQxMGJmOSIsImlzX2Fub255bW91cyI6ZmFsc2V9.3frLL22HhFJUsT6lettjU4vvFLXxSB4rGoro7Fo7r4o",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "a1272327-3e12-48a1-b15b-11359d88517c",
+            "email": "audit+rec-m0-mxijk21k@kith.test",
+            "full_name": "Member0 rec"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/invites",
+      "status": 201,
+      "body": {},
+      "response": {
+        "data": {
+          "token": "b8885278e85cd53682d3f7eea01601b09ee00a291bddd2b1",
+          "invite_url": "http://localhost:5173/invite/b8885278e85cd53682d3f7eea01601b09ee00a291bddd2b1",
+          "expires_at": "2026-12-18T05:24:27.065Z"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/invites/b8885278e85cd53682d3f7eea01601b09ee00a291bddd2b1/accept",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "name": "Audit rec Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:24:26.967463+00:00",
+            "created_by": "11a3b171-e912-4b31-93a6-9bbfaf7ca4d9",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:24:26.967463+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          },
+          "member": {
+            "id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "user_id": "a1272327-3e12-48a1-b15b-11359d88517c",
+            "role": "member",
+            "display_name": "Member0 rec",
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "date_of_birth": null,
+            "is_proxy": false,
+            "proxy_managed_by": null,
+            "admin_notes": null,
+            "invite_status": "accepted",
+            "invited_at": "2026-12-11T05:24:27.089+00:00",
+            "joined_at": "2026-12-11T05:24:27.089+00:00",
+            "last_active_at": null,
+            "contribution_streak_months": 0,
+            "last_contribution_date": null,
+            "is_active": true,
+            "created_at": "2026-12-11T05:24:27.090854+00:00",
+            "updated_at": "2026-12-11T05:24:27.090854+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers",
+      "status": 201,
+      "body": {
+        "name": "Audit rec Pool",
+        "container_type": "event",
+        "enable_money": true,
+        "budget_target": 100000,
+        "budget_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "container": {
+            "id": "50200782-2b51-47f1-9549-4e82bfc3f9b4",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "name": "Audit rec Pool",
+            "subtitle": null,
+            "description": null,
+            "cover_photos": [],
+            "container_type": "event",
+            "enable_money": true,
+            "enable_tasks": false,
+            "event_date": null,
+            "event_type": null,
+            "event_type_category": "other",
+            "recurrence_cadence": null,
+            "recurrence_days": null,
+            "recurrence_start": null,
+            "recurrence_end": null,
+            "carry_forward_unpaid": false,
+            "auto_generate_cycles": true,
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "public_token": null,
+            "public_show_names": true,
+            "status": "active",
+            "outcome_details": null,
+            "outcome_files": [],
+            "converted_from_id": null,
+            "created_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "created_at": "2026-12-11T05:24:27.122812+00:00",
+            "updated_at": "2026-12-11T05:24:27.122812+00:00",
+            "completed_at": null,
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/members",
+      "status": 200,
+      "response": {
+        "data": {
+          "members": [
+            {
+              "id": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+              "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+              "user_id": "11a3b171-e912-4b31-93a6-9bbfaf7ca4d9",
+              "role": "admin",
+              "display_name": "Ada Admin rec",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": null,
+              "joined_at": "2026-12-11T05:24:26.967463+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:24:26.967463+00:00",
+              "updated_at": "2026-12-11T05:24:26.967463+00:00",
+              "deleted_at": null,
+              "email": "audit+rec-admin-mxijk21k@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            },
+            {
+              "id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+              "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+              "user_id": "a1272327-3e12-48a1-b15b-11359d88517c",
+              "role": "member",
+              "display_name": "Member0 rec",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": "2026-12-11T05:24:27.089+00:00",
+              "joined_at": "2026-12-11T05:24:27.089+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:24:27.090854+00:00",
+              "updated_at": "2026-12-11T05:24:27.090854+00:00",
+              "deleted_at": null,
+              "email": "audit+rec-m0-mxijk21k@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            }
+          ],
+          "meta": {
+            "total": 2,
+            "admins_count": 1,
+            "proxy_count": 0,
+            "active_count": 2
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers/50200782-2b51-47f1-9549-4e82bfc3f9b4/participants",
+      "status": 201,
+      "body": {
+        "participants": [
+          {
+            "workspace_member_id": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "money_enabled": true
+          },
+          {
+            "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "money_enabled": true
+          }
+        ]
+      },
+      "response": {
+        "data": {
+          "added": [
+            {
+              "id": "bc1fff79-dd46-411d-bfd0-bfc5485d25b5",
+              "container_id": "50200782-2b51-47f1-9549-4e82bfc3f9b4",
+              "workspace_member_id": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:24:27.158794+00:00",
+              "added_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb"
+            },
+            {
+              "id": "0a89a331-ea19-414a-b0bb-7aed9fb18417",
+              "container_id": "50200782-2b51-47f1-9549-4e82bfc3f9b4",
+              "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:24:27.158794+00:00",
+              "added_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb"
+            }
+          ],
+          "skipped_already_present": 0,
+          "skipped_invalid_member": 0
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers",
+      "status": 201,
+      "body": {
+        "name": "Monthly Rent Pool",
+        "container_type": "recurring",
+        "enable_money": true,
+        "recurrence_cadence": "monthly",
+        "recurrence_start": "2026-10-01",
+        "carry_forward_unpaid": true,
+        "budget_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "container": {
+            "id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "name": "Monthly Rent Pool",
+            "subtitle": null,
+            "description": null,
+            "cover_photos": [],
+            "container_type": "recurring",
+            "enable_money": true,
+            "enable_tasks": false,
+            "event_date": null,
+            "event_type": null,
+            "event_type_category": "other",
+            "recurrence_cadence": "monthly",
+            "recurrence_days": null,
+            "recurrence_start": "2026-10-01",
+            "recurrence_end": null,
+            "carry_forward_unpaid": true,
+            "auto_generate_cycles": true,
+            "budget_target": null,
+            "budget_currency": "NGN",
+            "public_token": null,
+            "public_show_names": true,
+            "status": "active",
+            "outcome_details": null,
+            "outcome_files": [],
+            "converted_from_id": null,
+            "created_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "created_at": "2026-12-11T05:24:27.172421+00:00",
+            "updated_at": "2026-12-11T05:24:27.172421+00:00",
+            "completed_at": null,
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers/bb5a3990-b3d2-431a-8245-cbf0dce34c4b/participants",
+      "status": 201,
+      "body": {
+        "participants": [
+          {
+            "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "money_enabled": true,
+            "target": {
+              "amount": 10000,
+              "currency": "NGN"
+            }
+          }
+        ]
+      },
+      "response": {
+        "data": {
+          "added": [
+            {
+              "id": "a2707514-ce5a-496a-8c7b-7d5d11f1b2f1",
+              "container_id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+              "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:24:27.201053+00:00",
+              "added_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb"
+            }
+          ],
+          "skipped_already_present": 0,
+          "skipped_invalid_member": 0
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers/bb5a3990-b3d2-431a-8245-cbf0dce34c4b/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "contributor_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+        "original_amount": 10000,
+        "original_currency": "NGN",
+        "base_amount": 10000,
+        "payment_method": "bank_transfer",
+        "note": "Rent for month 1",
+        "is_crypto": false
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4d5a4665-06e0-4403-b6e8-429b33d7f273",
+            "note": "Rent for month 1",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 10000,
+            "recorded_at": "2026-12-11T05:24:27.303211+00:00",
+            "recorded_by": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "contributor_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 10000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers/bb5a3990-b3d2-431a-8245-cbf0dce34c4b/ledger/4d5a4665-06e0-4403-b6e8-429b33d7f273/confirm",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4d5a4665-06e0-4403-b6e8-429b33d7f273",
+            "workspace_id": "538ac151-9204-4752-bf6a-16ade671f8bd",
+            "container_id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "original_amount": 10000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 10000,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": null,
+            "note": "Rent for month 1",
+            "recorded_by": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "recorded_at": "2026-12-11T05:24:27.303211+00:00",
+            "confirmed_at": "2026-12-11T05:24:27.347+00:00",
+            "confirmed_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/538ac151-9204-4752-bf6a-16ade671f8bd/containers/bb5a3990-b3d2-431a-8245-cbf0dce34c4b/participants/a2707514-ce5a-496a-8c7b-7d5d11f1b2f1/cycle-targets",
+      "status": 200,
+      "response": {
+        "data": {
+          "participant": {
+            "id": "a2707514-ce5a-496a-8c7b-7d5d11f1b2f1",
+            "container_id": "bb5a3990-b3d2-431a-8245-cbf0dce34c4b",
+            "workspace_member_id": "e2bdac66-0325-4cb6-92ad-99978793803d",
+            "role": null,
+            "money_enabled": true,
+            "tasks_enabled": false,
+            "notes": null,
+            "exclude_from_public": false,
+            "added_at": "2026-12-11T05:24:27.201053+00:00",
+            "added_by": "c50bf9f1-04dd-4360-b35e-ad90194291cb",
+            "display_name": "Member0 rec"
+          },
+          "cycle_targets": [
+            {
+              "cycle": {
+                "id": "e05d7d47-915e-4e9f-9bee-7639fc2e50ca",
+                "cycle_number": 1,
+                "cycle_start": "2026-10-01",
+                "cycle_end": "2026-10-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "40d43967-53fa-4086-83d4-33b209c4d321",
+                "cycle_number": 2,
+                "cycle_start": "2026-11-01",
+                "cycle_end": "2026-11-30",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "b88b6f14-2a32-4360-90db-5899c52a7fc3",
+                "cycle_number": 3,
+                "cycle_start": "2026-12-01",
+                "cycle_end": "2026-12-31",
+                "status": "open"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "ebfc5135-05fc-443f-af38-14750bad1097",
+                "cycle_number": 4,
+                "cycle_start": "2027-01-01",
+                "cycle_end": "2027-01-31",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "e97101a2-0945-46de-a383-b01414450bff",
+                "cycle_number": 5,
+                "cycle_start": "2027-02-01",
+                "cycle_end": "2027-02-28",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "c08a4397-1940-44cc-8ff8-e004b8891890",
+                "cycle_number": 6,
+                "cycle_start": "2027-03-01",
+                "cycle_end": "2027-03-31",
+                "status": "upcoming"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

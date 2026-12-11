@@ -1,0 +1,117 @@
+{
+  "summary": {
+    "dashboard": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 2,
+        "help": "Buttons must have discernible text"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "scrollable-region-focusable",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Scrollable region must have keyboard access"
+      }
+    ],
+    "ledger": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 2,
+        "help": "Buttons must have discernible text"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "select-name",
+        "impact": "critical",
+        "nodes": 1,
+        "help": "Select element must have an accessible name"
+      }
+    ],
+    "summary": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 2,
+        "help": "Buttons must have discernible text"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "payment-form-modal": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "help": "Buttons must have discernible text"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "select-name",
+        "impact": "critical",
+        "nodes": 1,
+        "help": "Select element must have an accessible name"
+      }
+    ]
+  },
+  "controls": [
+    {
+      "tag": "input",
+      "placeholder": "10000",
+      "accessibleLabel": "Amount"
+    },
+    {
+      "tag": "input",
+      "placeholder": "USD",
+      "accessibleLabel": "Currency"
+    },
+    {
+      "tag": "select",
+      "placeholder": null,
+      "accessibleLabel": ""
+    },
+    {
+      "tag": "textarea",
+      "placeholder": "Payment for…",
+      "accessibleLabel": ""
+    }
+  ],
+  "focusInDialog": true,
+  "dialogClosed": true,
+  "unnamed": 4,
+  "order": [
+    "a:Dashboard",
+    "a:Events & Pools",
+    "a:Members",
+    "a:Timeline",
+    "a:Notifications",
+    "a:Profile",
+    "button:a11y Family",
+    "button:Search members and events",
+    "button:",
+    "button:TA\nTunde1 a11y",
+    "button:Logout",
+    "main:a11y Family\n\nOverview of "
+  ]
+}

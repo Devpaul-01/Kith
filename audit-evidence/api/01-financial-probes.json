@@ -1,0 +1,3460 @@
+{
+  "run": "mxijg5un",
+  "generated_at": "2026-12-11T05:21:58.816Z",
+  "scenario": {
+    "workspaceId": "b3e4cd42-a296-48de-9f58-299a5843687b",
+    "containerId": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae"
+  },
+  "results": [
+    {
+      "id": "F1",
+      "title": "Correction of a mistyped 50,000 entry to 5,000",
+      "outcome": "DEFECT",
+      "details": {
+        "correction_status": 201,
+        "member_confirmed_paid_after_correction": 55000,
+        "member_status": "paid",
+        "expected": 5000,
+        "db_rows": [
+          {
+            "entry_type": "contribution",
+            "base_amount": "50000.00",
+            "status": "confirmed",
+            "is_correction": false
+          },
+          {
+            "entry_type": "correction",
+            "base_amount": "5000.00",
+            "status": "confirmed",
+            "is_correction": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "F2",
+      "title": "Expense (money paid OUT of the pool) is not counted as a contribution",
+      "outcome": "DEFECT",
+      "details": {
+        "expense_status": 201,
+        "admin_confirmed_paid": 20000,
+        "admin_status": "partial",
+        "container_total_confirmed": 75000
+      }
+    },
+    {
+      "id": "F3",
+      "title": "Unconfirmed 1,000,000 entry disputed then \"resolved\" as not paid must not count as paid",
+      "outcome": "DEFECT",
+      "details": {
+        "submit_status": 201,
+        "dispute_status": 201,
+        "resolve_status": 200,
+        "db_entry": {
+          "status": "resolved",
+          "confirmed_by": null,
+          "base_amount": "1000000.00"
+        },
+        "member2_confirmed_paid": 1000000,
+        "member2_status": "paid",
+        "container_total_confirmed": 1075000
+      }
+    },
+    {
+      "id": "F4",
+      "title": "Server derives/validates base_amount and currency (GBP 15 must not be booked as NGN 15; ZZZ rejected)",
+      "outcome": "DEFECT",
+      "details": {
+        "gbp15_status": 201,
+        "gbp15_db": {
+          "original_amount": "15.00",
+          "original_currency": "GBP",
+          "base_amount": "15.00"
+        },
+        "zzz_status": 201,
+        "zzz_db": {
+          "original_amount": "10.00",
+          "original_currency": "ZZZ",
+          "base_amount": "9999999.00"
+        }
+      }
+    },
+    {
+      "id": "F5",
+      "title": "Editing a pending entry 1,000 -> 500 (UI payload) updates the amount used in totals",
+      "outcome": "DEFECT",
+      "details": {
+        "patch_status": 200,
+        "db_after_edit": {
+          "original_amount": "500.00",
+          "base_amount": "1000.00"
+        }
+      }
+    },
+    {
+      "id": "F6a",
+      "title": "0.001 is rejected (otherwise stored as a 0.00 \"contribution\")",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 201,
+        "db": {
+          "original_amount": "0.00",
+          "base_amount": "0.00"
+        }
+      }
+    },
+    {
+      "id": "F6b",
+      "title": "10.555 is rejected or rounded predictably and disclosed",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 201,
+        "db": {
+          "original_amount": "10.56",
+          "base_amount": "10.56"
+        }
+      }
+    },
+    {
+      "id": "F6c",
+      "title": "1e13 returns a 4xx validation error (not 500)",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 500,
+        "response": {
+          "error": {
+            "code": "INTERNAL_ERROR",
+            "message": "Failed to create ledger entry: numeric field overflow"
+          }
+        }
+      }
+    },
+    {
+      "id": "F6d",
+      "title": "zero, negative and string amounts rejected with 4xx",
+      "outcome": "as-expected",
+      "details": {
+        "zero": 400,
+        "negative": 400,
+        "string": 400
+      }
+    },
+    {
+      "id": "F7a",
+      "title": "Sequential identical submission flagged as duplicate (409)",
+      "outcome": "as-expected",
+      "details": {
+        "first": 201,
+        "second": 409
+      }
+    },
+    {
+      "id": "F7b",
+      "title": "10 concurrent identical submissions persist exactly one entry",
+      "outcome": "as-expected",
+      "details": {
+        "statuses": [
+          409,
+          409,
+          409,
+          409,
+          201,
+          409,
+          409,
+          409,
+          409,
+          409
+        ],
+        "rows_persisted": 1
+      }
+    },
+    {
+      "id": "F7c",
+      "title": "Near-duplicate (4321.01 vs 4321) is still warned about",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 201,
+        "note": "heuristic matches exact amount only"
+      }
+    },
+    {
+      "id": "F8a",
+      "title": "Same idempotency key replayed (sequential + 10 concurrent) stores one entry",
+      "outcome": "as-expected",
+      "details": {
+        "replay": [
+          201,
+          200
+        ],
+        "concurrent_statuses": [
+          201,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200
+        ],
+        "rows": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "F8b",
+      "title": "Reusing a key with a DIFFERENT amount is rejected rather than silently returning the old entry",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 200,
+        "returned_amount": 3333
+      }
+    },
+    {
+      "id": "F8c",
+      "title": "Idempotency key that exists in ANOTHER workspace is handled cleanly",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 500,
+        "response": {
+          "error": {
+            "code": "INTERNAL_ERROR",
+            "message": "duplicate key value violates unique constraint \"ledger_entries_idempotency_key_key\""
+          }
+        }
+      }
+    },
+    {
+      "id": "F9",
+      "title": "Two admins confirming the same entry at once: exactly one succeeds",
+      "outcome": "as-expected",
+      "details": {
+        "statuses": [
+          422,
+          200
+        ],
+        "db": {
+          "status": "confirmed",
+          "confirmed_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899"
+        },
+        "audit_rows": 1,
+        "member_confirmation_notifications": 1
+      }
+    },
+    {
+      "id": "F10",
+      "title": "Admin recording a contribution for themselves is not auto-confirmed without a second admin",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 201,
+        "db": {
+          "status": "confirmed",
+          "recorded_by": "83a63139-a039-4bad-83a0-a85a11787690",
+          "confirmed_by": "83a63139-a039-4bad-83a0-a85a11787690",
+          "contributor_id": "83a63139-a039-4bad-83a0-a85a11787690"
+        }
+      }
+    },
+    {
+      "id": "F11",
+      "title": "Base currency cannot be switched (NGN -> USD) once ledger entries exist",
+      "outcome": "DEFECT",
+      "details": {
+        "status": 200,
+        "db_workspace_currency_after": "USD",
+        "total_confirmed_before": 1326234,
+        "note": "Totals are stored as bare numbers; after the switch ₦ amounts are displayed as $"
+      }
+    },
+    {
+      "id": "X1",
+      "title": "Same container, different screens",
+      "outcome": "info",
+      "details": {
+        "container_summary_total_confirmed": 1326234,
+        "container_list_total_confirmed": 1326234,
+        "dashboard_excerpt": "{\"workspace_summary\":{\"member_count\":3,\"admin_count\":2,\"proxy_count\":0},\"active_events\":[{\"id\":\"4aea2c07-7e32-4b68-94c5-a59b4276c5ae\",\"name\":\"Audit fin Pool\",\"subtitle\":null,\"event_date\":null,\"enable_money\":true,\"enable_tasks\":false,\"budget_target\":100000,\"budget_currency\":\"NGN\",\"total_confirmed_base\":1326234,\"participant_count\":3,\"days_until\":null,\"progress_pct\":1326}],\"recurring_pools\":[],\"upcoming_deadlines\":[],\"pending_confirmations\":[{\"id\":\"30ba1653-1cc4-410f-9bfc-9dbd965d33c0\",\"workspace_id\":\"b3e4cd42-a296-48de-9f58-299a5843687b\",\"container_id\":\"4aea2c07-7e32-4b68-94c5-a59b4276c5ae\",\"cycle_id\":null,\"entry_type\":\"contribution\",\"contributor_id\":\"44624aaf-897c-4d33-96ca-421ef7bc6ecb\",\"original_amount\":15,\"original_currency\":\"GBP\",\"is_crypto\":false,\"base_amount\":15,\"payment_method\":null,\"proofs\":[],\"status\":\"pending\",\"corrects_entry_id\":null,\"note\":null,\"recorded_by\":\"44624aaf-897c-4d33-96ca-421ef7bc6ecb\",\"recorded_at\":\"2026-12-11T05:21:26.268845+00:00\",\"confirmed_at\":null,\"confirmed_by\":null,\"idempotency_key\":null,\"contributor_name\":\"Member0 fin\",\"recorded_by_name\":\"Member0 fin\"},{\"id\":\"b1c5bf8c-8b21-4e62-8321-e27a6ff40158\",\"workspace_id\":\"b3e4cd42-a296-48de-9f58-299a5843687b\",\"container_id\":\"4aea2c07-7e32-4b68-94c5-a59b4276c5ae\",\"cycle_id\":null,\"entry_type\":\"contribution\",\"contributor_id\":\"44624aaf-897c-4d33-96ca-421ef7bc6ecb\",\"original_amount\":10,\"original_currency\":\"ZZZ\",\"is_crypto\":false,\"base_amount\":9999999,\"payment_method\":null,\"proofs\":[],\"status\":\"pending\",\"correc",
+        "member0_contribution_summary": {
+          "total_containers": 1,
+          "total_confirmed_count": 3,
+          "total_paid_base_currency": 56234,
+          "last_contribution_date": "2026-12-11",
+          "containers": [
+            {
+              "container_name": "Audit fin Pool",
+              "paid_base_amount": 56234,
+              "target_amount": 50000,
+              "target_currency": "NGN",
+              "status": "paid"
+            }
+          ]
+        },
+        "sql_breakdown": {
+          "contributions_confirmed": 301234,
+          "expenses": 20000,
+          "corrections": 5000,
+          "app_paid_total": 1326234
+        }
+      }
+    }
+  ],
+  "http_log": [
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+fin-admin-mxijg5un@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Ada Admin fin",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJiZjgxMzhmYS1iZTJlLTQ2M2ItODI4ZC1iNWMzMTUyZDkwNWMiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDg1LCJpYXQiOjE3OTY5NjY0ODUsImVtYWlsIjoiYXVkaXQrZmluLWFkbWluLW14aWpnNXVuQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtmaW4tYWRtaW4tbXhpamc1dW5Aa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6IkFkYSBBZG1pbiBmaW4iLCJwaG9uZV92ZXJpZmllZCI6ZmFsc2UsInByb3ZpZGVyIjoiZW1haWwiLCJzdWIiOiJiZjgxMzhmYS1iZTJlLTQ2M2ItODI4ZC1iNWMzMTUyZDkwNWMifSwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJhYWwiOiJhYWwxIiwiYW1yIjpbeyJtZXRob2QiOiJwYXNzd29yZCIsInRpbWVzdGFtcCI6MTc5Njk2NjQ4NX1dLCJzZXNzaW9uX2lkIjoiNDZiMjExNzUtNTM2My00MjMwLWI1NjYtYWIyZDdlMWY4ZjE0IiwiaXNfYW5vbnltb3VzIjpmYWxzZX0.m0GECQhqEGZ2YWYuVx-vd17XpoGWweC7n_CWtI2gPFY",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "email": "audit+fin-admin-mxijg5un@kith.test",
+            "full_name": "Ada Admin fin"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces",
+      "status": 201,
+      "body": {
+        "name": "Audit fin Family",
+        "base_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "member": {
+            "id": "83a63139-a039-4bad-83a0-a85a11787690",
+            "role": "admin",
+            "user_id": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "is_proxy": false,
+            "is_active": true,
+            "joined_at": "2026-12-11T05:21:25.346765+00:00",
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "deleted_at": null,
+            "invited_at": null,
+            "updated_at": "2026-12-11T05:21:25.346765+00:00",
+            "admin_notes": null,
+            "display_name": "Ada Admin fin",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "date_of_birth": null,
+            "invite_status": "accepted",
+            "last_active_at": null,
+            "proxy_managed_by": null,
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "last_contribution_date": null,
+            "contribution_streak_months": 0
+          },
+          "workspace": {
+            "id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "created_by": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:21:25.346765+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+fin-m0-mxijg5un@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Member0 fin",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkYTU3ZGMyMC0zMTEwLTRjNzQtYjcxOS04OGE2YTkzNDljMjAiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDg1LCJpYXQiOjE3OTY5NjY0ODUsImVtYWlsIjoiYXVkaXQrZmluLW0wLW14aWpnNXVuQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtmaW4tbTAtbXhpamc1dW5Aa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6Ik1lbWJlcjAgZmluIiwicGhvbmVfdmVyaWZpZWQiOmZhbHNlLCJwcm92aWRlciI6ImVtYWlsIiwic3ViIjoiZGE1N2RjMjAtMzExMC00Yzc0LWI3MTktODhhNmE5MzQ5YzIwIn0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTY5NjY0ODV9XSwic2Vzc2lvbl9pZCI6IjUxYjM0Yzc3LTJlNmEtNDIxNi1hNTkzLTU0NTg3YjE1ZDFmMyIsImlzX2Fub255bW91cyI6ZmFsc2V9.4wgiuXqe4hxiMSLt45bT_5EVlJ37BN7-vOOPO4oK5NY",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "da57dc20-3110-4c74-b719-88a6a9349c20",
+            "email": "audit+fin-m0-mxijg5un@kith.test",
+            "full_name": "Member0 fin"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/invites",
+      "status": 201,
+      "body": {},
+      "response": {
+        "data": {
+          "token": "19fda2fed8493ab6130d7d285596c43830fb03ab62475f8b",
+          "invite_url": "http://localhost:5173/invite/19fda2fed8493ab6130d7d285596c43830fb03ab62475f8b",
+          "expires_at": "2026-12-18T05:21:25.486Z"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/invites/19fda2fed8493ab6130d7d285596c43830fb03ab62475f8b/accept",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "created_by": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:21:25.346765+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          },
+          "member": {
+            "id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "user_id": "da57dc20-3110-4c74-b719-88a6a9349c20",
+            "role": "member",
+            "display_name": "Member0 fin",
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "date_of_birth": null,
+            "is_proxy": false,
+            "proxy_managed_by": null,
+            "admin_notes": null,
+            "invite_status": "accepted",
+            "invited_at": "2026-12-11T05:21:25.524+00:00",
+            "joined_at": "2026-12-11T05:21:25.524+00:00",
+            "last_active_at": null,
+            "contribution_streak_months": 0,
+            "last_contribution_date": null,
+            "is_active": true,
+            "created_at": "2026-12-11T05:21:25.52567+00:00",
+            "updated_at": "2026-12-11T05:21:25.52567+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+fin-m1-mxijg5un@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Member1 fin",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjY3ZDU5NS0yMGUzLTRlOTItYmFkYS0yZmMzNDg5MGMyNmEiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDg1LCJpYXQiOjE3OTY5NjY0ODUsImVtYWlsIjoiYXVkaXQrZmluLW0xLW14aWpnNXVuQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtmaW4tbTEtbXhpamc1dW5Aa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6Ik1lbWJlcjEgZmluIiwicGhvbmVfdmVyaWZpZWQiOmZhbHNlLCJwcm92aWRlciI6ImVtYWlsIiwic3ViIjoiYWY2N2Q1OTUtMjBlMy00ZTkyLWJhZGEtMmZjMzQ4OTBjMjZhIn0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTY5NjY0ODV9XSwic2Vzc2lvbl9pZCI6IjI2YmI1YjUxLTg2NDUtNGRlZC1hODRhLWFlYzRkNzg3ZDM0ZSIsImlzX2Fub255bW91cyI6ZmFsc2V9.fNPeJjKz-_qVnAnSGSzNzCnl0_oXcgi_WY0v7-w8aNc",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "af67d595-20e3-4e92-bada-2fc34890c26a",
+            "email": "audit+fin-m1-mxijg5un@kith.test",
+            "full_name": "Member1 fin"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/invites",
+      "status": 201,
+      "body": {},
+      "response": {
+        "data": {
+          "token": "b08b53c2466d44ab992c30d848bf3a092a66792af9a709c5",
+          "invite_url": "http://localhost:5173/invite/b08b53c2466d44ab992c30d848bf3a092a66792af9a709c5",
+          "expires_at": "2026-12-18T05:21:25.652Z"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/invites/b08b53c2466d44ab992c30d848bf3a092a66792af9a709c5/accept",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "created_by": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:21:25.346765+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          },
+          "member": {
+            "id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "user_id": "af67d595-20e3-4e92-bada-2fc34890c26a",
+            "role": "member",
+            "display_name": "Member1 fin",
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "date_of_birth": null,
+            "is_proxy": false,
+            "proxy_managed_by": null,
+            "admin_notes": null,
+            "invite_status": "accepted",
+            "invited_at": "2026-12-11T05:21:25.685+00:00",
+            "joined_at": "2026-12-11T05:21:25.685+00:00",
+            "last_active_at": null,
+            "contribution_streak_months": 0,
+            "last_contribution_date": null,
+            "is_active": true,
+            "created_at": "2026-12-11T05:21:25.68889+00:00",
+            "updated_at": "2026-12-11T05:21:25.68889+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers",
+      "status": 201,
+      "body": {
+        "name": "Audit fin Pool",
+        "container_type": "event",
+        "enable_money": true,
+        "budget_target": 100000,
+        "budget_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Pool",
+            "subtitle": null,
+            "description": null,
+            "cover_photos": [],
+            "container_type": "event",
+            "enable_money": true,
+            "enable_tasks": false,
+            "event_date": null,
+            "event_type": null,
+            "event_type_category": "other",
+            "recurrence_cadence": null,
+            "recurrence_days": null,
+            "recurrence_start": null,
+            "recurrence_end": null,
+            "carry_forward_unpaid": false,
+            "auto_generate_cycles": true,
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "public_token": null,
+            "public_show_names": true,
+            "status": "active",
+            "outcome_details": null,
+            "outcome_files": [],
+            "converted_from_id": null,
+            "created_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "created_at": "2026-12-11T05:21:25.741938+00:00",
+            "updated_at": "2026-12-11T05:21:25.741938+00:00",
+            "completed_at": null,
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/members",
+      "status": 200,
+      "response": {
+        "data": {
+          "members": [
+            {
+              "id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "user_id": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+              "role": "admin",
+              "display_name": "Ada Admin fin",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": null,
+              "joined_at": "2026-12-11T05:21:25.346765+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:21:25.346765+00:00",
+              "updated_at": "2026-12-11T05:21:25.346765+00:00",
+              "deleted_at": null,
+              "email": "audit+fin-admin-mxijg5un@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            },
+            {
+              "id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "user_id": "da57dc20-3110-4c74-b719-88a6a9349c20",
+              "role": "member",
+              "display_name": "Member0 fin",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": "2026-12-11T05:21:25.524+00:00",
+              "joined_at": "2026-12-11T05:21:25.524+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:21:25.52567+00:00",
+              "updated_at": "2026-12-11T05:21:25.52567+00:00",
+              "deleted_at": null,
+              "email": "audit+fin-m0-mxijg5un@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            },
+            {
+              "id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "user_id": "af67d595-20e3-4e92-bada-2fc34890c26a",
+              "role": "member",
+              "display_name": "Member1 fin",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": "2026-12-11T05:21:25.685+00:00",
+              "joined_at": "2026-12-11T05:21:25.685+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:21:25.68889+00:00",
+              "updated_at": "2026-12-11T05:21:25.68889+00:00",
+              "deleted_at": null,
+              "email": "audit+fin-m1-mxijg5un@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            }
+          ],
+          "meta": {
+            "total": 3,
+            "admins_count": 1,
+            "proxy_count": 0,
+            "active_count": 3
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/participants",
+      "status": 201,
+      "body": {
+        "participants": [
+          {
+            "workspace_member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+            "money_enabled": true,
+            "target": {
+              "amount": 50000,
+              "currency": "NGN"
+            }
+          },
+          {
+            "workspace_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "money_enabled": true,
+            "target": {
+              "amount": 50000,
+              "currency": "NGN"
+            }
+          },
+          {
+            "workspace_member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "money_enabled": true,
+            "target": {
+              "amount": 50000,
+              "currency": "NGN"
+            }
+          }
+        ]
+      },
+      "response": {
+        "data": {
+          "added": [
+            {
+              "id": "ecf227a5-c529-474c-8c68-c6ac76b0f771",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "workspace_member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:21:25.806545+00:00",
+              "added_by": "83a63139-a039-4bad-83a0-a85a11787690"
+            },
+            {
+              "id": "60fb0c74-9fa1-4657-ba06-024513125b30",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "workspace_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:21:25.806545+00:00",
+              "added_by": "83a63139-a039-4bad-83a0-a85a11787690"
+            },
+            {
+              "id": "9ae35437-33f9-4e25-905c-4bf2042d3f16",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "workspace_member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:21:25.806545+00:00",
+              "added_by": "83a63139-a039-4bad-83a0-a85a11787690"
+            }
+          ],
+          "skipped_already_present": 0,
+          "skipped_invalid_member": 0
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 50000,
+        "original_currency": "NGN",
+        "base_amount": 50000,
+        "payment_method": "bank_transfer",
+        "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "64398721-cebd-4af3-ad45-11249124cb04",
+            "note": null,
+            "proofs": [],
+            "status": "confirmed",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 50000,
+            "recorded_at": "2026-12-11T05:21:25.853208+00:00",
+            "recorded_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "confirmed_at": "2026-12-11T05:21:25.851+00:00",
+            "confirmed_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 50000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/64398721-cebd-4af3-ad45-11249124cb04/add-correction",
+      "status": 201,
+      "body": {
+        "original_amount": 5000,
+        "original_currency": "NGN",
+        "base_amount": 5000,
+        "note": "Typo: member actually paid 5,000 not 50,000"
+      },
+      "response": {
+        "data": {
+          "correction_entry": {
+            "id": "762c0a0a-0dbc-44d4-a39f-6ad3d29857af",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "correction",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 5000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 5000,
+            "payment_method": null,
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": "64398721-cebd-4af3-ad45-11249124cb04",
+            "note": "Typo: member actually paid 5,000 not 50,000",
+            "recorded_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "recorded_at": "2026-12-11T05:21:25.911387+00:00",
+            "confirmed_at": "2026-12-11T05:21:25.909+00:00",
+            "confirmed_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "name": "Audit fin Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 150000,
+          "total_confirmed_base": 55000,
+          "total_pending_base": 0,
+          "progress_pct": 37,
+          "participants": [
+            {
+              "member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "display_name": "Ada Admin fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "pending",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 0,
+              "pending_paid_base": 0,
+              "outstanding_base": 50000
+            },
+            {
+              "member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "display_name": "Member0 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 55000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "display_name": "Member1 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "pending",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 0,
+              "pending_paid_base": 0,
+              "outstanding_base": 50000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "expense",
+        "original_amount": 20000,
+        "original_currency": "NGN",
+        "base_amount": 20000,
+        "payment_method": "bank_transfer",
+        "contributor_id": "83a63139-a039-4bad-83a0-a85a11787690",
+        "note": "Paid caterer from the pool"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "2e055b30-0637-494f-becc-4f7c6f0e367e",
+            "note": "Paid caterer from the pool",
+            "proofs": [],
+            "status": "confirmed",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "expense",
+            "base_amount": 20000,
+            "recorded_at": "2026-12-11T05:21:25.975782+00:00",
+            "recorded_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "confirmed_at": "2026-12-11T05:21:25.974+00:00",
+            "confirmed_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "83a63139-a039-4bad-83a0-a85a11787690",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 20000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "name": "Audit fin Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 150000,
+          "total_confirmed_base": 75000,
+          "total_pending_base": 0,
+          "progress_pct": 50,
+          "participants": [
+            {
+              "member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "display_name": "Ada Admin fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "partial",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 20000,
+              "pending_paid_base": 0,
+              "outstanding_base": 30000
+            },
+            {
+              "member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "display_name": "Member0 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 55000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "display_name": "Member1 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "pending",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 0,
+              "pending_paid_base": 0,
+              "outstanding_base": 50000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 1000000,
+        "original_currency": "NGN",
+        "base_amount": 1000000,
+        "payment_method": "bank_transfer"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4e492ac2-9f45-4e7c-bc03-622bff6c8ac7",
+            "note": null,
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 1000000,
+            "recorded_at": "2026-12-11T05:21:26.044308+00:00",
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 1000000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/4e492ac2-9f45-4e7c-bc03-622bff6c8ac7/dispute",
+      "status": 201,
+      "body": {
+        "reason": "Please look at this one"
+      },
+      "response": {
+        "data": {
+          "dispute": {
+            "id": "1ac5b39f-0e63-42c8-ac7a-c01792954841",
+            "notes": [],
+            "reason": "Please look at this one",
+            "status": "open",
+            "raised_at": "2026-12-11T05:21:26.107999+00:00",
+            "raised_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "resolved_at": null,
+            "resolved_by": null,
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "ledger_entry_id": "4e492ac2-9f45-4e7c-bc03-622bff6c8ac7",
+            "resolution_note": null
+          },
+          "entry": {
+            "id": "4e492ac2-9f45-4e7c-bc03-622bff6c8ac7",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "original_amount": 1000000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 1000000,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "disputed",
+            "corrects_entry_id": null,
+            "note": null,
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "recorded_at": "2026-12-11T05:21:26.044308+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/disputes/1ac5b39f-0e63-42c8-ac7a-c01792954841/resolve",
+      "status": 200,
+      "body": {
+        "resolution_note": "Not paid — no transfer received. Closing."
+      },
+      "response": {
+        "data": {
+          "dispute": {
+            "id": "1ac5b39f-0e63-42c8-ac7a-c01792954841",
+            "notes": [],
+            "reason": "Please look at this one",
+            "status": "resolved",
+            "raised_at": "2026-12-11T05:21:26.107999+00:00",
+            "raised_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "resolved_at": "2026-12-11T05:21:26.175+00:00",
+            "resolved_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "ledger_entry_id": "4e492ac2-9f45-4e7c-bc03-622bff6c8ac7",
+            "resolution_note": "Not paid — no transfer received. Closing."
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "name": "Audit fin Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 150000,
+          "total_confirmed_base": 1075000,
+          "total_pending_base": 0,
+          "progress_pct": 717,
+          "participants": [
+            {
+              "member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "display_name": "Ada Admin fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "partial",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 20000,
+              "pending_paid_base": 0,
+              "outstanding_base": 30000
+            },
+            {
+              "member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "display_name": "Member0 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 55000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "display_name": "Member1 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 1000000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 15,
+        "original_currency": "GBP",
+        "base_amount": 15
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "30ba1653-1cc4-410f-9bfc-9dbd965d33c0",
+            "note": null,
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 15,
+            "recorded_at": "2026-12-11T05:21:26.268845+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": null,
+            "idempotency_key": null,
+            "original_amount": 15,
+            "corrects_entry_id": null,
+            "original_currency": "GBP"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 10,
+        "original_currency": "ZZZ",
+        "base_amount": 9999999
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "b1c5bf8c-8b21-4e62-8321-e27a6ff40158",
+            "note": null,
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 9999999,
+            "recorded_at": "2026-12-11T05:21:26.313361+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": null,
+            "idempotency_key": null,
+            "original_amount": 10,
+            "corrects_entry_id": null,
+            "original_currency": "ZZZ"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 1000,
+        "original_currency": "NGN",
+        "base_amount": 1000,
+        "payment_method": "bank_transfer",
+        "note": "f5"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "3bb904eb-64ac-4911-b10d-75a20d4a63ab",
+            "note": "f5",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 1000,
+            "recorded_at": "2026-12-11T05:21:26.354564+00:00",
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 1000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/3bb904eb-64ac-4911-b10d-75a20d4a63ab",
+      "status": 200,
+      "body": {
+        "original_amount": 500,
+        "original_currency": "NGN",
+        "note": "f5 edited",
+        "payment_method": null
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "3bb904eb-64ac-4911-b10d-75a20d4a63ab",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "original_amount": 500,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 1000,
+            "payment_method": null,
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "f5 edited",
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "recorded_at": "2026-12-11T05:21:26.354564+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 0.001,
+        "original_currency": "NGN",
+        "base_amount": 0.001,
+        "payment_method": "bank_transfer",
+        "note": "tiny"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "8c5d9895-ed2e-49b8-b702-2b8fdfbf7a90",
+            "note": "tiny",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 0,
+            "recorded_at": "2026-12-11T05:21:26.421309+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 0,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 10.555,
+        "original_currency": "NGN",
+        "base_amount": 10.555,
+        "payment_method": "bank_transfer",
+        "note": "third-decimal"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "3f6265b3-7885-4dc5-94c5-a56ce70f62ed",
+            "note": "third-decimal",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 10.56,
+            "recorded_at": "2026-12-11T05:21:26.46166+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 10.56,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 500,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 10000000000000,
+        "original_currency": "NGN",
+        "base_amount": 10000000000000,
+        "payment_method": "bank_transfer",
+        "note": "huge"
+      },
+      "response": {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "Failed to create ledger entry: numeric field overflow"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 400,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 0,
+        "original_currency": "NGN",
+        "base_amount": 0,
+        "payment_method": "bank_transfer",
+        "note": "zero"
+      },
+      "response": {
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "Number must be greater than 0",
+          "field": "original_amount",
+          "details": [
+            {
+              "field": "original_amount",
+              "message": "Number must be greater than 0",
+              "code": "too_small"
+            },
+            {
+              "field": "base_amount",
+              "message": "Number must be greater than 0",
+              "code": "too_small"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 400,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": -50,
+        "original_currency": "NGN",
+        "base_amount": -50,
+        "payment_method": "bank_transfer",
+        "note": "neg"
+      },
+      "response": {
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "Number must be greater than 0",
+          "field": "original_amount",
+          "details": [
+            {
+              "field": "original_amount",
+              "message": "Number must be greater than 0",
+              "code": "too_small"
+            },
+            {
+              "field": "base_amount",
+              "message": "Number must be greater than 0",
+              "code": "too_small"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 400,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": "100",
+        "original_currency": "NGN",
+        "base_amount": "100",
+        "payment_method": "bank_transfer",
+        "note": "string"
+      },
+      "response": {
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "Expected number, received string",
+          "field": "original_amount",
+          "details": [
+            {
+              "field": "original_amount",
+              "message": "Expected number, received string",
+              "code": "invalid_type"
+            },
+            {
+              "field": "base_amount",
+              "message": "Expected number, received string",
+              "code": "invalid_type"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 7777,
+        "original_currency": "NGN",
+        "base_amount": 7777,
+        "payment_method": "bank_transfer",
+        "note": "dup"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "6d423a14-1371-4ba8-a6f1-eca450cce7e8",
+            "note": "dup",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 7777,
+            "recorded_at": "2026-12-11T05:21:26.572038+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 7777,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 7777,
+        "original_currency": "NGN",
+        "base_amount": 7777,
+        "payment_method": "bank_transfer",
+        "note": "dup"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "6d423a14-1371-4ba8-a6f1-eca450cce7e8"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2",
+            "note": "burst",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 4321,
+            "recorded_at": "2026-12-11T05:21:26.744041+00:00",
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 4321,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 409,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321,
+        "original_currency": "NGN",
+        "base_amount": 4321,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.",
+          "details": {
+            "existing_entry_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 4321.01,
+        "original_currency": "NGN",
+        "base_amount": 4321.01,
+        "payment_method": "bank_transfer",
+        "note": "burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "869d5215-8866-4aa1-95d8-724a181b8592",
+            "note": "burst",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 4321.01,
+            "recorded_at": "2026-12-11T05:21:26.85279+00:00",
+            "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 4321.01,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 3333,
+        "original_currency": "NGN",
+        "base_amount": 3333,
+        "payment_method": "bank_transfer",
+        "note": "idem"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "a851f1d6-b68c-4529-b9b5-1430a4f8aef2",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 3333,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 3333,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:26.906867+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-1796966486888"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 3333,
+        "original_currency": "NGN",
+        "base_amount": 3333,
+        "payment_method": "bank_transfer",
+        "note": "idem"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "a851f1d6-b68c-4529-b9b5-1430a4f8aef2",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 3333,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 3333,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:26.906867+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-1796966486888"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 9999,
+        "original_currency": "NGN",
+        "base_amount": 9999,
+        "payment_method": "bank_transfer",
+        "note": "idem-different-payload"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "a851f1d6-b68c-4529-b9b5-1430a4f8aef2",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 3333,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 3333,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:26.906867+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-1796966486888"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 200,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          },
+          "idempotent": true
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 2222,
+        "original_currency": "NGN",
+        "base_amount": 2222,
+        "payment_method": "bank_transfer",
+        "note": "idem-burst"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 2222,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 2222,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "pending",
+            "corrects_entry_id": null,
+            "note": "idem-burst",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "idempotency_key": "audit-burst-1796966486962"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+fin-other-admin-mxijg5un@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Ada Admin fin-other",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NjdlYmE3Yi0xYjNhLTRmZDItODA3MC0yY2E5ODc1NDg4MjciLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDg3LCJpYXQiOjE3OTY5NjY0ODcsImVtYWlsIjoiYXVkaXQrZmluLW90aGVyLWFkbWluLW14aWpnNXVuQGtpdGgudGVzdCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWwiOiJhdWRpdCtmaW4tb3RoZXItYWRtaW4tbXhpamc1dW5Aa2l0aC50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6IkFkYSBBZG1pbiBmaW4tb3RoZXIiLCJwaG9uZV92ZXJpZmllZCI6ZmFsc2UsInByb3ZpZGVyIjoiZW1haWwiLCJzdWIiOiI2NjdlYmE3Yi0xYjNhLTRmZDItODA3MC0yY2E5ODc1NDg4MjcifSwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJhYWwiOiJhYWwxIiwiYW1yIjpbeyJtZXRob2QiOiJwYXNzd29yZCIsInRpbWVzdGFtcCI6MTc5Njk2NjQ4N31dLCJzZXNzaW9uX2lkIjoiMjdmMTk1MTQtZGRlMy00MjJkLWFkYjEtM2RlMDkzNThhMzlhIiwiaXNfYW5vbnltb3VzIjpmYWxzZX0.S4CsSiMNuV6HLX6bU3B0pDsqxGV6d4c3V8DJDFtnkIQ",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "667eba7b-1b3a-4fd2-8070-2ca987548827",
+            "email": "audit+fin-other-admin-mxijg5un@kith.test",
+            "full_name": "Ada Admin fin-other"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces",
+      "status": 201,
+      "body": {
+        "name": "Audit fin-other Family",
+        "base_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "member": {
+            "id": "8205b7a3-908c-49a7-8bed-2228bf028d7e",
+            "role": "admin",
+            "user_id": "667eba7b-1b3a-4fd2-8070-2ca987548827",
+            "is_proxy": false,
+            "is_active": true,
+            "joined_at": "2026-12-11T05:21:27.185207+00:00",
+            "created_at": "2026-12-11T05:21:27.185207+00:00",
+            "deleted_at": null,
+            "invited_at": null,
+            "updated_at": "2026-12-11T05:21:27.185207+00:00",
+            "admin_notes": null,
+            "display_name": "Ada Admin fin-other",
+            "workspace_id": "883201bd-2c00-43c1-be4e-6a8ca561c405",
+            "date_of_birth": null,
+            "invite_status": "accepted",
+            "last_active_at": null,
+            "proxy_managed_by": null,
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "last_contribution_date": null,
+            "contribution_streak_months": 0
+          },
+          "workspace": {
+            "id": "883201bd-2c00-43c1-be4e-6a8ca561c405",
+            "name": "Audit fin-other Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:21:27.185207+00:00",
+            "created_by": "667eba7b-1b3a-4fd2-8070-2ca987548827",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:21:27.185207+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/883201bd-2c00-43c1-be4e-6a8ca561c405/containers",
+      "status": 201,
+      "body": {
+        "name": "Audit fin-other Pool",
+        "container_type": "event",
+        "enable_money": true,
+        "budget_target": 100000,
+        "budget_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "container": {
+            "id": "74191718-136c-44db-8fc1-62a1faca886d",
+            "workspace_id": "883201bd-2c00-43c1-be4e-6a8ca561c405",
+            "name": "Audit fin-other Pool",
+            "subtitle": null,
+            "description": null,
+            "cover_photos": [],
+            "container_type": "event",
+            "enable_money": true,
+            "enable_tasks": false,
+            "event_date": null,
+            "event_type": null,
+            "event_type_category": "other",
+            "recurrence_cadence": null,
+            "recurrence_days": null,
+            "recurrence_start": null,
+            "recurrence_end": null,
+            "carry_forward_unpaid": false,
+            "auto_generate_cycles": true,
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "public_token": null,
+            "public_show_names": true,
+            "status": "active",
+            "outcome_details": null,
+            "outcome_files": [],
+            "converted_from_id": null,
+            "created_by": "8205b7a3-908c-49a7-8bed-2228bf028d7e",
+            "created_at": "2026-12-11T05:21:27.203227+00:00",
+            "updated_at": "2026-12-11T05:21:27.203227+00:00",
+            "completed_at": null,
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/883201bd-2c00-43c1-be4e-6a8ca561c405/members",
+      "status": 200,
+      "response": {
+        "data": {
+          "members": [
+            {
+              "id": "8205b7a3-908c-49a7-8bed-2228bf028d7e",
+              "workspace_id": "883201bd-2c00-43c1-be4e-6a8ca561c405",
+              "user_id": "667eba7b-1b3a-4fd2-8070-2ca987548827",
+              "role": "admin",
+              "display_name": "Ada Admin fin-other",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": null,
+              "joined_at": "2026-12-11T05:21:27.185207+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:21:27.185207+00:00",
+              "updated_at": "2026-12-11T05:21:27.185207+00:00",
+              "deleted_at": null,
+              "email": "audit+fin-other-admin-mxijg5un@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            }
+          ],
+          "meta": {
+            "total": 1,
+            "admins_count": 1,
+            "proxy_count": 0,
+            "active_count": 1
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/883201bd-2c00-43c1-be4e-6a8ca561c405/containers/74191718-136c-44db-8fc1-62a1faca886d/participants",
+      "status": 201,
+      "body": {
+        "participants": [
+          {
+            "workspace_member_id": "8205b7a3-908c-49a7-8bed-2228bf028d7e",
+            "money_enabled": true
+          }
+        ]
+      },
+      "response": {
+        "data": {
+          "added": [
+            {
+              "id": "9e08b287-1e36-4812-b7c3-294974bd4593",
+              "container_id": "74191718-136c-44db-8fc1-62a1faca886d",
+              "workspace_member_id": "8205b7a3-908c-49a7-8bed-2228bf028d7e",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:21:27.259092+00:00",
+              "added_by": "8205b7a3-908c-49a7-8bed-2228bf028d7e"
+            }
+          ],
+          "skipped_already_present": 0,
+          "skipped_invalid_member": 0
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/883201bd-2c00-43c1-be4e-6a8ca561c405/containers/74191718-136c-44db-8fc1-62a1faca886d/ledger",
+      "status": 500,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 10,
+        "original_currency": "NGN",
+        "base_amount": 10,
+        "payment_method": "bank_transfer",
+        "contributor_id": "8205b7a3-908c-49a7-8bed-2228bf028d7e"
+      },
+      "response": {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "duplicate key value violates unique constraint \"ledger_entries_idempotency_key_key\""
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/members/c22bbffd-1c84-40fb-8f61-53b5c832e899",
+      "status": 200,
+      "body": {
+        "role": "admin"
+      },
+      "response": {
+        "data": {
+          "member": {
+            "id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "user_id": "af67d595-20e3-4e92-bada-2fc34890c26a",
+            "role": "admin",
+            "display_name": "Member1 fin",
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "date_of_birth": null,
+            "is_proxy": false,
+            "proxy_managed_by": null,
+            "admin_notes": null,
+            "invite_status": "accepted",
+            "invited_at": "2026-12-11T05:21:25.685+00:00",
+            "joined_at": "2026-12-11T05:21:25.685+00:00",
+            "last_active_at": null,
+            "contribution_streak_months": 0,
+            "last_contribution_date": null,
+            "is_active": true,
+            "created_at": "2026-12-11T05:21:25.68889+00:00",
+            "updated_at": "2026-12-11T05:21:27.30054+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 1234,
+        "original_currency": "NGN",
+        "base_amount": 1234,
+        "payment_method": "bank_transfer",
+        "note": "race"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51239bc4-8573-46dd-b4be-0387af070e39",
+            "note": "race",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 1234,
+            "recorded_at": "2026-12-11T05:21:58.395006+00:00",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 1234,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/51239bc4-8573-46dd-b4be-0387af070e39/confirm",
+      "status": 422,
+      "body": {},
+      "response": {
+        "error": {
+          "code": "BUSINESS_RULE_VIOLATION",
+          "message": "Only pending or proof_uploaded entries can be confirmed"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/51239bc4-8573-46dd-b4be-0387af070e39/confirm",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "entry": {
+            "id": "51239bc4-8573-46dd-b4be-0387af070e39",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "original_amount": 1234,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 1234,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": null,
+            "note": "race",
+            "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+            "recorded_at": "2026-12-11T05:21:58.395006+00:00",
+            "confirmed_at": "2026-12-11T05:21:58.505+00:00",
+            "confirmed_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "original_amount": 250000,
+        "original_currency": "NGN",
+        "base_amount": 250000,
+        "payment_method": "bank_transfer",
+        "contributor_id": "83a63139-a039-4bad-83a0-a85a11787690",
+        "note": "admin pays self"
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "f6fa0023-5666-40a4-a6b1-92c5e9f703a9",
+            "note": "admin pays self",
+            "proofs": [],
+            "status": "confirmed",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 250000,
+            "recorded_at": "2026-12-11T05:21:58.569479+00:00",
+            "recorded_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "confirmed_at": "2026-12-11T05:21:58.568+00:00",
+            "confirmed_by": "83a63139-a039-4bad-83a0-a85a11787690",
+            "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "contributor_id": "83a63139-a039-4bad-83a0-a85a11787690",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 250000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "name": "Audit fin Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 150000,
+          "total_confirmed_base": 1326234,
+          "total_pending_base": 10022998.57,
+          "progress_pct": 884,
+          "participants": [
+            {
+              "member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "display_name": "Ada Admin fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 270000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "display_name": "Member0 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 56234,
+              "pending_paid_base": 10013356.56,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "display_name": "Member1 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 1000000,
+              "pending_paid_base": 9642.01,
+              "outstanding_base": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b",
+      "status": 200,
+      "body": {
+        "base_currency": "USD"
+      },
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Family",
+            "base_currency": "USD",
+            "family_type": "extended",
+            "description": null,
+            "avatar_url": null,
+            "bank_details": {},
+            "visibility": "private",
+            "created_by": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "updated_at": "2026-12-11T05:21:58.612865+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b",
+      "status": 200,
+      "body": {
+        "base_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+            "name": "Audit fin Family",
+            "base_currency": "NGN",
+            "family_type": "extended",
+            "description": null,
+            "avatar_url": null,
+            "bank_details": {},
+            "visibility": "private",
+            "created_by": "bf8138fa-be2e-463b-828d-b5c3152d905c",
+            "created_at": "2026-12-11T05:21:25.346765+00:00",
+            "updated_at": "2026-12-11T05:21:58.629858+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+            "name": "Audit fin Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 150000,
+          "total_confirmed_base": 1326234,
+          "total_pending_base": 10022998.57,
+          "progress_pct": 884,
+          "participants": [
+            {
+              "member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "display_name": "Ada Admin fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 270000,
+              "pending_paid_base": 0,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "display_name": "Member0 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 56234,
+              "pending_paid_base": 10013356.56,
+              "outstanding_base": 0
+            },
+            {
+              "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "display_name": "Member1 fin",
+              "is_proxy": false,
+              "role": null,
+              "status": "paid",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 1000000,
+              "pending_paid_base": 9642.01,
+              "outstanding_base": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers/4aea2c07-7e32-4b68-94c5-a59b4276c5ae/ledger/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "summary": {
+            "confirmed_count": 6,
+            "confirmed_base_total": 1326234,
+            "pending_count": 10,
+            "pending_base_total": 10022998.57,
+            "disputed_count": 0,
+            "disputed_base_total": 0,
+            "total_count": 16,
+            "total_base_amount": 11349232.57
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/containers",
+      "status": 200,
+      "response": {
+        "data": {
+          "containers": [
+            {
+              "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "name": "Audit fin Pool",
+              "subtitle": null,
+              "description": null,
+              "cover_photos": [],
+              "container_type": "event",
+              "enable_money": true,
+              "enable_tasks": false,
+              "event_date": null,
+              "event_type": null,
+              "event_type_category": "other",
+              "recurrence_cadence": null,
+              "recurrence_days": null,
+              "recurrence_start": null,
+              "recurrence_end": null,
+              "carry_forward_unpaid": false,
+              "auto_generate_cycles": true,
+              "budget_target": 100000,
+              "budget_currency": "NGN",
+              "public_token": null,
+              "public_show_names": true,
+              "status": "active",
+              "outcome_details": null,
+              "outcome_files": [],
+              "converted_from_id": null,
+              "created_by": "83a63139-a039-4bad-83a0-a85a11787690",
+              "created_at": "2026-12-11T05:21:25.741938+00:00",
+              "updated_at": "2026-12-11T05:21:25.741938+00:00",
+              "completed_at": null,
+              "deleted_at": null,
+              "participant_count": 3,
+              "total_confirmed_base": 1326234
+            }
+          ],
+          "meta": {
+            "total": 1,
+            "active_count": 1
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/dashboard",
+      "status": 200,
+      "response": {
+        "data": {
+          "workspace_summary": {
+            "member_count": 3,
+            "admin_count": 2,
+            "proxy_count": 0
+          },
+          "active_events": [
+            {
+              "id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "name": "Audit fin Pool",
+              "subtitle": null,
+              "event_date": null,
+              "enable_money": true,
+              "enable_tasks": false,
+              "budget_target": 100000,
+              "budget_currency": "NGN",
+              "total_confirmed_base": 1326234,
+              "participant_count": 3,
+              "days_until": null,
+              "progress_pct": 1326
+            }
+          ],
+          "recurring_pools": [],
+          "upcoming_deadlines": [],
+          "pending_confirmations": [
+            {
+              "id": "30ba1653-1cc4-410f-9bfc-9dbd965d33c0",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 15,
+              "original_currency": "GBP",
+              "is_crypto": false,
+              "base_amount": 15,
+              "payment_method": null,
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": null,
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.268845+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "b1c5bf8c-8b21-4e62-8321-e27a6ff40158",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 10,
+              "original_currency": "ZZZ",
+              "is_crypto": false,
+              "base_amount": 9999999,
+              "payment_method": null,
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": null,
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.313361+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "3bb904eb-64ac-4911-b10d-75a20d4a63ab",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "original_amount": 500,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 1000,
+              "payment_method": null,
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "f5 edited",
+              "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "recorded_at": "2026-12-11T05:21:26.354564+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member1 fin",
+              "recorded_by_name": "Member1 fin"
+            },
+            {
+              "id": "8c5d9895-ed2e-49b8-b702-2b8fdfbf7a90",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 0,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 0,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "tiny",
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.421309+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "3f6265b3-7885-4dc5-94c5-a56ce70f62ed",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 10.56,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 10.56,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "third-decimal",
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.46166+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "6d423a14-1371-4ba8-a6f1-eca450cce7e8",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 7777,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 7777,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "dup",
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.572038+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "original_amount": 4321,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 4321,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "burst",
+              "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "recorded_at": "2026-12-11T05:21:26.744041+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member1 fin",
+              "recorded_by_name": "Member1 fin"
+            },
+            {
+              "id": "869d5215-8866-4aa1-95d8-724a181b8592",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "original_amount": 4321.01,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 4321.01,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "burst",
+              "recorded_by": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "recorded_at": "2026-12-11T05:21:26.85279+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": null,
+              "contributor_name": "Member1 fin",
+              "recorded_by_name": "Member1 fin"
+            },
+            {
+              "id": "a851f1d6-b68c-4529-b9b5-1430a4f8aef2",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 3333,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 3333,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "idem",
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:26.906867+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": "audit-1796966486888",
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            },
+            {
+              "id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+              "workspace_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "container_id": "4aea2c07-7e32-4b68-94c5-a59b4276c5ae",
+              "cycle_id": null,
+              "entry_type": "contribution",
+              "contributor_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "original_amount": 2222,
+              "original_currency": "NGN",
+              "is_crypto": false,
+              "base_amount": 2222,
+              "payment_method": "bank_transfer",
+              "proofs": [],
+              "status": "pending",
+              "corrects_entry_id": null,
+              "note": "idem-burst",
+              "recorded_by": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "recorded_at": "2026-12-11T05:21:27.046106+00:00",
+              "confirmed_at": null,
+              "confirmed_by": null,
+              "idempotency_key": "audit-burst-1796966486962",
+              "contributor_name": "Member0 fin",
+              "recorded_by_name": "Member0 fin"
+            }
+          ],
+          "recent_activity": [
+            {
+              "action": "workspace.settings_changed",
+              "target_type": "workspace",
+              "target_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "metadata": {
+                "fields": [
+                  "base_currency"
+                ]
+              },
+              "created_at": "2026-12-11T05:21:58.633009+00:00",
+              "actor_member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "actor_name": "Ada Admin fin",
+              "description": "changed base_currency"
+            },
+            {
+              "action": "workspace.settings_changed",
+              "target_type": "workspace",
+              "target_id": "b3e4cd42-a296-48de-9f58-299a5843687b",
+              "metadata": {
+                "fields": [
+                  "base_currency"
+                ]
+              },
+              "created_at": "2026-12-11T05:21:58.616509+00:00",
+              "actor_member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "actor_name": "Ada Admin fin",
+              "description": "changed base_currency"
+            },
+            {
+              "action": "ledger.confirmed",
+              "target_type": "ledger_entry",
+              "target_id": "f6fa0023-5666-40a4-a6b1-92c5e9f703a9",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:58.573851+00:00",
+              "actor_member_id": "83a63139-a039-4bad-83a0-a85a11787690",
+              "actor_name": "Ada Admin fin",
+              "description": "confirmed a contribution"
+            },
+            {
+              "action": "ledger.confirmed",
+              "target_type": "ledger_entry",
+              "target_id": "51239bc4-8573-46dd-b4be-0387af070e39",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:58.540522+00:00",
+              "actor_member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "actor_name": "Member1 fin",
+              "description": "confirmed a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "51239bc4-8573-46dd-b4be-0387af070e39",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:58.45494+00:00",
+              "actor_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "actor_name": "Member0 fin",
+              "description": "submitted a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "51ef7968-2ab5-47ff-8e0f-fac6d7df98d6",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:27.094371+00:00",
+              "actor_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "actor_name": "Member0 fin",
+              "description": "submitted a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "a851f1d6-b68c-4529-b9b5-1430a4f8aef2",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:26.928152+00:00",
+              "actor_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "actor_name": "Member0 fin",
+              "description": "submitted a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "869d5215-8866-4aa1-95d8-724a181b8592",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:26.88011+00:00",
+              "actor_member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "actor_name": "Member1 fin",
+              "description": "submitted a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "948d9c5d-3a5e-4e7a-888d-16cf925bcda2",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:26.816512+00:00",
+              "actor_member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+              "actor_name": "Member1 fin",
+              "description": "submitted a contribution"
+            },
+            {
+              "action": "ledger.submitted",
+              "target_type": "ledger_entry",
+              "target_id": "6d423a14-1371-4ba8-a6f1-eca450cce7e8",
+              "metadata": null,
+              "created_at": "2026-12-11T05:21:26.591575+00:00",
+              "actor_member_id": "44624aaf-897c-4d33-96ca-421ef7bc6ecb",
+              "actor_name": "Member0 fin",
+              "description": "submitted a contribution"
+            }
+          ],
+          "open_disputes_count": 0,
+          "recent_milestones": [],
+          "unread_notification_count": 15,
+          "unread_activity_count": 10,
+          "my_tasks_summary": {
+            "pending_count": 0,
+            "in_progress_count": 0,
+            "overdue_count": 0,
+            "next_due": null
+          },
+          "engagement_summary": {
+            "quiet_count": 0,
+            "inactive_count": 1,
+            "inactive_members": [
+              {
+                "member_id": "c22bbffd-1c84-40fb-8f61-53b5c832e899",
+                "display_name": "Member1 fin"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/b3e4cd42-a296-48de-9f58-299a5843687b/members/44624aaf-897c-4d33-96ca-421ef7bc6ecb/contribution-summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "total_containers": 1,
+          "total_confirmed_count": 3,
+          "total_paid_base_currency": 56234,
+          "last_contribution_date": "2026-12-11",
+          "containers": [
+            {
+              "container_name": "Audit fin Pool",
+              "paid_base_amount": 56234,
+              "target_amount": 50000,
+              "target_currency": "NGN",
+              "status": "paid"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

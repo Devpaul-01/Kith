@@ -1,0 +1,690 @@
+{
+  "run": "mxijl9c1",
+  "generated_at": "2026-12-11T05:25:26.004Z",
+  "results": [
+    {
+      "id": "R3",
+      "details": {
+        "set_target_status": 200,
+        "confirmed_paid": {
+          "total": 50000,
+          "n": 5,
+          "none_linked_to_cycle": true
+        },
+        "cycles": [
+          {
+            "n": 1,
+            "s": "2026-10-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 2,
+            "s": "2026-11-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 3,
+            "s": "2026-12-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 4,
+            "s": "2027-01-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 5,
+            "s": "2027-02-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 6,
+            "s": "2027-03-01",
+            "status": "closed",
+            "targets": null
+          },
+          {
+            "n": 7,
+            "s": "2027-04-01",
+            "status": "closed",
+            "targets": "10000.00"
+          },
+          {
+            "n": 8,
+            "s": "2027-05-01",
+            "status": "closed",
+            "targets": "20000.00,10000.00(old)"
+          },
+          {
+            "n": 9,
+            "s": "2027-06-01",
+            "status": "closed",
+            "targets": "30000.00,10000.00(old)"
+          },
+          {
+            "n": 10,
+            "s": "2027-07-01",
+            "status": "open",
+            "targets": "40000.00,10000.00(old)"
+          }
+        ],
+        "carry_forwards": [
+          {
+            "from_n": 7,
+            "to_n": 8,
+            "amount": 10000
+          },
+          {
+            "from_n": 8,
+            "to_n": 9,
+            "amount": 20000
+          },
+          {
+            "from_n": 9,
+            "to_n": 10,
+            "amount": 30000
+          }
+        ],
+        "member_notifications": [
+          {
+            "type": "carry_forward_applied",
+            "body": "A 10000.00 NGN unpaid balance from the last cycle was added to your target for 268848a8-34e9-45fd-8131-898720146c85"
+          },
+          {
+            "type": "carry_forward_applied",
+            "body": "A 30000.00 NGN unpaid balance from the last cycle was added to your target for 268848a8-34e9-45fd-8131-898720146c85"
+          },
+          {
+            "type": "carry_forward_applied",
+            "body": "A 20000.00 NGN unpaid balance from the last cycle was added to your target for 268848a8-34e9-45fd-8131-898720146c85"
+          }
+        ],
+        "cycle_targets_api": [
+          {
+            "n": 1,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 2,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 3,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 4,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 5,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 6,
+            "target": null,
+            "paid": 0,
+            "status": "skipped"
+          },
+          {
+            "n": 7,
+            "target": {
+              "id": "4993f3ea-5db9-42c4-a81a-ba3f736ab4c3",
+              "amount": 10000,
+              "currency": "NGN"
+            },
+            "paid": 0,
+            "status": "overdue"
+          },
+          {
+            "n": 8,
+            "target": {
+              "id": "cee68862-20fd-48d7-885c-22d5b4c75abd",
+              "amount": 20000,
+              "currency": "NGN"
+            },
+            "paid": 0,
+            "status": "overdue"
+          },
+          {
+            "n": 9,
+            "target": {
+              "id": "db853b59-9bc5-49da-ba42-1bfef77913be",
+              "amount": 30000,
+              "currency": "NGN"
+            },
+            "paid": 0,
+            "status": "overdue"
+          },
+          {
+            "n": 10,
+            "target": {
+              "id": "beaad22a-ab95-491c-abdf-7c3e04ca4931",
+              "amount": 40000,
+              "currency": "NGN"
+            },
+            "paid": 0,
+            "status": "pending"
+          }
+        ]
+      }
+    }
+  ],
+  "http_log": [
+    {
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 200,
+      "body": {
+        "email": "audit+rec2-admin-mxijkozu@kith.test",
+        "password": "AuditPass123"
+      },
+      "response": {
+        "data": {
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZjMyNzQ1Ni1jMGYxLTQ4MDAtYjQxZi05YmM2MGNhZmEyNjEiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMzIzLCJpYXQiOjE3OTY5NjY3MjMsImVtYWlsIjoiYXVkaXQrcmVjMi1hZG1pbi1teGlqa296dUBraXRoLnRlc3QiLCJwaG9uZSI6IiIsImFwcF9tZXRhZGF0YSI6eyJwcm92aWRlciI6ImVtYWlsIiwicHJvdmlkZXJzIjpbImVtYWlsIl19LCJ1c2VyX21ldGFkYXRhIjp7ImVtYWlsIjoiYXVkaXQrcmVjMi1hZG1pbi1teGlqa296dUBraXRoLnRlc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZnVsbF9uYW1lIjoiQWRhIEFkbWluIHJlYzIiLCJwaG9uZV92ZXJpZmllZCI6ZmFsc2UsInByb3ZpZGVyIjoiZW1haWwiLCJzdWIiOiJkZjMyNzQ1Ni1jMGYxLTQ4MDAtYjQxZi05YmM2MGNhZmEyNjEifSwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJhYWwiOiJhYWwxIiwiYW1yIjpbeyJtZXRob2QiOiJwYXNzd29yZCIsInRpbWVzdGFtcCI6MTc5Njk2NjcyM31dLCJzZXNzaW9uX2lkIjoiM2JjOGMzNjgtZDY1Mi00ZWI2LWIwMDYtOTZmMzRiM2Y3YjM5IiwiaXNfYW5vbnltb3VzIjpmYWxzZX0.JjVd9wqiAM3_ndlKSY-u4P5cvpJ4tGCWBeKwOaNW6ok",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "df327456-c0f1-4800-b41f-9bc60cafa261",
+            "email": "audit+rec2-admin-mxijkozu@kith.test",
+            "full_name": "Ada Admin rec2",
+            "bio": null,
+            "country_of_residence": "Nigeria",
+            "timezone": "UTC",
+            "preferred_language": "en",
+            "avatar_url": null,
+            "auth_provider": "email",
+            "push_token": null,
+            "push_token_platform": null,
+            "push_enabled": false,
+            "email_digest_enabled": true,
+            "created_at": "2026-12-11T05:24:56.691882+00:00",
+            "updated_at": "2026-12-11T05:24:56.706945+00:00",
+            "last_seen_at": "2026-12-11T05:24:56.705+00:00",
+            "deleted_at": null
+          },
+          "memberships": [
+            {
+              "member_id": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+              "role": "admin",
+              "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+              "display_name": "Ada Admin rec2",
+              "workspace_name": "Audit rec2 Family",
+              "base_currency": "NGN"
+            }
+          ],
+          "profile_setup_required": false
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 200,
+      "body": {
+        "email": "audit+rec2-m0-mxijkozu@kith.test",
+        "password": "AuditPass123"
+      },
+      "response": {
+        "data": {
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlMmM4MWYyMi0xNjRhLTQ1ZjEtYjkxYS03ZGI3MGJiOTdkYmYiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMzIzLCJpYXQiOjE3OTY5NjY3MjMsImVtYWlsIjoiYXVkaXQrcmVjMi1tMC1teGlqa296dUBraXRoLnRlc3QiLCJwaG9uZSI6IiIsImFwcF9tZXRhZGF0YSI6eyJwcm92aWRlciI6ImVtYWlsIiwicHJvdmlkZXJzIjpbImVtYWlsIl19LCJ1c2VyX21ldGFkYXRhIjp7ImVtYWlsIjoiYXVkaXQrcmVjMi1tMC1teGlqa296dUBraXRoLnRlc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZnVsbF9uYW1lIjoiTWVtYmVyMCByZWMyIiwicGhvbmVfdmVyaWZpZWQiOmZhbHNlLCJwcm92aWRlciI6ImVtYWlsIiwic3ViIjoiZTJjODFmMjItMTY0YS00NWYxLWI5MWEtN2RiNzBiYjk3ZGJmIn0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTY5NjY3MjN9XSwic2Vzc2lvbl9pZCI6IjUyYTg5YWEzLTQwZDctNDBhMi04NWIyLThmOTllZjVkZDI2NCIsImlzX2Fub255bW91cyI6ZmFsc2V9.lxEFVWaAzf4cy_bbz4en1BFsMU7DfpvDcRgkbWtmnHE",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "e2c81f22-164a-45f1-b91a-7db70bb97dbf",
+            "email": "audit+rec2-m0-mxijkozu@kith.test",
+            "full_name": "Member0 rec2",
+            "bio": null,
+            "country_of_residence": "Nigeria",
+            "timezone": "UTC",
+            "preferred_language": "en",
+            "avatar_url": null,
+            "auth_provider": "email",
+            "push_token": null,
+            "push_token_platform": null,
+            "push_enabled": false,
+            "email_digest_enabled": true,
+            "created_at": "2026-12-11T05:24:56.781832+00:00",
+            "updated_at": "2026-12-11T05:24:56.808463+00:00",
+            "last_seen_at": "2026-12-11T05:24:56.806+00:00",
+            "deleted_at": null
+          },
+          "memberships": [
+            {
+              "member_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+              "role": "member",
+              "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+              "display_name": "Member0 rec2",
+              "workspace_name": "Audit rec2 Family",
+              "base_currency": "NGN"
+            }
+          ],
+          "profile_setup_required": false
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/participants/089e17b3-d7a4-47b8-a52d-2ce7b741d58a/set-target",
+      "status": 200,
+      "body": {
+        "amount": 10000,
+        "currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "target": {
+            "id": "1d748df5-8ba5-4e3f-b2ad-93852a59be0f",
+            "set_at": "2026-12-11T05:25:23.128598+00:00",
+            "set_by": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+            "cycle_id": null,
+            "due_date": null,
+            "is_current": true,
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "superseded_at": null,
+            "superseded_by": null,
+            "target_amount": 10000,
+            "target_currency": "NGN",
+            "workspace_member_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "container_participant_id": "089e17b3-d7a4-47b8-a52d-2ce7b741d58a"
+          },
+          "previous_target": null
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger?force=true",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+        "original_amount": 10000,
+        "original_currency": "NGN",
+        "base_amount": 10000,
+        "payment_method": "bank_transfer",
+        "note": "monthly 0",
+        "is_crypto": false
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4a42d3f1-8f81-4bfe-8118-9f48862f5e41",
+            "note": "monthly 0",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 10000,
+            "recorded_at": "2026-12-11T05:25:23.222073+00:00",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 10000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger/4a42d3f1-8f81-4bfe-8118-9f48862f5e41/confirm",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4a42d3f1-8f81-4bfe-8118-9f48862f5e41",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "original_amount": 10000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 10000,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": null,
+            "note": "monthly 0",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "recorded_at": "2026-12-11T05:25:23.222073+00:00",
+            "confirmed_at": "2026-12-11T05:25:23.253+00:00",
+            "confirmed_by": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger?force=true",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+        "original_amount": 10000,
+        "original_currency": "NGN",
+        "base_amount": 10000,
+        "payment_method": "bank_transfer",
+        "note": "monthly 1",
+        "is_crypto": false
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4da13069-d16a-4a9c-a70d-93cb1cc8d416",
+            "note": "monthly 1",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 10000,
+            "recorded_at": "2026-12-11T05:25:23.287471+00:00",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 10000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger/4da13069-d16a-4a9c-a70d-93cb1cc8d416/confirm",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "entry": {
+            "id": "4da13069-d16a-4a9c-a70d-93cb1cc8d416",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "original_amount": 10000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 10000,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": null,
+            "note": "monthly 1",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "recorded_at": "2026-12-11T05:25:23.287471+00:00",
+            "confirmed_at": "2026-12-11T05:25:23.314+00:00",
+            "confirmed_by": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger?force=true",
+      "status": 201,
+      "body": {
+        "entry_type": "contribution",
+        "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+        "original_amount": 10000,
+        "original_currency": "NGN",
+        "base_amount": 10000,
+        "payment_method": "bank_transfer",
+        "note": "monthly 2",
+        "is_crypto": false
+      },
+      "response": {
+        "data": {
+          "entry": {
+            "id": "37817906-b2a6-4374-82f6-6b499dbc6fef",
+            "note": "monthly 2",
+            "proofs": [],
+            "status": "pending",
+            "cycle_id": null,
+            "is_crypto": false,
+            "entry_type": "contribution",
+            "base_amount": 10000,
+            "recorded_at": "2026-12-11T05:25:23.344007+00:00",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "confirmed_at": null,
+            "confirmed_by": null,
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "payment_method": "bank_transfer",
+            "idempotency_key": null,
+            "original_amount": 10000,
+            "corrects_entry_id": null,
+            "original_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/ledger/37817906-b2a6-4374-82f6-6b499dbc6fef/confirm",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "entry": {
+            "id": "37817906-b2a6-4374-82f6-6b499dbc6fef",
+            "workspace_id": "16778f7e-97ee-432d-93ad-6a7bb94ee0f7",
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "cycle_id": null,
+            "entry_type": "contribution",
+            "contributor_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "original_amount": 10000,
+            "original_currency": "NGN",
+            "is_crypto": false,
+            "base_amount": 10000,
+            "payment_method": "bank_transfer",
+            "proofs": [],
+            "status": "confirmed",
+            "corrects_entry_id": null,
+            "note": "monthly 2",
+            "recorded_by": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "recorded_at": "2026-12-11T05:25:23.344007+00:00",
+            "confirmed_at": "2026-12-11T05:25:23.368+00:00",
+            "confirmed_by": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+            "idempotency_key": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/16778f7e-97ee-432d-93ad-6a7bb94ee0f7/containers/268848a8-34e9-45fd-8131-898720146c85/participants/089e17b3-d7a4-47b8-a52d-2ce7b741d58a/cycle-targets",
+      "status": 200,
+      "response": {
+        "data": {
+          "participant": {
+            "id": "089e17b3-d7a4-47b8-a52d-2ce7b741d58a",
+            "container_id": "268848a8-34e9-45fd-8131-898720146c85",
+            "workspace_member_id": "f9455ffa-f4dc-4dfc-b448-5060fa575444",
+            "role": null,
+            "money_enabled": true,
+            "tasks_enabled": false,
+            "notes": null,
+            "exclude_from_public": false,
+            "added_at": "2026-12-11T05:24:56.89494+00:00",
+            "added_by": "630477fe-f3c4-42c3-b858-6cfb1fa5c2f2",
+            "display_name": "Member0 rec2"
+          },
+          "cycle_targets": [
+            {
+              "cycle": {
+                "id": "cb10e18b-e2ea-4309-a6a3-4419bad574c8",
+                "cycle_number": 1,
+                "cycle_start": "2026-10-01",
+                "cycle_end": "2026-10-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "a862973a-bb67-43f2-9030-fcd320dfb234",
+                "cycle_number": 2,
+                "cycle_start": "2026-11-01",
+                "cycle_end": "2026-11-30",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "2ebe838b-b01f-4acb-ba90-8700025f4e41",
+                "cycle_number": 3,
+                "cycle_start": "2026-12-01",
+                "cycle_end": "2026-12-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "a7302bba-be38-4485-ae99-36b52f9b2d35",
+                "cycle_number": 4,
+                "cycle_start": "2027-01-01",
+                "cycle_end": "2027-01-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "37bfbc7b-2705-4fd2-a3f2-bafd2bdc9e39",
+                "cycle_number": 5,
+                "cycle_start": "2027-02-01",
+                "cycle_end": "2027-02-28",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "57bc0495-4457-4fbe-bcdf-c39bb185b77e",
+                "cycle_number": 6,
+                "cycle_start": "2027-03-01",
+                "cycle_end": "2027-03-31",
+                "status": "closed"
+              },
+              "target": null,
+              "confirmed_paid_base": 0,
+              "status": "skipped"
+            },
+            {
+              "cycle": {
+                "id": "d1c5b51f-570b-44c6-80e2-93168a7a4091",
+                "cycle_number": 7,
+                "cycle_start": "2027-04-01",
+                "cycle_end": "2027-04-30",
+                "status": "closed"
+              },
+              "target": {
+                "id": "4993f3ea-5db9-42c4-a81a-ba3f736ab4c3",
+                "amount": 10000,
+                "currency": "NGN"
+              },
+              "confirmed_paid_base": 0,
+              "status": "overdue"
+            },
+            {
+              "cycle": {
+                "id": "62a23b09-c062-4fe7-aaca-7f6f29436e62",
+                "cycle_number": 8,
+                "cycle_start": "2027-05-01",
+                "cycle_end": "2027-05-31",
+                "status": "closed"
+              },
+              "target": {
+                "id": "cee68862-20fd-48d7-885c-22d5b4c75abd",
+                "amount": 20000,
+                "currency": "NGN"
+              },
+              "confirmed_paid_base": 0,
+              "status": "overdue"
+            },
+            {
+              "cycle": {
+                "id": "671ced53-1c26-4f42-be0a-0464fb383f6d",
+                "cycle_number": 9,
+                "cycle_start": "2027-06-01",
+                "cycle_end": "2027-06-30",
+                "status": "closed"
+              },
+              "target": {
+                "id": "db853b59-9bc5-49da-ba42-1bfef77913be",
+                "amount": 30000,
+                "currency": "NGN"
+              },
+              "confirmed_paid_base": 0,
+              "status": "overdue"
+            },
+            {
+              "cycle": {
+                "id": "71c5e625-e603-47c5-b270-ee3e689a8777",
+                "cycle_number": 10,
+                "cycle_start": "2027-07-01",
+                "cycle_end": "2027-07-31",
+                "status": "open"
+              },
+              "target": {
+                "id": "beaad22a-ab95-491c-abdf-7c3e04ca4931",
+                "amount": 40000,
+                "currency": "NGN"
+              },
+              "confirmed_paid_base": 0,
+              "status": "pending"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

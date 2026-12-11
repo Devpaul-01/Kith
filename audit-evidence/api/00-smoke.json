@@ -1,0 +1,398 @@
+{
+  "run": "mxijf5io",
+  "generated_at": "2026-12-11T05:20:38.575Z",
+  "scenario": {
+    "workspaceId": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+    "containerId": "1c853417-9dd4-4f19-ac9c-10a92ad7daf4"
+  },
+  "http_log": [
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+smoke-admin-mxijf5io@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Ada Admin smoke",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3ZTBjZTg5Ny1iNmZkLTQwZDEtYWUyMy03MDY3MzAxMTVjZjAiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDM4LCJpYXQiOjE3OTY5NjY0MzgsImVtYWlsIjoiYXVkaXQrc21va2UtYWRtaW4tbXhpamY1aW9Aa2l0aC50ZXN0IiwicGhvbmUiOiIiLCJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJlbWFpbCIsInByb3ZpZGVycyI6WyJlbWFpbCJdfSwidXNlcl9tZXRhZGF0YSI6eyJlbWFpbCI6ImF1ZGl0K3Ntb2tlLWFkbWluLW14aWpmNWlvQGtpdGgudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJmdWxsX25hbWUiOiJBZGEgQWRtaW4gc21va2UiLCJwaG9uZV92ZXJpZmllZCI6ZmFsc2UsInByb3ZpZGVyIjoiZW1haWwiLCJzdWIiOiI3ZTBjZTg5Ny1iNmZkLTQwZDEtYWUyMy03MDY3MzAxMTVjZjAifSwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJhYWwiOiJhYWwxIiwiYW1yIjpbeyJtZXRob2QiOiJwYXNzd29yZCIsInRpbWVzdGFtcCI6MTc5Njk2NjQzOH1dLCJzZXNzaW9uX2lkIjoiNjQ1MjIwYjYtNGRlYi00ZTg4LWFkNDktZmU2Yzk4YmYxM2EzIiwiaXNfYW5vbnltb3VzIjpmYWxzZX0.76SUcHOXJGZy_EoKdBY0FtX1_GQWAj7rKnOE78Mtv7U",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "7e0ce897-b6fd-40d1-ae23-706730115cf0",
+            "email": "audit+smoke-admin-mxijf5io@kith.test",
+            "full_name": "Ada Admin smoke"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces",
+      "status": 201,
+      "body": {
+        "name": "Audit smoke Family",
+        "base_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "member": {
+            "id": "0faab009-60ae-4294-8040-57714e288b49",
+            "role": "admin",
+            "user_id": "7e0ce897-b6fd-40d1-ae23-706730115cf0",
+            "is_proxy": false,
+            "is_active": true,
+            "joined_at": "2026-12-11T05:20:38.274498+00:00",
+            "created_at": "2026-12-11T05:20:38.274498+00:00",
+            "deleted_at": null,
+            "invited_at": null,
+            "updated_at": "2026-12-11T05:20:38.274498+00:00",
+            "admin_notes": null,
+            "display_name": "Ada Admin smoke",
+            "workspace_id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+            "date_of_birth": null,
+            "invite_status": "accepted",
+            "last_active_at": null,
+            "proxy_managed_by": null,
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "last_contribution_date": null,
+            "contribution_streak_months": 0
+          },
+          "workspace": {
+            "id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+            "name": "Audit smoke Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:20:38.274498+00:00",
+            "created_by": "7e0ce897-b6fd-40d1-ae23-706730115cf0",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:20:38.274498+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/signup",
+      "status": 201,
+      "body": {
+        "email": "audit+smoke-m0-mxijf5io@kith.test",
+        "password": "AuditPass123",
+        "full_name": "Member0 smoke",
+        "country_of_residence": "Nigeria"
+      },
+      "response": {
+        "data": {
+          "message": "Account created successfully.",
+          "profile_setup_required": false,
+          "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZTI3NjZkZC02YmFhLTRjOTUtYjMxMS0yNjAyMjQ0MzMxYmQiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk2OTcwMDM4LCJpYXQiOjE3OTY5NjY0MzgsImVtYWlsIjoiYXVkaXQrc21va2UtbTAtbXhpamY1aW9Aa2l0aC50ZXN0IiwicGhvbmUiOiIiLCJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJlbWFpbCIsInByb3ZpZGVycyI6WyJlbWFpbCJdfSwidXNlcl9tZXRhZGF0YSI6eyJlbWFpbCI6ImF1ZGl0K3Ntb2tlLW0wLW14aWpmNWlvQGtpdGgudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJmdWxsX25hbWUiOiJNZW1iZXIwIHNtb2tlIiwicGhvbmVfdmVyaWZpZWQiOmZhbHNlLCJwcm92aWRlciI6ImVtYWlsIiwic3ViIjoiZmUyNzY2ZGQtNmJhYS00Yzk1LWIzMTEtMjYwMjI0NDMzMWJkIn0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTY5NjY0Mzh9XSwic2Vzc2lvbl9pZCI6ImI2N2I3MDAyLWMzY2MtNDYzZS04MTNhLTAwMGU3ZDUzNjliYyIsImlzX2Fub255bW91cyI6ZmFsc2V9.pbzO03cL7FsfDUegs4YX9V9mLbzuk2xLsm03bd6wRtY",
+          "expires_in": 3600,
+          "token_type": "Bearer",
+          "user": {
+            "id": "fe2766dd-6baa-4c95-b311-2602244331bd",
+            "email": "audit+smoke-m0-mxijf5io@kith.test",
+            "full_name": "Member0 smoke"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/d1e4771a-12a1-4905-ba4b-f61af7aaaba5/invites",
+      "status": 201,
+      "body": {},
+      "response": {
+        "data": {
+          "token": "e771f7bbcb29a2e9a21afff0da75432ef705f4c97b1decac",
+          "invite_url": "http://localhost:5173/invite/e771f7bbcb29a2e9a21afff0da75432ef705f4c97b1decac",
+          "expires_at": "2026-12-18T05:20:38.402Z"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/invites/e771f7bbcb29a2e9a21afff0da75432ef705f4c97b1decac/accept",
+      "status": 200,
+      "body": {},
+      "response": {
+        "data": {
+          "workspace": {
+            "id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+            "name": "Audit smoke Family",
+            "avatar_url": null,
+            "created_at": "2026-12-11T05:20:38.274498+00:00",
+            "created_by": "7e0ce897-b6fd-40d1-ae23-706730115cf0",
+            "deleted_at": null,
+            "updated_at": "2026-12-11T05:20:38.274498+00:00",
+            "visibility": "private",
+            "description": null,
+            "family_type": "extended",
+            "bank_details": {},
+            "base_currency": "NGN"
+          },
+          "member": {
+            "id": "f9dc8410-7079-4fcf-b9c1-af0a8d09d27a",
+            "workspace_id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+            "user_id": "fe2766dd-6baa-4c95-b311-2602244331bd",
+            "role": "member",
+            "display_name": "Member0 smoke",
+            "relationship_to_head": null,
+            "relationship_category": "other",
+            "date_of_birth": null,
+            "is_proxy": false,
+            "proxy_managed_by": null,
+            "admin_notes": null,
+            "invite_status": "accepted",
+            "invited_at": "2026-12-11T05:20:38.437+00:00",
+            "joined_at": "2026-12-11T05:20:38.437+00:00",
+            "last_active_at": null,
+            "contribution_streak_months": 0,
+            "last_contribution_date": null,
+            "is_active": true,
+            "created_at": "2026-12-11T05:20:38.43954+00:00",
+            "updated_at": "2026-12-11T05:20:38.43954+00:00",
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/d1e4771a-12a1-4905-ba4b-f61af7aaaba5/containers",
+      "status": 201,
+      "body": {
+        "name": "Audit smoke Pool",
+        "container_type": "event",
+        "enable_money": true,
+        "budget_target": 100000,
+        "budget_currency": "NGN"
+      },
+      "response": {
+        "data": {
+          "container": {
+            "id": "1c853417-9dd4-4f19-ac9c-10a92ad7daf4",
+            "workspace_id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+            "name": "Audit smoke Pool",
+            "subtitle": null,
+            "description": null,
+            "cover_photos": [],
+            "container_type": "event",
+            "enable_money": true,
+            "enable_tasks": false,
+            "event_date": null,
+            "event_type": null,
+            "event_type_category": "other",
+            "recurrence_cadence": null,
+            "recurrence_days": null,
+            "recurrence_start": null,
+            "recurrence_end": null,
+            "carry_forward_unpaid": false,
+            "auto_generate_cycles": true,
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "public_token": null,
+            "public_show_names": true,
+            "status": "active",
+            "outcome_details": null,
+            "outcome_files": [],
+            "converted_from_id": null,
+            "created_by": "0faab009-60ae-4294-8040-57714e288b49",
+            "created_at": "2026-12-11T05:20:38.478552+00:00",
+            "updated_at": "2026-12-11T05:20:38.478552+00:00",
+            "completed_at": null,
+            "deleted_at": null
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/d1e4771a-12a1-4905-ba4b-f61af7aaaba5/members",
+      "status": 200,
+      "response": {
+        "data": {
+          "members": [
+            {
+              "id": "0faab009-60ae-4294-8040-57714e288b49",
+              "workspace_id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+              "user_id": "7e0ce897-b6fd-40d1-ae23-706730115cf0",
+              "role": "admin",
+              "display_name": "Ada Admin smoke",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": null,
+              "joined_at": "2026-12-11T05:20:38.274498+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:20:38.274498+00:00",
+              "updated_at": "2026-12-11T05:20:38.274498+00:00",
+              "deleted_at": null,
+              "email": "audit+smoke-admin-mxijf5io@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            },
+            {
+              "id": "f9dc8410-7079-4fcf-b9c1-af0a8d09d27a",
+              "workspace_id": "d1e4771a-12a1-4905-ba4b-f61af7aaaba5",
+              "user_id": "fe2766dd-6baa-4c95-b311-2602244331bd",
+              "role": "member",
+              "display_name": "Member0 smoke",
+              "relationship_to_head": null,
+              "relationship_category": "other",
+              "date_of_birth": null,
+              "is_proxy": false,
+              "proxy_managed_by": null,
+              "admin_notes": null,
+              "invite_status": "accepted",
+              "invited_at": "2026-12-11T05:20:38.437+00:00",
+              "joined_at": "2026-12-11T05:20:38.437+00:00",
+              "last_active_at": null,
+              "contribution_streak_months": 0,
+              "last_contribution_date": null,
+              "is_active": true,
+              "created_at": "2026-12-11T05:20:38.43954+00:00",
+              "updated_at": "2026-12-11T05:20:38.43954+00:00",
+              "deleted_at": null,
+              "email": "audit+smoke-m0-mxijf5io@kith.test",
+              "country_of_residence": "Nigeria",
+              "timezone": "UTC"
+            }
+          ],
+          "meta": {
+            "total": 2,
+            "admins_count": 1,
+            "proxy_count": 0,
+            "active_count": 2
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/d1e4771a-12a1-4905-ba4b-f61af7aaaba5/containers/1c853417-9dd4-4f19-ac9c-10a92ad7daf4/participants",
+      "status": 201,
+      "body": {
+        "participants": [
+          {
+            "workspace_member_id": "0faab009-60ae-4294-8040-57714e288b49",
+            "money_enabled": true,
+            "target": {
+              "amount": 50000,
+              "currency": "NGN"
+            }
+          },
+          {
+            "workspace_member_id": "f9dc8410-7079-4fcf-b9c1-af0a8d09d27a",
+            "money_enabled": true,
+            "target": {
+              "amount": 50000,
+              "currency": "NGN"
+            }
+          }
+        ]
+      },
+      "response": {
+        "data": {
+          "added": [
+            {
+              "id": "d53947c4-0f7a-405a-be33-4a7f6847c57b",
+              "container_id": "1c853417-9dd4-4f19-ac9c-10a92ad7daf4",
+              "workspace_member_id": "0faab009-60ae-4294-8040-57714e288b49",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:20:38.533212+00:00",
+              "added_by": "0faab009-60ae-4294-8040-57714e288b49"
+            },
+            {
+              "id": "b1e36c94-46ea-44cd-8b89-42da23602de7",
+              "container_id": "1c853417-9dd4-4f19-ac9c-10a92ad7daf4",
+              "workspace_member_id": "f9dc8410-7079-4fcf-b9c1-af0a8d09d27a",
+              "role": null,
+              "money_enabled": true,
+              "tasks_enabled": false,
+              "notes": null,
+              "exclude_from_public": false,
+              "added_at": "2026-12-11T05:20:38.533212+00:00",
+              "added_by": "0faab009-60ae-4294-8040-57714e288b49"
+            }
+          ],
+          "skipped_already_present": 0,
+          "skipped_invalid_member": 0
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/d1e4771a-12a1-4905-ba4b-f61af7aaaba5/containers/1c853417-9dd4-4f19-ac9c-10a92ad7daf4/summary",
+      "status": 200,
+      "response": {
+        "data": {
+          "container": {
+            "id": "1c853417-9dd4-4f19-ac9c-10a92ad7daf4",
+            "name": "Audit smoke Pool",
+            "status": "active",
+            "budget_target": 100000,
+            "budget_currency": "NGN",
+            "enable_money": true
+          },
+          "total_expected_base": 100000,
+          "total_confirmed_base": 0,
+          "total_pending_base": 0,
+          "progress_pct": 0,
+          "participants": [
+            {
+              "member_id": "0faab009-60ae-4294-8040-57714e288b49",
+              "display_name": "Ada Admin smoke",
+              "is_proxy": false,
+              "role": null,
+              "status": "pending",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 0,
+              "pending_paid_base": 0,
+              "outstanding_base": 50000
+            },
+            {
+              "member_id": "f9dc8410-7079-4fcf-b9c1-af0a8d09d27a",
+              "display_name": "Member0 smoke",
+              "is_proxy": false,
+              "role": null,
+              "status": "pending",
+              "current_target": {
+                "amount": 50000,
+                "currency": "NGN",
+                "due_date": null
+              },
+              "confirmed_paid_base": 0,
+              "pending_paid_base": 0,
+              "outstanding_base": 50000
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
