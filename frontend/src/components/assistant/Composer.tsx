@@ -88,31 +88,36 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-1 sm:px-6">
-      {reason && <p className="mb-1.5 text-xs text-text-secondary" data-testid="assistant-composer-reason">{reason}</p>}
+    <div className="mx-auto w-full max-w-3xl px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2 sm:px-6">
+      {reason && <p className="mb-1.5 px-2 text-xs leading-5 text-text-secondary" data-testid="assistant-composer-reason">{reason}</p>}
       <form onSubmit={(event) => { event.preventDefault(); send(); }}
-        className="flex items-end gap-2 rounded-2xl border border-border bg-surface-card p-2 shadow-card focus-within:ring-2 focus-within:ring-primary/30">
+        className="flex items-end gap-2 rounded-[20px] border border-slate-300/70 bg-surface-card p-1.5 pl-2 shadow-[0_1px_2px_rgb(15_23_42/0.04),0_6px_20px_-10px_rgb(15_23_42/0.16)] transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:shadow-[0_0_0_4px_rgb(37_99_235/0.10),0_6px_20px_-10px_rgb(15_23_42/0.16)]">
         <textarea ref={field} id="assistant-composer" rows={1} value={draft} aria-label="Message the assistant"
           placeholder="Ask about your workspace" data-testid="assistant-input"
           onChange={(event) => useAgentTurnStore.getState().setDraft(key, event.target.value)} onKeyDown={onKeyDown}
-          className="max-h-[220px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base leading-6 text-text-primary placeholder:text-slate-500 focus:outline-none lg:text-sm lg:leading-6" />
+          className="max-h-[220px] min-h-[44px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base leading-6 text-text-primary placeholder:text-slate-500 focus:outline-none lg:min-h-[40px] lg:py-2 lg:text-[15px] lg:leading-6" />
         {liveHere ? (
           <button type="button" aria-label="Stop reply" onClick={() => useAgentTurnStore.getState().stop()}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] bg-primary text-white transition-colors hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 lg:h-10 lg:w-10">
             <Square size={14} fill="currentColor" aria-hidden="true" />
           </button>
         ) : (
           <button type="submit" aria-label="Send message" disabled={!sendable}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] bg-primary text-white transition-colors hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 lg:h-10 lg:w-10 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">
             <ArrowUp size={18} aria-hidden="true" />
           </button>
         )}
       </form>
-      {draft.length >= AGENT_LIMITS.counterFrom && (
-        <p className={cn('mt-1 text-right text-xs tabular-nums', tooLong ? 'text-danger' : 'text-text-secondary')} data-testid="assistant-counter">
-          {length.toLocaleString('en-US')} / {AGENT_LIMITS.messageChars.toLocaleString('en-US')}
+      <div className="flex items-center justify-between gap-3 px-2 pt-1 text-xs text-text-secondary empty:hidden sm:min-h-[20px]">
+        <p className="hidden truncate sm:[@media(pointer:fine)]:block">
+          {liveHere ? 'Esc stops the reply' : 'Enter to send, Shift + Enter for a new line'}
         </p>
-      )}
+        {draft.length >= AGENT_LIMITS.counterFrom && (
+          <p className={cn('ml-auto tabular-nums', tooLong && 'font-medium text-danger')} data-testid="assistant-counter">
+            {length.toLocaleString('en-US')} / {AGENT_LIMITS.messageChars.toLocaleString('en-US')}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
