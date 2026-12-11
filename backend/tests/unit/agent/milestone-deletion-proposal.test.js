@@ -75,6 +75,14 @@ it.each([context(), null, inactiveAdmin()])('denies non-admin or invalid context
   expect(milestones.deleteReviewedMilestone).not.toHaveBeenCalled();
 });
 
+it('re-verifies the current admin when the card is drafted, before reading or storing anything', async () => {
+  members.getActiveMembership.mockResolvedValue(adminMember({ role: 'member' }));
+  await expect(create()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(milestones.getMilestoneDeletionContext).not.toHaveBeenCalled();
+  expect(milestones.deleteReviewedMilestone).not.toHaveBeenCalled();
+  expect(audit.log).not.toHaveBeenCalled();
+});
+
 it('normalizes the explicit ID and freezes the reviewed snapshot after fresh admin verification', async () => {
   const selected = await domain.selectMilestoneDeletion(selectArgs({ milestoneId: h.MILESTONE_ID.toUpperCase() }));
   expect(selected).toEqual(h.deletionContext());
