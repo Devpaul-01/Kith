@@ -2198,6 +2198,52 @@ assignee, removing a single proof file, or deleting a container, member or miles
   unit project. The conditional update's row-level atomicity needs live integration
   coverage that has **not been run**.
 
+## Milestone deletion
+
+`delete_milestone` is a Tier 4 admin proposal (approval, then the separate typed `confirm`
+control) that **deletes one milestone with the ordinary route's soft delete**. The milestone
+comes only from `selected_milestone_deletion: { milestone_id }`; the model supplies **no
+arguments**. There is no `force`, hard-delete, notify, reason or photo option and no
+argument that could select one. It is not creating or editing a milestone, changing the
+timeline, or deleting a container, member or task; no other milestone tool is added.
+
+- **Eligibility:** a current non-proxy admin, a non-deleted workspace and a milestone of
+  that workspace that is not already deleted (any type). The milestone is read with the
+  existing metadata-only milestone detail read (the same one behind `get_milestone`).
+- **Card:** `before` is the milestone's title, date, type and created/updated times. The
+  description is deliberately left off the card (user text of up to 2,000 characters; any
+  edit moves the version, so a changed milestone still makes the card stale). The existing
+  detail read does not include photos, so the card shows **no photo count** and only says
+  `photos: "left_in_place"`. `after` states the effect exactly: `deletion: "soft_delete"`,
+  `hard_delete: "not_performed"`, `visibility: "hidden_from_timeline_and_dashboard"`,
+  `containers: "unchanged"` (a completed container whose completion created this milestone
+  is not touched), `audit_history: "preserved"` and `notification: "none"`.
+- **Execution:** `deleteReviewedMilestone` re-reads the whole context (admin, workspace,
+  milestone) and compares it with the card (any difference, or lost eligibility, is a
+  definite conflict), then performs **one conditional `UPDATE`** setting only `deleted_at`
+  (execution time), matching the reviewed milestone ID, workspace, `updated_at` and
+  `deleted_at IS NULL`. Zero matched rows prove nothing was written and are a definite
+  conflict. The returned row must name the reviewed milestone and workspace, carry the exact
+  `deleted_at` and show `updated_at` moved forward (a database trigger sets it from the
+  database clock, so it is never compared with the app clock). Anything else, a transport
+  error or a failed **required** `milestone.deleted` audit (a new action; target
+  `milestone`; proposal ID, `deletion: "soft"`, milestone type and date, never the title or
+  description) is indeterminate and never replayed.
+- **Not touched:** the stored photos and the files in storage, containers, ledger entries
+  and every other table. Nobody is notified (as on the ordinary route). The ordinary route
+  has no restore path, so the card says "left in place", never "recoverable". The ordinary
+  `DELETE /milestones/:milestoneId` route is unchanged (it has no existence check, version
+  check or audit).
+- **Known limitation:** the version check uses the trigger-maintained `updated_at`, so any
+  concurrent change to the milestone (including a photo upload) makes the card stale, which
+  fails safe: a fresh card is needed.
+- **Receipt:** `status` carries `milestone_id`; an executed receipt carries `milestone_id`,
+  `deleted_at` and `updated_at` and is checked against the stored card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in the
+  unit project. The conditional update's row-level atomicity needs live integration
+  coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
