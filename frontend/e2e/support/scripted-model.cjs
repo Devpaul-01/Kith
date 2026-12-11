@@ -52,6 +52,23 @@ function decide(messages) {
   if (/stream slowly/.test(lower)) {
     return text(`${Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of a slow reply.`).join('\n')}\n`, { delay: 350 });
   }
+  // Token-sized pieces, like a live model, for the streaming presentation tests.
+  if (/long answer/.test(lower)) return text(LONG_ANSWER, { delay: 18, tokens: true });
+  if (/fail midway/.test(lower)) {
+    return text('Here is the start of a reply that will not finish.\n\nThe connection to the model drops after this', { delay: 120, tokens: true, breakAfter: true });
+  }
+  if (/plan a detailed event/.test(lower)) {
+    return call('create_container', {
+      name: quoted(intent) ?? 'Detailed event',
+      subtitle: 'Saturday lunch and evening programme at the family house in Ibadan',
+      description: 'Lunch for about sixty guests, a short thanksgiving service, photographs with each branch of the family, '
+        + 'and a dinner for close relatives. Contributions cover catering, chairs, canopies and the photographer. '
+        + 'Each household should confirm numbers by the end of the month so the caterer can be booked.',
+      event_date: '2027-03-20',
+      enable_money: true,
+      enable_tasks: true,
+    });
+  }
   if (/show formatting/.test(lower)) {
     return text([
       '## Summary', '', '- **First** item', '- Second item', '', '| Member | Amount |', '|---|---|', '| Ada | 5,000 |', '',
@@ -105,7 +122,29 @@ function decide(messages) {
   return text('Done.\n');
 }
 
+const LONG_ANSWER = [
+  '## Contributions this month', '',
+  'Here is where things stand for **Grandma\'s 80th**. Most households have contributed, and two payments are still waiting for an admin to confirm them.', '',
+  '### What has been received', '',
+  '1. **Adebayo household** sent ₦120,000 by bank transfer on 3 March.',
+  '2. **Okafor household** sent ₦85,000 in two parts:',
+  '   - ₦50,000 on 4 March',
+  '   - ₦35,000 on 9 March',
+  '3. **Bola** recorded ₦40,000 in cash, which is still `pending` confirmation.', '',
+  '| Household | Pledged | Paid | Outstanding |', '|---|---:|---:|---:|',
+  '| Adebayo | ₦120,000 | ₦120,000 | ₦0 |', '| Okafor | ₦100,000 | ₦85,000 | ₦15,000 |',
+  '| Bola | ₦60,000 | ₦40,000 | ₦20,000 |', '| Chukwu | ₦80,000 | ₦0 | ₦80,000 |', '',
+  '> The Chukwu household said they will pay after the end of the month, so that one is expected rather than late.', '',
+  'If you want to send the payment details again, this is the shared note people have been using:', '',
+  '```', 'Account name: Kith Family Pool', 'Reference: GRANDMA80-<your household name>-MARCH-2027-CONTRIBUTION-FOR-CATERING-AND-CHAIRS', '```', '',
+  'The full record is at https://kith.example.com/app/workspaces/family/containers/grandma-80th/ledger?filter=pending&sort=newest&view=detailed, and the [contribution guide](https://example.com/help/contributions) explains how confirmations work.', '',
+  'Want me to remind the two households with outstanding balances?', '',
+].join('\n');
+
 const chunk = (delta, finish = null) => ({ choices: [{ index: 0, delta, finish_reason: finish }] });
+
+/** Word-sized pieces with their trailing space, the way a live model streams. */
+const tokensOf = (content) => content.match(/\S+\s*|\s+/g) ?? [];
 
 function respond(decision, streaming, signal) {
   if (decision.status) return new Response('{}', { status: decision.status, headers: { 'Content-Type': 'application/json' } });
@@ -122,7 +161,8 @@ function respond(decision, streaming, signal) {
   }
   const pieces = toolCalls
     ? [chunk({ role: 'assistant', tool_calls: toolCalls.map((c, index) => ({ index, ...c })) })]
-    : decision.content.split(/(?<=\n)/).map((line, i) => chunk({ ...(i ? {} : { role: 'assistant' }), content: line }));
+    : (decision.tokens ? tokensOf(decision.content) : decision.content.split(/(?<=\n)/))
+      .map((line, i) => chunk({ ...(i ? {} : { role: 'assistant' }), content: line }));
   const events = [...pieces, { ...chunk({}, finish), x_groq: { usage } }, '[DONE]'];
   const encoder = new TextEncoder();
   let next = 0;
@@ -130,6 +170,8 @@ function respond(decision, streaming, signal) {
     async pull(controller) {
       if (signal?.aborted || next >= events.length) { controller.close(); return; }
       if (decision.delay) await sleep(decision.delay);
+      // The upstream connection drops part way through the reply.
+      if (decision.breakAfter && next === pieces.length) { controller.error(new Error('upstream connection reset')); return; }
       const event = events[next];
       next += 1;
       controller.enqueue(encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`));
