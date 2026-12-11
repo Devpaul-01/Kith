@@ -46,7 +46,7 @@ describe('taskDeletionContextSchema', () => {
     expect(v.taskDeletionContextSchema.safeParse(h.deletionContext({}, task)).success).toBe(false);
   });
   it.each([[{ attachment_count: -1 }], [{ attachment_count: 1.5 }], [{ attachment_count: 1000001 }], [{ attachment_count: '1' }], [{ attachment_count: null }],
-    [{ attachment_count: undefined }], [{ extra: 1 }], [{ files: ['PRIVATE'] }]])('rejects malformed effects %j', (effects) => {
+    [{ attachment_count: undefined }], [{ extra: 1 }], [{ files: ['PRIVATE'] }], [{ proofs: [] }], [{ proofs: h.proofs(2) }], [{ file_names: ['PRIVATE'] }]])('rejects malformed effects %j', (effects) => {
     expect(v.taskDeletionContextSchema.safeParse(h.deletionContext({}, {}, effects)).success).toBe(false);
   });
 });
