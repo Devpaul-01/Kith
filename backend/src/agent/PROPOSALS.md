@@ -2149,6 +2149,55 @@ removing a container participant or deleting a task.
   unit project. The conditional update's row-level atomicity needs live integration
   coverage that has **not been run**.
 
+## Task deletion
+
+`delete_task` is a Tier 4 admin proposal (approval, then the separate typed `confirm`
+control) that **deletes one task with the ordinary route's soft delete**. The task comes
+only from `selected_task_deletion: { container_id, task_id }`; the model supplies **no
+arguments**. There is no `force`, hard-delete, notify, reason or file option and no
+argument that could select one. It is not editing a task, changing its status or
+assignee, removing a single proof file, or deleting a container, member or milestone.
+
+- **Eligibility:** a current non-proxy admin, a non-deleted workspace and container (any
+  container status), and a task of that container that is not already deleted in any
+  status (pending, in progress, completed, overdue or cancelled; assigned or not; confirmed
+  or not). Tasks carry no workspace column, so the workspace-scoped container is the
+  scope check.
+- **Card:** `before` is the container (name and status) and the task (title, assignee ID,
+  status, due date, completion and confirmation times, version) with the **real
+  attachment count**: the number of stored proofs, counted by the server. File names and
+  paths never enter the card. `after` states the effect exactly: `deletion:
+  "soft_delete"`, `hard_delete: "not_performed"`, `visibility:
+  "hidden_from_task_views"`, `attachments` with the count and `files:
+  "retained_in_storage"`, status and completion `unchanged`, ledger entries `unchanged`,
+  audit history `preserved` and `notification: "none"`.
+- **Execution:** `deleteReviewedTask` re-reads the whole context (admin, workspace,
+  container, task and attachment count) and compares it with the card (any difference, or
+  lost eligibility, is a definite conflict), then performs **one conditional `UPDATE`**
+  setting only `deleted_at` (execution time), matching the reviewed task ID, container,
+  status, assignee (`IS NULL` when unassigned), `updated_at` and `deleted_at IS NULL`.
+  Zero matched rows prove nothing was written and are a definite conflict. The returned
+  row must name the reviewed task and container, carry the exact `deleted_at` and show
+  `updated_at` moved forward (a database trigger sets it from the database clock, so it is
+  never compared with the app clock). Anything else, a transport error or a failed
+  **required** `task.deleted` audit (a new action; target `task`; container, previous
+  status, whether it was assigned, attachment count, proposal ID, `deletion: "soft"`)
+  is indeterminate and never replayed.
+- **Not touched:** the stored proofs, the files in storage, the task's status and
+  completion, ledger entries and every other table. Nobody is notified (as on the ordinary
+  route). The ordinary route has no restore path, so the card says "retained", never
+  "recoverable".
+- **Known limitation:** the version check uses the trigger-maintained `updated_at`, so any
+  concurrent change to the task (including a proof upload) makes the card stale, which
+  fails safe: a fresh card is needed.
+- **Receipt:** `status` carries `container_id` and `task_id`; an executed receipt carries
+  `task_id`, `container_id`, `deleted_at` and `updated_at` and is checked against the
+  stored card.
+- **Tests:** validator, service-boundary, proposal-lifecycle (including the typed
+  confirmation flow), scripted-loop, JSON and SSE route, and loop-check suites run in the
+  unit project. The conditional update's row-level atomicity needs live integration
+  coverage that has **not been run**.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
