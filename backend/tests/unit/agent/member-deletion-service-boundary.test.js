@@ -73,6 +73,10 @@ describe('getMemberDeletionContext', () => {
       { method: 'neq', args: ['id', h.MEMBER_ID] }]));
     // Workspace scope: actor, target, both ledger counts, managed proxies and other admins.
     expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'workspace_id')).toHaveLength(6);
+    // Only the actor and the other-admin count filter on role/active state; the target itself may be in any state.
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'role')).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'is_active')).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'is_proxy')).toHaveLength(1);
     // Both ledger counts are scoped to this contributor.
     expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'contributor_id')).toEqual(Array(2).fill({ method: 'eq', args: ['contributor_id', h.MEMBER_ID] }));
     // The actor, the target, open tasks, managed proxies and other admins all exclude soft-deleted rows.
