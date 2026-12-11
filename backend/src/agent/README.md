@@ -1215,6 +1215,12 @@ arguments. The card states that this is the ordinary soft delete (the task is hi
 status, completion, stored proofs and files, ledger entries and audit history are untouched; the files
 stay in storage; nothing is hard-deleted and nobody is notified) and shows the attachment count. See
 [task deletion](PROPOSALS.md#task-deletion).
+An admin's verified current `selected_milestone_deletion` (one milestone with its title, date, type and
+timestamps) adds Tier 4 `delete_milestone`, which takes no arguments. The card states that this is the
+ordinary soft delete (the milestone is hidden from the timeline and dashboard; stored photos and files,
+containers, ledger entries and audit history are untouched; nothing is hard-deleted and nobody is
+notified). It shows no photo count because the existing milestone detail read does not include photos.
+See [milestone deletion](PROPOSALS.md#milestone-deletion).
 An admin's verified current `selected_participant_additions` (a container and 1-10
 member IDs) adds Tier 3 `add_participants_batch`; the model supplies one entry per
 selected member. See [batch participant additions](PROPOSALS.md#batch-participant-additions).
