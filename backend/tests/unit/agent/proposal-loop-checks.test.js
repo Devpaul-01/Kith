@@ -38,6 +38,9 @@ const memberH = require('../../helpers/agent-member-deletion');
 const { deleteTaskDefinition } = require('../../../src/agent/services/task-deletion-proposal.service');
 const { taskDeletionParametersFromArgs, taskDeletionAfter, TASK_DELETION_SUMMARY } = require('../../../src/validators/task-deletion.validator');
 const taskH = require('../../helpers/agent-task-deletion');
+const { deleteMilestoneDefinition } = require('../../../src/agent/services/milestone-deletion-proposal.service');
+const { milestoneDeletionParametersFromArgs, milestoneDeletionAfter, MILESTONE_DELETION_SUMMARY } = require('../../../src/validators/milestone-deletion.validator');
+const milestoneH = require('../../helpers/agent-milestone-deletion');
 const {
   taskReassignParametersFromSelection, taskReassignAfter, TASK_REASSIGN_SUMMARY,
   containerArchiveAfter, CONTAINER_ARCHIVE_SUMMARY, containerUpdateParametersFromArgs, containerUpdateAfter, CONTAINER_UPDATE_SUMMARY, memberUpdateParametersFromArgs, memberUpdateAfter, MEMBER_UPDATE_SUMMARY, disputeNoteParametersFromArgs, disputeNoteAfter, DISPUTE_NOTE_SUMMARY,
@@ -774,5 +777,54 @@ describe('delete_task', () => {
       proposalSupport: { definitions: [markAllNotificationsReadDefinition, deleteTaskDefinition], create: jest.fn(), taskDeletionSelection: before } });
     const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(toolMessage.content).data.selected_task_deletion).toEqual(before);
+  });
+});
+
+describe('delete_milestone', () => {
+  const selection = (milestone = {}, changes = {}) => milestoneH.deletionContext(milestone, changes);
+  const deletionCard = (before) => {
+    const parameters = milestoneDeletionParametersFromArgs(before, {});
+    return { id: randomUUID(), tool: 'delete_milestone', tier: 4, summary: MILESTONE_DELETION_SUMMARY, parameters, before,
+      after: milestoneDeletionAfter(before, parameters), secondary_confirmation: { method: 'typed', phrase: 'confirm' }, expires_at: expires() };
+  };
+
+  it('returns the card only when it matches the selection', async () => {
+    const before = selection();
+    const card = deletionCard(before);
+    const { reply } = await run(card, deleteMilestoneDefinition, {}, { milestoneDeletionSelection: before });
+    expect(reply.proposal).toEqual(card);
+    expect(reply.text).toBe('Review the proposal. Approve it, then use the separate typed confirmation control to delete the milestone.');
+  });
+
+  it.each([
+    ['another milestone', () => deletionCard(selection({ milestone_id: OTHER_ID }))],
+    ['a different title', () => deletionCard(selection({ title: 'Renamed' }))],
+    ['a different date', () => deletionCard(selection({ milestone_date: '2026-09-13' }))],
+    ['a different type', () => deletionCard(selection({ milestone_type: 'custom' }))],
+    ['a different creation time', () => deletionCard(selection({ created_at: '2026-10-02T09:00:00.000Z' }))],
+    ['a different milestone version', () => deletionCard(selection({ updated_at: '2026-12-02T09:30:00.000Z' }))],
+  ])('rejects a card for %s', async (_label, build) => {
+    await expect(run(build(), deleteMilestoneDefinition, {}, { milestoneDeletionSelection: selection() })).rejects.toBeDefined();
+  });
+
+  it('rejects a card when the current selection differs from the card', async () => {
+    const card = deletionCard(selection());
+    await expect(run(card, deleteMilestoneDefinition, {}, { milestoneDeletionSelection: selection({ title: 'Renamed' }) })).rejects.toBeDefined();
+  });
+
+  it('rejects any model-supplied argument', async () => {
+    const before = selection();
+    for (const args of [{ force: true }, { hard_delete: true }, { milestone_id: OTHER_ID }, { delete_photos: true }]) {
+      await expect(run(deletionCard(before), deleteMilestoneDefinition, args, { milestoneDeletionSelection: before })).rejects.toBeDefined();
+    }
+  });
+
+  it('offers the selection to the model in get_my_context', async () => {
+    const before = selection();
+    const chat = jest.fn().mockResolvedValueOnce({ text: 'ok' });
+    await runReadTurnWithHistory({ data: { message: 'Delete the milestone' }, context: admin, provider: { chat },
+      proposalSupport: { definitions: [markAllNotificationsReadDefinition, deleteMilestoneDefinition], create: jest.fn(), milestoneDeletionSelection: before } });
+    const toolMessage = chat.mock.calls[0][0].messages.find((m) => m.role === 'tool');
+    expect(JSON.parse(toolMessage.content).data.selected_milestone_deletion).toEqual(before);
   });
 });
