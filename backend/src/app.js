@@ -16,7 +16,12 @@ const workspaceCtrl = require('./controllers/workspace.controller');
 const app = express();
 
 // ── Security & core middleware ─────────────────────────────────────
-app.set('trust proxy', 1);
+// How many reverse proxies sit in front of this process (each one appends to
+// X-Forwarded-For). With the wrong number, req.ip is attacker-controlled and
+// per-IP rate limits can be bypassed by rotating the header (SEC-006): set
+// TRUST_PROXY_HOPS to match the hosting setup (0 if the API is exposed directly).
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? '1', 10);
+app.set('trust proxy', Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1);
 
 // Kept deliberately conservative rather than a strict custom CSP: this
 // process serves both a JSON API (which doesn't render HTML, so CSP is

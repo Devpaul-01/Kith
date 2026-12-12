@@ -72,6 +72,33 @@ const authLimiter = createLimiter(
   { keyGenerator: perIpKey }
 );
 
+// Token refresh is silent and automatic (every open tab, every expiry), so it
+// must not share the 5/min budget meant for people typing passwords: a family
+// on one Wi-Fi/carrier NAT shares an IP and used to lock each other out
+// (RISK-003). Refresh needs a valid refresh cookie, so it is not guessable.
+const refreshLimiter = createLimiter(
+  'rl:refresh:',
+  60 * 1000,
+  60,
+  'Too many session refreshes. Try again in a minute.',
+  { keyGenerator: perIpKey }
+);
+
+// Credential-guessing protection that does NOT depend on the client IP
+// (which a caller who can reach the API directly can spoof with
+// X-Forwarded-For): 10 attempts per 15 minutes per account email.
+const emailKey = (req) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  return email ? `email:${email}` : req.ip;
+};
+const accountLimiter = createLimiter(
+  'rl:account:',
+  15 * 60 * 1000,
+  10,
+  'Too many attempts for this account. Try again in a few minutes.',
+  { keyGenerator: emailKey }
+);
+
 // Invite acceptance: 10 / hour per user
 const inviteLimiter = createLimiter(
   'rl:invite:',
@@ -123,6 +150,8 @@ const userGeneralLimiter = createLimiter(
 
 module.exports = {
   authLimiter,
+  refreshLimiter,
+  accountLimiter,
   inviteLimiter,
   uploadLimiter,
   publicLookupLimiter,

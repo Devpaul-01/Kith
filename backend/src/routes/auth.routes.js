@@ -2,14 +2,14 @@
 const router = require('express').Router();
 const ctrl   = require('../controllers/auth.controller');
 const { requireAuth, loadDbUser } = require('../middleware/auth');
-const { authLimiter, uploadLimiter } = require('../middleware/rateLimiter');
+const { authLimiter, refreshLimiter, accountLimiter, uploadLimiter } = require('../middleware/rateLimiter');
 
 // ── Public (no JWT required) ──────────────────────────────────────
 
 router.post('/signup', authLimiter, ctrl.signup);
-router.post('/login', authLimiter, ctrl.login);
-router.post('/refresh', authLimiter, ctrl.refreshToken);
-router.post('/forgot-password', authLimiter, ctrl.forgotPassword);
+router.post('/login', authLimiter, accountLimiter, ctrl.login);
+router.post('/refresh', refreshLimiter, ctrl.refreshToken);
+router.post('/forgot-password', authLimiter, accountLimiter, ctrl.forgotPassword);
 router.get('/google/url', ctrl.getGoogleAuthUrl);
 router.post('/google/callback', authLimiter, ctrl.googleCallback);
 router.post('/verify-email', authLimiter, ctrl.verifyEmail);
