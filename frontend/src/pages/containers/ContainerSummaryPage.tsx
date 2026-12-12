@@ -40,6 +40,8 @@ interface SummaryApiResponse {
   total_expected_base: number;
   total_confirmed_base: number;
   total_pending_base: number;
+  total_spent_base?: number;
+  balance_base?: number;
   progress_pct: number | null;
   participants: SummaryParticipant[];
 }
@@ -86,32 +88,19 @@ export default function ContainerSummaryPage() {
   const hasMoneyTracking = container.enable_money;
 
   // Calculate participant status counts
-  const confirmedCount = participants.filter(p => p.status === 'paid').length;
-  const pendingCount = participants.filter(p => 
-    ['pending', 'partial', 'overdue'].includes(p.status)
-  ).length;
+  const paidCount = participants.filter(p => p.status === 'paid').length;
+  const partCount = participants.filter(p => p.status === 'partial').length;
+  const unpaidCount = participants.filter(p => ['pending', 'overdue'].includes(p.status)).length;
   const noTargetCount = participants.filter(p => p.status === 'no_target').length;
   const participantCount = participants.length;
 
-  // Calculate totals from participants (more accurate than raw totals for display)
-  // sumMoney adds in integer cents: plain `+` over decimal amounts drifts
-  // (0.7 + 0.1 === 0.7999999999999999).
-  const totalExpectedFromParticipants = sumMoney(participants.map((p) => p.current_target?.amount));
-  const totalConfirmedFromParticipants = sumMoney(participants.map((p) => p.confirmed_paid_base));
-  const totalPendingFromParticipants = sumMoney(participants.map((p) => p.pending_paid_base));
-
-  // Use participant-calculated values if available, otherwise use raw totals
-  const totalExpected = totalExpectedFromParticipants > 0 
-    ? totalExpectedFromParticipants 
-    : raw.total_expected_base;
-  
-  const totalConfirmed = totalConfirmedFromParticipants > 0 
-    ? totalConfirmedFromParticipants 
-    : raw.total_confirmed_base;
-  
-  const totalPending = totalPendingFromParticipants > 0 
-    ? totalPendingFromParticipants 
-    : raw.total_pending_base;
+  // Group totals come from the server (same for every viewer). Per-person
+  // figures below are only shown to admins and to the person themselves.
+  const totalExpected = raw.total_expected_base;
+  const totalConfirmed = raw.total_confirmed_base;
+  const totalPending = raw.total_pending_base;
+  const totalSpent = raw.total_spent_base ?? 0;
+  const balance = raw.balance_base ?? totalConfirmed - totalSpent;
 
   // Calculate progress percentage
   let progressPct = raw.progress_pct;
@@ -135,30 +124,38 @@ export default function ContainerSummaryPage() {
         {hasMoneyTracking ? (
           <>
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-green-50 rounded-lg p-3">
-                <p className="text-xs text-green-600 font-medium">Confirmed</p>
-                <p className="text-xl font-bold text-green-700">
-                  <CurrencyAmount amount={totalConfirmed} currency={currency} />
-                </p>
-              </div>
-
-              <div className="bg-yellow-50 rounded-lg p-3">
-                <p className="text-xs text-yellow-600 font-medium">Pending</p>
-                <p className="text-xl font-bold text-yellow-700">
-                  <CurrencyAmount amount={totalPending} currency={currency} />
-                </p>
-              </div>
-
-              <div className="bg-blue-50 rounded-lg p-3">
-                <p className="text-xs text-blue-600 font-medium">Expected</p>
-                <p className="text-xl font-bold text-blue-700">
+              <div className="bg-blue-50 rounded-lg p-3 min-w-0">
+                <p className="text-xs text-blue-700 font-medium">Pledged</p>
+                <p className="text-xl font-bold text-blue-800 break-words">
                   <CurrencyAmount amount={totalExpected} currency={currency} />
                 </p>
+                <p className="text-xs text-blue-700 mt-0.5">Total targets set</p>
               </div>
 
-              <div className="bg-purple-50 rounded-lg p-3">
-                <p className="text-xs text-purple-600 font-medium">Participants</p>
-                <p className="text-xl font-bold text-purple-700">{participantCount}</p>
+              <div className="bg-green-50 rounded-lg p-3 min-w-0">
+                <p className="text-xs text-green-700 font-medium">Paid</p>
+                <p className="text-xl font-bold text-green-800 break-words">
+                  <CurrencyAmount amount={totalConfirmed} currency={currency} />
+                </p>
+                <p className="text-xs text-green-700 mt-0.5">Confirmed by an admin</p>
+              </div>
+
+              <div className="bg-yellow-50 rounded-lg p-3 min-w-0">
+                <p className="text-xs text-yellow-800 font-medium">Awaiting confirmation</p>
+                <p className="text-xl font-bold text-yellow-900 break-words">
+                  <CurrencyAmount amount={totalPending} currency={currency} />
+                </p>
+                <p className="text-xs text-yellow-800 mt-0.5">Recorded, not yet confirmed</p>
+              </div>
+
+              <div className="bg-purple-50 rounded-lg p-3 min-w-0">
+                <p className="text-xs text-purple-700 font-medium">Balance</p>
+                <p className="text-xl font-bold text-purple-800 break-words">
+                  <CurrencyAmount amount={balance} currency={currency} />
+                </p>
+                <p className="text-xs text-purple-700 mt-0.5">
+                  {totalSpent > 0 ? <>Paid minus <CurrencyAmount amount={totalSpent} currency={currency} /> spent</> : 'Paid minus spent'}
+                </p>
               </div>
             </div>
 
@@ -183,16 +180,16 @@ export default function ContainerSummaryPage() {
         {participantCount > 0 && hasMoneyTracking && (
           <div className="grid grid-cols-3 gap-2 text-xs pt-2">
             <div className="bg-green-100 rounded-lg p-2 text-center">
-              <p className="text-green-800 font-bold text-lg">{confirmedCount}</p>
-              <p className="text-green-700 text-xs">Confirmed</p>
+              <p className="text-green-900 font-bold text-lg">{paidCount}</p>
+              <p className="text-green-800 text-xs">Paid in full</p>
             </div>
             <div className="bg-yellow-100 rounded-lg p-2 text-center">
-              <p className="text-yellow-800 font-bold text-lg">{pendingCount}</p>
-              <p className="text-yellow-700 text-xs">Pending</p>
+              <p className="text-yellow-900 font-bold text-lg">{partCount}</p>
+              <p className="text-yellow-800 text-xs">Part paid</p>
             </div>
             <div className="bg-gray-100 rounded-lg p-2 text-center">
-              <p className="text-gray-800 font-bold text-lg">{noTargetCount}</p>
-              <p className="text-gray-700 text-xs">No target</p>
+              <p className="text-gray-900 font-bold text-lg">{unpaidCount}</p>
+              <p className="text-gray-800 text-xs">Not yet paid</p>
             </div>
           </div>
         )}
@@ -203,9 +200,9 @@ export default function ContainerSummaryPage() {
             <h3 className="text-sm font-semibold text-text-primary mb-3">Contributors</h3>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {participants.map((p) => (
-                <div key={p.member_id} className="flex items-center justify-between text-sm">
+                <div key={p.member_id} className="flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="text-text-primary">{p.display_name}</span>
+                    <span className="text-text-primary break-words">{p.display_name}</span>
                     {p.is_proxy && (
                       <span className="text-xs text-text-secondary bg-surface px-1.5 py-0.5 rounded">
                         Proxy
@@ -213,24 +210,26 @@ export default function ContainerSummaryPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-text-secondary">
+                    <span className="text-xs text-text-secondary text-right">
                       {p.current_target ? (
-                        <CurrencyAmount amount={p.current_target.amount} currency={p.current_target.currency} />
+                        <>
+                          Paid <CurrencyAmount amount={p.confirmed_paid_base ?? 0} currency={currency} /> of <CurrencyAmount amount={p.current_target.amount} currency={currency} />
+                        </>
                       ) : (
                         'No target'
                       )}
                     </span>
-                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                      p.status === 'paid' ? 'bg-green-100 text-green-700' :
-                      p.status === 'partial' ? 'bg-yellow-100 text-yellow-700' :
-                      p.status === 'overdue' ? 'bg-red-100 text-red-700' :
-                      p.status === 'pending' ? 'bg-blue-100 text-blue-700' :
-                      'bg-gray-100 text-gray-500'
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${
+                      p.status === 'paid' ? 'bg-green-100 text-green-800' :
+                      p.status === 'partial' ? 'bg-yellow-100 text-yellow-900' :
+                      p.status === 'overdue' ? 'bg-red-100 text-red-800' :
+                      p.status === 'pending' ? 'bg-blue-100 text-blue-800' :
+                      'bg-gray-100 text-gray-700'
                     }`}>
                       {p.status === 'paid' ? '✓ Paid' :
-                       p.status === 'partial' ? 'Partial' :
+                       p.status === 'partial' ? 'Part paid' :
                        p.status === 'overdue' ? 'Overdue' :
-                       p.status === 'pending' ? 'Pending' : 'No target'}
+                       p.status === 'pending' ? 'Not yet paid' : 'No target'}
                     </span>
                   </div>
                 </div>
