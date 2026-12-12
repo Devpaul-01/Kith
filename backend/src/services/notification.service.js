@@ -8,6 +8,7 @@ const logger            = require('../utils/logger');
 const TEMPLATES = {
   contribution_submitted:  { title: 'New contribution pending',         body: '{actor} submitted {amount} for {container}',                     channels: ['in_app','push'] },
   contribution_confirmed:  { title: 'Your contribution confirmed',      body: 'Your {amount} for {container} was confirmed',                    channels: ['in_app','push'] },
+  contribution_rejected:   { title: 'Contribution not accepted',         body: 'Your {amount} for {container} was not accepted. {reason}',       channels: ['in_app','push'] },
   contribution_disputed:   { title: 'Contribution disputed',            body: '{actor} disputed a {amount} entry in {container}',               channels: ['in_app','push','email'], urgent: true },
   dispute_resolved:        { title: 'Dispute resolved',                 body: 'Dispute in {container} has been resolved',                       channels: ['in_app','push'] },
   task_assigned:           { title: 'New task assigned',                body: '{actor} assigned you: {task_title}',                             channels: ['in_app','push'] },

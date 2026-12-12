@@ -22,6 +22,7 @@ const AUDIT_ACTIONS = Object.freeze({
   LEDGER_SUBMITTED: 'ledger.submitted',
   LEDGER_CORRECTED: 'ledger.corrected',
   LEDGER_DELETED:   'ledger.deleted',
+  LEDGER_REJECTED:  'ledger.rejected',
 
   // Disputes
   DISPUTE_RAISED:   'dispute.raised',
@@ -70,6 +71,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.LEDGER_SUBMITTED]:                 'submitted a contribution',
   [AUDIT_ACTIONS.LEDGER_CORRECTED]:                 'added a correction',
   [AUDIT_ACTIONS.LEDGER_DELETED]:                   'deleted a ledger entry',
+  [AUDIT_ACTIONS.LEDGER_REJECTED]:                  'rejected a contribution',
   [AUDIT_ACTIONS.DISPUTE_RAISED]:                   'raised a dispute',
   [AUDIT_ACTIONS.DISPUTE_RESOLVED]:                 'resolved a dispute',
   [AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED]:       'updated workspace settings',
