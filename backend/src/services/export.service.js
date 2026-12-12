@@ -1,6 +1,7 @@
 // src/services/export.service.js
 const { stringify }     = require('csv-stringify/sync');
 const { supabaseAdmin } = require('../config/supabase');
+const { csvSafe }       = require('../utils/csv-safe');
 
 async function exportLedgerCSV({ workspaceId, containerId, from, to }) {
   let query = supabaseAdmin
@@ -25,16 +26,16 @@ async function exportLedgerCSV({ workspaceId, containerId, from, to }) {
 
   const rows = (data || []).map((le) => ({
     id:                le.id,
-    container_name:    le.container?.name,
+    container_name:    csvSafe(le.container?.name),
     entry_type:        le.entry_type,
-    contributor_name:  le.contributor?.display_name,
+    contributor_name:  csvSafe(le.contributor?.display_name),
     original_amount:   le.original_amount,
     original_currency: le.original_currency,
     base_amount:       le.base_amount,
-    payment_method:    le.payment_method,
+    payment_method:    csvSafe(le.payment_method),
     status:            le.status,
-    note:              le.note,
-    recorded_by_name:  le.recorded_by_member?.display_name,
+    note:              csvSafe(le.note),
+    recorded_by_name:  csvSafe(le.recorded_by_member?.display_name),
     recorded_at:       le.recorded_at,
     confirmed_at:      le.confirmed_at,
   }));
@@ -82,13 +83,13 @@ async function exportTasksCSV({ containerId, assignedTo = null }) {
 
   const rows = (data || []).map((t) => ({
     id:               t.id,
-    title:            t.title,
-    description:      t.description,
-    assigned_to_name: t.assigned_to_member?.display_name,
+    title:            csvSafe(t.title),
+    description:      csvSafe(t.description),
+    assigned_to_name: csvSafe(t.assigned_to_member?.display_name),
     due_date:         t.due_date,
     status:           t.status,
     completed_at:     t.completed_at,
-    completion_note:  t.completion_note,
+    completion_note:  csvSafe(t.completion_note),
   }));
 
   return stringify(rows, {

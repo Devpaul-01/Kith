@@ -8,9 +8,10 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { getResend }     = require('../config/resend');
 const logger            = require('../utils/logger');
+const { csvSafe }       = require('../utils/csv-safe');
 
 function escapeCsv(v) {
-  return `"${String(v ?? '').replace(/"/g, '""')}"`;
+  return `"${String(csvSafe(v) ?? '').replace(/"/g, '""')}"`;
 }
 
 // displayName here ultimately comes from the user's own profile — lower

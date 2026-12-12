@@ -128,7 +128,7 @@ describe('services/data_export.service — processDataExport', () => {
       expect(rows[1]).toContain('"Paid, in full ""today"""');
     });
 
-    it('a note starting with "=" is still wrapped in quotes (does not neutralize formula injection by itself, but must not break row structure)', async () => {
+    it('a note starting with "=" is neutralised with a leading apostrophe and still keeps the row structure', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1' }], error: null });
       mockSupabaseInstance.mockNextResponse({
@@ -147,13 +147,9 @@ describe('services/data_export.service — processDataExport', () => {
       const csv = decodeAttachment(__mockEmailsSend.mock.calls[0][0], 0);
       const rows = csv.split('\n');
       expect(rows).toHaveLength(2);
-      // Documents current behavior: the field is quoted but the leading
-      // "=" is preserved as-is. Flagging this explicitly (rather than
-      // silently passing) because several spreadsheet apps still treat a
-      // quoted field starting with =/+/-/@ as a formula on open — if
-      // that's a risk worth closing, escapeCsv should prefix a leading
-      // apostrophe for those characters. See PR description.
-      expect(rows[1]).toContain('"=SUM(1+1)"');
+      // Spreadsheets would evaluate =SUM(...) on open; csvSafe prefixes a quote.
+      expect(rows[1]).toContain('"\'=SUM(1+1)"');
+      expect(rows[1]).not.toContain('"=SUM(1+1)"');
     });
 
     it('a completion_note with an embedded newline does not add a spurious CSV row', async () => {
