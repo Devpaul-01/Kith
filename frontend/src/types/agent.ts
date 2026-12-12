@@ -96,6 +96,8 @@ export interface ProposalDecision {
   result?: unknown;
   confirmation_token?: string;
   expires_at?: string;
+  /** Delivered only in the first execution response (an invite link); never stored or re-sent. */
+  one_time?: { invite_url: string; expires_at: string; shown_once: true };
 }
 
 export interface ConversationSummary {

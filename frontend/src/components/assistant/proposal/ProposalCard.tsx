@@ -9,6 +9,7 @@ import type { Proposal, ProposalStatus } from '@/types/agent';
 import { cn } from '@/utils/cn';
 import { ProposalChanges } from './ProposalChanges';
 import { ProposalOutcome } from './ProposalOutcome';
+import { OneTimeLink } from './OneTimeLink';
 import { TypedConfirmation } from './TypedConfirmation';
 
 const TIERS = {
@@ -80,6 +81,9 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
         {status && !actionable && (
           <ProposalOutcome proposal={proposal} status={status} notice={card.notice}
             pending={card.pending === 'approve'} onFinish={() => void card.approve()} />
+        )}
+        {card.oneTime && (
+          <OneTimeLink url={card.oneTime.invite_url} expiresAt={card.oneTime.expires_at} onDismiss={card.dismissOneTime} />
         )}
         <span aria-live="polite" className="sr-only">{announcement}</span>
       </div>

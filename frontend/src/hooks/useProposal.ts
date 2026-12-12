@@ -87,6 +87,7 @@ export function useProposal(workspaceId: string, proposal: Proposal, saved?: Pro
   const [pending, setPending] = useState<CardAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [oneTime, setOneTime] = useState<ProposalDecision['one_time'] | null>(null);
   // The Tier 4 token stays in memory only.
   const token = useRef<string | null>(null);
   const busy = useRef(false);
@@ -100,6 +101,7 @@ export function useProposal(workspaceId: string, proposal: Proposal, saved?: Pro
 
   const apply = (decision: ProposalDecision) => {
     if (decision.status === 'awaiting_confirmation') token.current = decision.confirmation_token ?? null;
+    if (decision.one_time) setOneTime(decision.one_time);
     setStatus(decision.status, { result: decision.result });
   };
 
@@ -142,6 +144,8 @@ export function useProposal(workspaceId: string, proposal: Proposal, saved?: Pro
     pending,
     notice,
     locked,
+    oneTime,
+    dismissOneTime: () => setOneTime(null),
     approve: () => act('approve', async () => apply(await approveOnce())),
     reject: () => act('reject', async () =>
       apply(await retryWhileBusy(() => agentService.rejectProposal(workspaceId, proposal.id)))),
