@@ -203,6 +203,28 @@ describe('services/workspace.service', () => {
       expect(auditLogSpy).not.toHaveBeenCalled();
     });
 
+    it('refuses to change base_currency once money is recorded (BUG-013)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { base_currency: 'NGN' }, error: null }); // current workspace
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1' }], error: null });           // containers
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 3 });            // ledger entries
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });            // targets
+
+      await expect(
+        workspaceService.updateWorkspace({ workspaceId: WORKSPACE_ID, data: { base_currency: 'USD' }, actorCtx: ACTOR_CTX })
+      ).rejects.toThrow(/can no longer be changed/);
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update')).toBeUndefined();
+    });
+
+    it('allows changing base_currency while the workspace has no money recorded', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { base_currency: 'NGN' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });                        // no containers
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });            // no ledger entries
+      mockSupabaseInstance.mockNextResponse({ data: { id: WORKSPACE_ID, base_currency: 'USD' }, error: null }); // update
+
+      const result = await workspaceService.updateWorkspace({ workspaceId: WORKSPACE_ID, data: { base_currency: 'USD' }, actorCtx: ACTOR_CTX });
+      expect(result.base_currency).toBe('USD');
+    });
+
     it('throws NotFoundError when the update matches no row (e.g. already deleted)', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });
 

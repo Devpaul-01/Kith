@@ -5,7 +5,7 @@
 // explicit updateWorkspace() allowedFields whitelist as defense in depth.
 
 const { supabaseAdmin } = require('../config/supabase');
-const { NotFoundError, ValidationError } = require('../utils/errors');
+const { NotFoundError, ValidationError, BusinessRuleError } = require('../utils/errors');
 const { generateUploadUrl } = require('./storage.service');
 
 // Bug fix: this previously imported services/audit_log.service.js (the
@@ -95,6 +95,42 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
     if (data[field] !== undefined) updates[field] = data[field];
   }
 
+  // The workspace currency is the only currency amounts are ever recorded in
+  // (no conversion). Changing it after money exists would silently relabel
+  // every historical amount (100 NGN would become 100 USD), so it is locked
+  // once any ledger entry or contributor target exists.
+  let currencyChanged = false;
+  if (updates.base_currency !== undefined) {
+    const { data: ws, error: wsErr } = await supabaseAdmin
+      .from('workspaces').select('base_currency').eq('id', workspaceId).is('deleted_at', null).maybeSingle();
+    if (wsErr) throw new Error(wsErr.message);
+    if (!ws) throw new NotFoundError('Workspace not found');
+
+    if (ws.base_currency === updates.base_currency) {
+      delete updates.base_currency;
+    } else {
+      const { data: containerRows, error: cErr } = await supabaseAdmin
+        .from('containers').select('id').eq('workspace_id', workspaceId);
+      if (cErr) throw new Error(cErr.message);
+      const containerIds = (containerRows || []).map((c) => c.id);
+
+      const { count: entryCount, error: eErr } = await supabaseAdmin
+        .from('ledger_entries').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
+      const { count: targetCount, error: tErr } = containerIds.length
+        ? await supabaseAdmin.from('contributor_targets').select('id', { count: 'exact', head: true }).in('container_id', containerIds)
+        : { count: 0, error: null };
+      if (eErr) throw new Error(eErr.message);
+      if (tErr) throw new Error(tErr.message);
+      if ((entryCount || 0) > 0 || (targetCount || 0) > 0) {
+        throw new BusinessRuleError(
+          `This workspace already has money recorded in ${ws.base_currency}, so its currency can no longer be changed. ` +
+          'Create a new workspace if you need a different currency.'
+        );
+      }
+      currencyChanged = true;
+    }
+  }
+
   if (!Object.keys(updates).length) {
     const { data: ws } = await supabaseAdmin.from('workspaces').select('*').eq('id', workspaceId).single();
     return ws;
@@ -107,6 +143,9 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
 
   if (error) throw new Error(error.message);
   if (!workspace) throw new NotFoundError('Workspace not found');
+
+  // req.workspace (incl. baseCurrency) is served from the membership cache.
+  if (currencyChanged) await invalidateWorkspace(workspaceId);
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED, targetType: 'workspace', targetId: workspaceId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
