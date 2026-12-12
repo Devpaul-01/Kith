@@ -109,3 +109,20 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(new Error('oops'))).toBe('oops');
   });
 });
+
+import { userMessage } from './errors';
+
+describe('userMessage', () => {
+  const axiosErr = (status: number, message?: string) => ({ isAxiosError: true, response: { status, data: { error: { code: 'X', message } } } });
+
+  it('shows the server sentence for 4xx errors', () => {
+    expect(userMessage(axiosErr(422, 'This workspace records all amounts in NGN.'), 'fallback')).toBe('This workspace records all amounts in NGN.');
+  });
+  it('uses the fallback for 5xx and for generic messages', () => {
+    expect(userMessage(axiosErr(500, 'Something went wrong'), 'Could not save')).toBe('Could not save');
+    expect(userMessage(axiosErr(400, 'Request failed with status code 400'), 'Could not save')).toBe('Could not save');
+  });
+  it('explains a network failure', () => {
+    expect(userMessage({ isAxiosError: true }, 'x')).toMatch(/could not reach the server/i);
+  });
+});

@@ -30,3 +30,17 @@ export function parseApiError(error: unknown): ApiError {
 
 
 export function getErrorMessage(e:unknown):string{return parseApiError(e).message;}
+
+/**
+ * Message safe to show a person. Prefers the server's own sentence (it is
+ * written for people: "This workspace records all amounts in NGN..."), and
+ * falls back to `fallback` for anything that would otherwise read like a
+ * stack trace ("Request failed with status code 400", "Network Error", 5xx).
+ */
+export function userMessage(e: unknown, fallback: string): string {
+  const err = parseApiError(e);
+  if (err.status === 0) return 'We could not reach the server. Check your connection and try again.';
+  if (err.status >= 500) return fallback;
+  if (!err.message || /status code \d+|^An error occurred$|^Network Error$/i.test(err.message)) return fallback;
+  return err.message;
+}
