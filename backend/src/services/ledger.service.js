@@ -167,7 +167,27 @@ async function countActiveAdmins(workspaceId) {
   return count || 0;
 }
 
-async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx, baseCurrency }) {
+// idempotency_key is UNIQUE across the whole table. A key chosen by one client
+// must not collide with another workspace's (that used to surface as a 500 when
+// the insert lost on 23505 but the replay lookup, scoped to the workspace,
+// found nothing) nor let one member replay-read another's entry, so the stored
+// key is namespaced by workspace and caller.
+function scopedIdempotencyKey(workspaceId, callerId, key) {
+  return `${workspaceId}:${callerId}:${key}`;
+}
+
+// Same key + a different request is a client bug (a reused key), not a replay.
+function assertSameRequest(existing, data, contributorId) {
+  const same = Number(existing.original_amount) === Number(data.original_amount)
+    && existing.entry_type === data.entry_type
+    && (contributorId === undefined || existing.contributor_id === contributorId);
+  if (!same) {
+    throw new BusinessRuleError('This idempotency key was already used for a different payment. Use a new key for a new payment.');
+  }
+}
+
+async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey: rawIdempotencyKey, actorDisplayName, actorCtx, baseCurrency }) {
+  const idempotencyKey = rawIdempotencyKey ? scopedIdempotencyKey(workspaceId, callerId, rawIdempotencyKey) : null;
   // One currency per workspace, no conversion: the server owns the currency
   // and base_amount; whatever the client sent for them is ignored (or
   // rejected when it names a different currency).
@@ -188,6 +208,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
     }
 
     if (existing) {
+      assertSameRequest(existing, rawData);
       return { entry: existing, idempotent: true };
     }
   }
@@ -273,7 +294,10 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
         const { data: winner } = await supabaseAdmin
           .from('ledger_entries').select('*')
           .eq('idempotency_key', idempotencyKey).eq('workspace_id', workspaceId).maybeSingle();
-        if (winner) return { entry: winner, idempotent: true };
+        if (winner) {
+          assertSameRequest(winner, data, contributorId);
+          return { entry: winner, idempotent: true };
+        }
       }
       throw new Error(entryErr.message);
     }

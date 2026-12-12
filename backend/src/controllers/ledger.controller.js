@@ -10,6 +10,7 @@ const { createLedgerEntrySchema, updateLedgerEntrySchema, uploadFileSchema, conf
 const audit = require('../services/audit.service');
 const { getPagination } = require('../utils/pagination');
 const ledgerService = require('../services/ledger.service');
+const { ValidationError } = require('../utils/errors');
 
 async function listEntries(req, res, next) {
   try {
@@ -38,6 +39,17 @@ async function getEntry(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// Opaque client-chosen string; keep it short and printable so it cannot be
+// used to bloat the unique index or smuggle control characters into logs.
+function normaliseIdempotencyKey(raw) {
+  if (!raw) return null;
+  const key = String(raw).trim();
+  if (!/^[\x21-\x7e]{8,100}$/.test(key)) {
+    throw new ValidationError('X-Idempotency-Key must be 8-100 printable characters (a UUID works well)');
+  }
+  return key;
+}
+
 async function createEntry(req, res, next) {
   try {
     const data = createLedgerEntrySchema.parse(req.body);
@@ -48,7 +60,7 @@ async function createEntry(req, res, next) {
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
       force: req.query.force === 'true',
-      idempotencyKey: req.headers['x-idempotency-key'] || null,
+      idempotencyKey: normaliseIdempotencyKey(req.headers['x-idempotency-key']),
       actorDisplayName: req.member.displayName,
       actorCtx: audit.fromReq(req),
       baseCurrency: req.workspace?.baseCurrency,

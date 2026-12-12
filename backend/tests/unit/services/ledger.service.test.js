@@ -61,7 +61,7 @@ describe('services/ledger.service', () => {
 
   describe('createEntry', () => {
     it('1. idempotency key match on an existing entry -> returns existing entry, idempotent:true, no new insert', async () => {
-      const existingEntry = { id: 'existing-1', status: 'confirmed' };
+      const existingEntry = { id: 'existing-1', status: 'confirmed', original_amount: 50, entry_type: 'contribution' };
       mockSupabaseInstance.mockNextResponse({ data: existingEntry, error: null }); // idempotency lookup
 
       const result = await ledgerService.createEntry({
@@ -74,6 +74,28 @@ describe('services/ledger.service', () => {
       expect(result).toEqual({ entry: existingEntry, idempotent: true });
       const insertCalls = mockSupabaseInstance.getCalls().filter((c) => c.method === 'insert');
       expect(insertCalls.length).toBe(0);
+    });
+
+    it('1b. same key reused for a DIFFERENT payment -> rejected, not silently replayed', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'existing-1', status: 'confirmed', original_amount: 999, entry_type: 'contribution' }, error: null });
+
+      await expect(ledgerService.createEntry({
+        baseCurrency: 'USD',
+        workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
+        isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: 'idem-key-1',
+        actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
+      })).rejects.toThrow(/already used for a different payment/);
+    });
+
+    it('1c. the stored key is namespaced by workspace and caller (no cross-tenant collision)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      await ledgerService.createEntry({
+        baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
+        isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: 'idem-key-1',
+        actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
+      }).catch(() => {});
+      const eqCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'eq' && c.args[0] === 'idempotency_key');
+      expect(eqCall.args[1]).toBe(`${WORKSPACE_ID}:${CALLER_ID}:idem-key-1`);
     });
 
     it('2. idempotency key present but no match -> proceeds to create normally', async () => {
