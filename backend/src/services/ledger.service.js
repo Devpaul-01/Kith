@@ -15,6 +15,7 @@ const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
 const { sumMoney } = require('../utils/money');
+const { getBaseCurrency, assertWorkspaceCurrency } = require('../utils/workspace-currency');
 
 // Defaults to enabled now that the schema confirms the idempotency_key
 // column + unique constraint already exist in production.
@@ -152,7 +153,13 @@ async function validateContributorForContainer({ workspaceId, containerId, contr
   return { participant, isProxy: !!member?.is_proxy };
 }
 
-async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx }) {
+async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx, baseCurrency }) {
+  // One currency per workspace, no conversion: the server owns the currency
+  // and base_amount; whatever the client sent for them is ignored (or
+  // rejected when it names a different currency).
+  const currency = assertWorkspaceCurrency(rawData.original_currency, baseCurrency || await getBaseCurrency(workspaceId));
+  const data = { ...rawData, original_currency: currency, base_amount: rawData.original_amount };
+
   if (idempotencyKey && IDEMPOTENCY_ENABLED) {
     const { data: existing, error: idempErr } = await supabaseAdmin
       .from('ledger_entries')
@@ -332,7 +339,7 @@ async function createEntry({ workspaceId, containerId, data, isAdmin, callerId, 
   return { entry, idempotent: false };
 }
 
-async function updateEntry({ workspaceId, containerId, entryId, data, isAdmin, callerId }) {
+async function updateEntry({ workspaceId, containerId, entryId, data, isAdmin, callerId, baseCurrency }) {
   const { data: entry, error: fetchErr } = await supabaseAdmin
     .from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
 
@@ -360,7 +367,18 @@ async function updateEntry({ workspaceId, containerId, entryId, data, isAdmin, c
 
   const updates = {};
   for (const field of allowedFields) {
-    if (data[field] !== undefined) updates[field] = data[field];
+    if (data[field] !== undefined && data[field] !== null) updates[field] = data[field];
+  }
+
+  // Currency is the workspace's; base_amount always mirrors the amount.
+  // Previously editing the amount left base_amount (what totals use) stale.
+  if (data.original_currency !== undefined && data.original_currency !== null) {
+    assertWorkspaceCurrency(data.original_currency, baseCurrency || await getBaseCurrency(workspaceId));
+  }
+  delete updates.original_currency;
+  delete updates.base_amount;
+  if (updates.original_amount !== undefined) {
+    updates.base_amount = updates.original_amount;
   }
 
   if (!Object.keys(updates).length) return entry;
@@ -504,7 +522,9 @@ async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, 
 // Corrections may only be attached to confirmed entries — non-confirmed
 // entries can simply be edited (updateEntry) or deleted (deleteEntry)
 // instead.
-async function addCorrection({ workspaceId, containerId, entryId, data, actorMemberId, actorCtx }) {
+async function addCorrection({ workspaceId, containerId, entryId, data: rawData, actorMemberId, actorCtx, baseCurrency }) {
+  const currency = assertWorkspaceCurrency(rawData.original_currency, baseCurrency || await getBaseCurrency(workspaceId));
+  const data = { ...rawData, original_currency: currency, base_amount: rawData.original_amount };
   const { data: source } = await supabaseAdmin.from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!source) throw new NotFoundError('Entry not found');
 

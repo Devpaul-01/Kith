@@ -47,12 +47,24 @@ const setTargetSchema = z.object({
 
 // ── Ledger ────────────────────────────────────────────────────────
 
+// Money amounts are stored as numeric(15,2). Reject anything the column would
+// silently round (0.001 -> 0.00, 10.555 -> 10.56) or overflow (1e13 -> 500),
+// with a message the user can act on.
+const MAX_AMOUNT = 999999999999.99;
+const moneyAmount = z
+  .number({ invalid_type_error: 'Enter an amount as a number' })
+  .min(0.01, 'Amount must be at least 0.01')
+  .max(MAX_AMOUNT, 'Amount is too large')
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Amount can have at most 2 decimal places');
+
 const createLedgerEntrySchema = z.object({
   entry_type: z.enum(['contribution', 'expense']),
   contributor_id: z.string().uuid().optional(),
-  original_amount: z.number().positive(),
-  original_currency: z.string().min(3).max(5),
-  base_amount: z.number().positive(),
+  original_amount: moneyAmount,
+  // Accepted for backwards compatibility but never trusted: the server
+  // always records the workspace currency and sets base_amount itself.
+  original_currency: z.string().min(3).max(5).nullish(),
+  base_amount: z.number().nullish(),
   payment_method: z
     .string()
     .transform((val, ctx) => {
@@ -73,15 +85,16 @@ const createLedgerEntrySchema = z.object({
     })
     .nullable()
     .optional(),
-  note: z.string().max(500).optional(),
+  // The form sends null when the optional note is left blank.
+  note: z.string().max(500).nullish().transform((v) => (v === null || v === '' ? undefined : v)),
   cycle_id: z.string().uuid().optional().nullable(),
   is_crypto: z.boolean().optional().default(false),
 });
 
 const updateLedgerEntrySchema = z.object({
-  original_amount: z.number().positive().optional(),
-  original_currency: z.string().min(3).max(5).optional(),
-  base_amount: z.number().positive().optional(),
+  original_amount: moneyAmount.optional(),
+  original_currency: z.string().min(3).max(5).nullish(),
+  base_amount: z.number().nullish(),
   payment_method: z
     .enum(['cash', 'bank_transfer', 'mobile_money', 'crypto', 'other'])
     .optional()

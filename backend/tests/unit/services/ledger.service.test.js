@@ -65,6 +65,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: existingEntry, error: null }); // idempotency lookup
 
       const result = await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
         isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: 'idem-key-1',
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -82,6 +83,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-new' }, error: null }); // insert
 
       const result = await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         data: { ...baseEntryData, contributor_id: CALLER_ID },
         isAdmin: true, callerId: CALLER_ID, force: false, idempotencyKey: 'idem-key-2',
@@ -126,6 +128,7 @@ describe('services/ledger.service', () => {
       freshSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-x' } }, error: null });
 
       await freshLedgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         data: { ...baseEntryData, contributor_id: CALLER_ID },
         isAdmin: true, callerId: CALLER_ID, force: false, idempotencyKey: 'ignored-key',
@@ -145,6 +148,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-1', contributor_id: CALLER_ID } }, error: null });
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
         isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -159,6 +163,7 @@ describe('services/ledger.service', () => {
     it('4b. admin omitting contributor_id -> BusinessRuleError', async () => {
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
           isAdmin: true, callerId: CALLER_ID, force: false, idempotencyKey: null,
           actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -171,6 +176,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
           data: { ...baseEntryData, contributor_id: 'not-a-participant' },
           isAdmin: true, callerId: CALLER_ID, force: false, idempotencyKey: null,
@@ -185,6 +191,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
           isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
           actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -199,6 +206,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // proxy_actions insert
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         data: { ...baseEntryData, contributor_id: CALLER_ID },
         isAdmin: true, callerId: 'admin-1', force: false, idempotencyKey: null,
@@ -217,6 +225,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
           isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
           actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -231,6 +240,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
           data: { ...baseEntryData, cycle_id: 'foreign-cycle' },
           isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
@@ -252,6 +262,7 @@ describe('services/ledger.service', () => {
       let caught;
       try {
         await ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
           isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
           actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -270,6 +281,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-forced' } }, error: null });
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
         isAdmin: false, callerId: CALLER_ID, force: true, idempotencyKey: null,
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -290,6 +302,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-admin', status: 'confirmed' } }, error: null });
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         data: { ...baseEntryData, contributor_id: CALLER_ID },
         isAdmin: true, callerId: 'admin-1', force: false, idempotencyKey: null,
@@ -308,6 +321,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null }); // admins lookup
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
         isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -327,6 +341,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-1', status: 'confirmed' } }, error: null });
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         data: { ...baseEntryData, contributor_id: CALLER_ID },
         isAdmin: true, callerId: 'admin-1', force: false, idempotencyKey: null,
@@ -343,6 +358,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // admins lookup (empty, no notif needed but still queried)
 
       await ledgerService.createEntry({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
         isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
         actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -356,6 +372,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.createEntry({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
           isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: 'key-err',
           actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
@@ -568,6 +585,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.addCorrection({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
           data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
           actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
@@ -581,6 +599,7 @@ describe('services/ledger.service', () => {
 
       await expect(
         ledgerService.addCorrection({
+        baseCurrency: 'USD',
           workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
           data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
           actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
@@ -594,6 +613,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'correction-1' }, error: null });
 
       const result = await ledgerService.addCorrection({
+        baseCurrency: 'USD',
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
         data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
         actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,

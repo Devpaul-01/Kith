@@ -184,12 +184,28 @@ describe('validators/ledger.validator', () => {
       expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: -5 })).toThrow(ZodError);
     });
 
-    it('rejects base_amount: 0 independently of original_amount', () => {
-      expect(() => createLedgerEntrySchema.parse({ ...base, base_amount: 0 })).toThrow(ZodError);
+    it('does not trust a client base_amount (server computes it): accepts and ignores any value', () => {
+      expect(() => createLedgerEntrySchema.parse({ ...base, base_amount: 0 })).not.toThrow();
+      expect(() => createLedgerEntrySchema.parse({ ...base, base_amount: -1 })).not.toThrow();
     });
 
-    it('rejects a negative base_amount independently of original_amount', () => {
-      expect(() => createLedgerEntrySchema.parse({ ...base, base_amount: -1 })).toThrow(ZodError);
+    it('accepts a request with no currency or base_amount at all', () => {
+      const { original_currency, base_amount, ...rest } = base;
+      expect(() => createLedgerEntrySchema.parse(rest)).not.toThrow();
+    });
+
+    it('rejects amounts below 0.01, above the column limit, or with more than 2 decimals', () => {
+      expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: 0.001 })).toThrow(ZodError);
+      expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: 10.555 })).toThrow(ZodError);
+      expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: 1e13 })).toThrow(ZodError);
+      expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: 19.99 })).not.toThrow();
+      expect(() => createLedgerEntrySchema.parse({ ...base, original_amount: 0.29 })).not.toThrow();
+    });
+
+    it('accepts a null or empty note (blank optional field) and normalises it away', () => {
+      expect(createLedgerEntrySchema.parse({ ...base, note: null }).note).toBeUndefined();
+      expect(createLedgerEntrySchema.parse({ ...base, note: '' }).note).toBeUndefined();
+      expect(createLedgerEntrySchema.parse({ ...base, note: 'hi' }).note).toBe('hi');
     });
 
     it('rejects original_currency shorter than 3 characters', () => {
