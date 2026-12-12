@@ -102,7 +102,8 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
         />
 
         <Select
-          label="Base Currency"
+          label="Currency"
+          hint="Every amount in this workspace is recorded in this currency. It cannot be changed once money has been recorded."
           options={SUPPORTED_CURRENCIES}
           error={errors.base_currency?.message}
           {...register('base_currency')}
