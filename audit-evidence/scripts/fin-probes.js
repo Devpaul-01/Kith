@@ -14,7 +14,7 @@ const entryBody = (amt, extra = {}) => ({ entry_type: 'contribution', original_a
 
   // F1 — correction semantics
   const e1 = await api('POST', `${s.base}/ledger`, { token: A.token, body: entryBody(50000, { contributor_id: M.memberId }) });
-  const corr = await api('POST', `${s.base}/ledger/${e1.data.entry?.id || e1.data.id}/add-correction`, { token: A.token, body: { original_amount: 5000, original_currency: 'NGN', base_amount: 5000, note: 'Typo: member actually paid 5,000 not 50,000' } });
+  const corr = await api('POST', `${s.base}/ledger/${e1.data.entry?.id || e1.data.id}/add-correction`, { token: A.token, body: { corrected_amount: 5000, note: 'Typo: member actually paid 5,000 not 50,000' } });
   let sm = await summary();
   rec('F1', 'Correction of a mistyped 50,000 entry to 5,000', paidOf(sm, M.memberId).confirmed_paid_base === 5000,
     { correction_status: corr.status, member_confirmed_paid_after_correction: paidOf(sm, M.memberId).confirmed_paid_base, member_status: paidOf(sm, M.memberId).status, expected: 5000,
@@ -30,12 +30,22 @@ const entryBody = (amt, extra = {}) => ({ entry_type: 'contribution', original_a
   const big = await api('POST', `${s.base}/ledger`, { token: M2.token, body: entryBody(1000000) });
   const bigId = big.data.entry?.id || big.data.id;
   const dis = await api('POST', `${s.base}/ledger/${bigId}/dispute`, { token: M2.token, body: { reason: 'Please look at this one' } });
-  const disputeId = dis.data.dispute?.id || dis.data.id;
-  const res = await api('POST', `/v1/workspaces/${s.workspaceId}/disputes/${disputeId}/resolve`, { token: A.token, body: { resolution_note: 'Not paid — no transfer received. Closing.' } });
   sm = await summary();
   const bigRow = (await q('select status, confirmed_by, base_amount from ledger_entries where id=$1', [bigId]))[0];
-  rec('F3', 'Unconfirmed 1,000,000 entry disputed then "resolved" as not paid must not count as paid', paidOf(sm, M2.memberId).confirmed_paid_base === 0,
-    { submit_status: big.status, dispute_status: dis.status, resolve_status: res.status, db_entry: bigRow, member2_confirmed_paid: paidOf(sm, M2.memberId).confirmed_paid_base, member2_status: paidOf(sm, M2.memberId).status, container_total_confirmed: sm.total_confirmed_base });
+  rec('F3', 'Unconfirmed 1,000,000 entry cannot be disputed into a "paid" state (dispute on a pending entry is refused)', dis.status >= 400 && paidOf(sm, M2.memberId).confirmed_paid_base === 0,
+    { submit_status: big.status, dispute_status: dis.status, db_entry: bigRow, member2_confirmed_paid: paidOf(sm, M2.memberId).confirmed_paid_base, member2_status: paidOf(sm, M2.memberId).status, container_total_confirmed: sm.total_confirmed_base });
+
+  // F3b — confirmed payment disputed, admin rules "payment_invalid" -> must stop counting
+  const cp = await api('POST', `${s.base}/ledger`, { token: A.token, body: entryBody(8000, { contributor_id: M2.memberId, note: 'f3b' }) });
+  const cpId = cp.data.entry?.id || cp.data.id;
+  const dis2 = await api('POST', `${s.base}/ledger/${cpId}/dispute`, { token: M2.token, body: { reason: 'This transfer never left my account' } });
+  const dis2Id = dis2.data.dispute?.id || dis2.data.id;
+  const noOutcome = await api('POST', `/v1/workspaces/${s.workspaceId}/disputes/${dis2Id}/resolve`, { token: A.token, body: { resolution_note: 'Looked into it, no transfer found.' } });
+  const res2 = await api('POST', `/v1/workspaces/${s.workspaceId}/disputes/${dis2Id}/resolve`, { token: A.token, body: { outcome: 'payment_invalid', resolution_note: 'Looked into it, no transfer found.' } });
+  sm = await summary();
+  rec('F3b', 'Dispute resolved as payment_invalid stops counting (and an outcome is required)', noOutcome.status === 400 && res2.status === 200 && paidOf(sm, M2.memberId).confirmed_paid_base === 0,
+    { dispute_status: dis2.status, resolve_without_outcome: noOutcome.status, resolve_invalid: res2.status, member2_confirmed_paid: paidOf(sm, M2.memberId).confirmed_paid_base,
+      db_rows: await q(`select entry_type,status,base_amount from ledger_entries where note='f3b' or corrects_entry_id=$1 order by recorded_at`, [cpId]) });
 
   // F4 — client-controlled base_amount / arbitrary currency
   const fx = await api('POST', `${s.base}/ledger`, { token: M.token, body: { entry_type: 'contribution', original_amount: 15, original_currency: 'GBP', base_amount: 15 } });
@@ -79,10 +89,10 @@ const entryBody = (amt, extra = {}) => ({ entry_type: 'contribution', original_a
   const i1 = await api('POST', `${s.base}/ledger`, { token: M.token, body: entryBody(3333, { note: 'idem' }), headers: { 'x-idempotency-key': key } });
   const i2 = await api('POST', `${s.base}/ledger`, { token: M.token, body: entryBody(3333, { note: 'idem' }), headers: { 'x-idempotency-key': key } });
   const i3 = await api('POST', `${s.base}/ledger`, { token: M.token, body: entryBody(9999, { note: 'idem-different-payload' }), headers: { 'x-idempotency-key': key } });
-  const iRows = await q('select count(*)::int n from ledger_entries where idempotency_key=$1', [key]);
+  const iRows = await q("select count(*)::int n from ledger_entries where idempotency_key like '%:' || $1", [key]);
   const iBurstKey = `audit-burst-${Date.now()}`;
   const ib = await Promise.all(Array.from({ length: 10 }, () => api('POST', `${s.base}/ledger`, { token: M.token, body: entryBody(2222, { note: 'idem-burst' }), headers: { 'x-idempotency-key': iBurstKey } })));
-  const ibRows = await q('select count(*)::int n from ledger_entries where idempotency_key=$1', [iBurstKey]);
+  const ibRows = await q("select count(*)::int n from ledger_entries where idempotency_key like '%:' || $1", [iBurstKey]);
   rec('F8a', 'Same idempotency key replayed (sequential + 10 concurrent) stores one entry', iRows[0].n === 1 && ibRows[0].n === 1, { replay: [i1.status, i2.status], concurrent_statuses: ib.map((r) => r.status), rows: [iRows[0].n, ibRows[0].n] });
   rec('F8b', 'Reusing a key with a DIFFERENT amount is rejected rather than silently returning the old entry', i3.status === 409 || i3.status === 422, { status: i3.status, returned_amount: i3.data?.entry?.base_amount ?? i3.data?.base_amount });
   const other = await scenario('fin-other', { members: 0 });
