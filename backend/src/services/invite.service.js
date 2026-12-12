@@ -9,8 +9,6 @@ const { generateToken }  = require('../utils/crypto');
 const notification       = require('./notification.service');
 const audit              = require('./audit.service');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
-const { PAID_STATUSES } = require('../constants/ledger-status');
-const { sumCredits } = require('../utils/ledger-math');
 
 async function createInvite({ workspaceId, actorMemberId, actorCtx }) {
   const token     = generateToken(24);
@@ -48,17 +46,15 @@ async function previewInvite({ token }) {
 
   const { data: containers } = await supabaseAdmin
     .from('containers')
-    .select('id, name, container_type, enable_money, budget_target, budget_currency, ledger_entries(base_amount, status, entry_type)')
+    .select('name, container_type')
     .eq('workspace_id', invite.workspaces.id)
     .eq('status', 'active')
     .is('deleted_at', null)
     .limit(3);
 
-  const containerPreview = (containers || []).map((c) => ({
-    id: c.id, name: c.name, container_type: c.container_type, enable_money: c.enable_money,
-    budget_target: c.budget_target, budget_currency: c.budget_currency,
-    total_confirmed_base: sumCredits((c.ledger_entries || []).filter((le) => PAID_STATUSES.includes(le.status))),
-  }));
+  // Pre-login visitors only learn that the pools exist (name and kind). Ids,
+  // budgets and how much has been paid are for members (SEC-005).
+  const containerPreview = (containers || []).map((c) => ({ name: c.name, container_type: c.container_type }));
 
   return {
     is_valid: true,

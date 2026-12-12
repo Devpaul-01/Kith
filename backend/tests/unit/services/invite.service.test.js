@@ -52,20 +52,19 @@ describe('services/invite.service', () => {
   });
 
   describe('previewInvite — anti-enumeration: not found / expired / used all return the SAME shape', () => {
-    it('REGRESSION (float drift): container preview total is summed in exact cents', async () => {
+    it('public preview exposes pool names only — no ids, budgets or paid totals (SEC-005)', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: { expires_at: futureExpiry, used_at: null, workspaces: { id: WORKSPACE_ID, name: 'The Smiths' }, created_by_member: { display_name: 'Admin Bob' } },
         error: null,
       });
       mockSupabaseInstance.mockNextResponse({
-        data: [{ id: 'c1', name: 'Party', container_type: 'event', enable_money: true, budget_target: 5000, budget_currency: 'USD',
-          ledger_entries: [{ base_amount: 1500.1, status: 'confirmed' }, { base_amount: 2300.2, status: 'confirmed' }, { base_amount: 700.3, status: 'resolved' }, { base_amount: 9, status: 'pending' }] }],
+        data: [{ id: 'c1', name: 'Party', container_type: 'event', budget_target: 5000, ledger_entries: [{ base_amount: 1500.1, status: 'confirmed' }] }],
         error: null,
       });
 
       const result = await inviteService.previewInvite({ token: 'valid-tok' });
 
-      expect(result.active_containers_preview[0].total_confirmed_base).toBe(4500.6);
+      expect(result.active_containers_preview).toEqual([{ name: 'Party', container_type: 'event' }]);
     });
 
     it('not found -> { is_valid: false, error }', async () => {
@@ -111,7 +110,8 @@ describe('services/invite.service', () => {
       expect(result.is_valid).toBe(true);
       expect(result.workspace_name).toBe('The Smiths');
       expect(result.invited_by_name).toBe('Admin Bob');
-      expect(result.active_containers_preview[0].total_confirmed_base).toBe(50);
+      expect(result.active_containers_preview[0].name).toBe('Party');
+      expect(result.active_containers_preview[0]).not.toHaveProperty('total_confirmed_base');
     });
   });
 
