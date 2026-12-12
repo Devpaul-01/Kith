@@ -11,7 +11,7 @@ import { useWorkspaceStore } from '@/store/workspaceStore';
 import showToast from '@/lib/toast';
 import { getErrorMessage } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { ApiError } from '@/types/api';
 import type { User, Membership } from '@/types/models';
 import { authService } from '@/services/auth.service';
@@ -27,9 +27,12 @@ export default function LoginPage() {
   const { setActive } = useWorkspaceStore();
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({ resolver: zodResolver(schema) });
 
-  useEffect(() => {
-    if (params.get('reason') === 'session_expired') showToast.error('Your session expired. Please log in again.');
-  }, []);
+  // Shown inline (not as a toast) so it is still there after the page settles.
+  const reason = params.get('reason');
+  const notice =
+    reason === 'session_expired' ? 'Your session expired. Please log in again.'
+    : reason === 'signed_out' ? 'You were signed out in another tab. Log in again to continue.'
+    : null;
 
   const { mutate, isPending } = useMutation({
     mutationFn: (d: Form) => authService.login(d),
@@ -73,6 +76,9 @@ export default function LoginPage() {
         <h2 className="text-2xl font-bold text-text-primary">Welcome back</h2>
         <p className="text-sm text-text-secondary mt-1">Sign in to your account</p>
       </div>
+      {notice && (
+        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{notice}</div>
+      )}
       {showVerifyBanner && (
         <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 text-sm text-yellow-800">
           Please verify your email before logging in.{' '}

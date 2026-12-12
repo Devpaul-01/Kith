@@ -78,3 +78,23 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
+
+
+// Keep tabs in step: signing out in one tab signs out all of them. The persisted
+// session lives in localStorage, so other tabs get a `storage` event when it is
+// cleared; without this they keep showing the app until the next 401.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key !== 'kith-auth') return;
+    if (!useAuthStore.getState().session) return;
+    let stillSignedIn = false;
+    try {
+      stillSignedIn = !!(e.newValue && JSON.parse(e.newValue)?.state?.session);
+    } catch {
+      stillSignedIn = false;
+    }
+    if (stillSignedIn) return;
+    useAuthStore.setState({ session: null, dbUser: null, memberships: [] });
+    window.location.href = '/login?reason=signed_out';
+  });
+}
