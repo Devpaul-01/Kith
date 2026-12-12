@@ -16,6 +16,7 @@ const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { sumMoney, toMoney, subtractMoney, compareMoney } = require('../utils/money');
+const { resolveCurrency } = require('../utils/workspace-currency');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
@@ -56,7 +57,11 @@ async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery
   return { containers, meta: { total: containers.length, active_count: activeCount } };
 }
 
-async function createContainer({ workspaceId, data, actorMemberId, actorCtx }) {
+async function createContainer({ workspaceId, data, actorMemberId, actorCtx, baseCurrency }) {
+  // A budget is always in the workspace currency; the client's choice is ignored.
+  const budgetCurrency = data.budget_target
+    ? await resolveCurrency(data.budget_currency, workspaceId, baseCurrency)
+    : null;
   const { data: container, error } = await supabaseAdmin
     .from('containers')
     .insert({
@@ -76,7 +81,7 @@ async function createContainer({ workspaceId, data, actorMemberId, actorCtx }) {
       recurrence_end:       data.recurrence_end       || null,
       carry_forward_unpaid: data.carry_forward_unpaid ?? false,
       budget_target:        data.budget_target        || null,
-      budget_currency:      data.budget_currency      || null,
+      budget_currency:      budgetCurrency,
       created_by:           actorMemberId,
     })
     .select()
@@ -168,7 +173,7 @@ const CONTAINER_UPDATE_ALLOWED_FIELDS = [
   'enable_tasks', 'enable_money', 'cover_photos',
 ];
 
-async function updateContainer({ workspaceId, containerId, data, actorCtx }) {
+async function updateContainer({ workspaceId, containerId, data, actorCtx, baseCurrency }) {
   const { data: current, error: fetchErr } = await supabaseAdmin
     .from('containers').select('*').eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
 
@@ -187,6 +192,12 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx }) {
   const updates = {};
   for (const field of CONTAINER_UPDATE_ALLOWED_FIELDS) {
     if (data[field] !== undefined) updates[field] = data[field];
+  }
+  if (data.budget_currency !== undefined || data.budget_target) {
+    const budgetTarget = data.budget_target !== undefined ? data.budget_target : current.budget_target;
+    updates.budget_currency = budgetTarget
+      ? await resolveCurrency(data.budget_currency, workspaceId, baseCurrency)
+      : null;
   }
 
   if (!Object.keys(updates).length) return current;

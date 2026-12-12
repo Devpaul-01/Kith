@@ -1,12 +1,12 @@
 // src/validators/ledger.validator.js
 const { z } = require('zod');
-const { SUPPORTED_CURRENCIES } = require('./auth.validator');
 
 // ── Participants ──────────────────────────────────────────────────
 
 const targetSchema = z.object({
   amount: z.number().positive(),
-  currency: z.enum(SUPPORTED_CURRENCIES),
+  // Optional and never trusted: targets are always in the workspace currency.
+  currency: z.string().min(3).max(5).nullish(),
   due_date: z.string().date().optional().nullable(),
 });
 
@@ -41,7 +41,8 @@ const updateParticipantSchema = z.object({
 
 const setTargetSchema = z.object({
   amount: z.number().positive(),
-  currency: z.enum(SUPPORTED_CURRENCIES),
+  // Optional and never trusted: targets are always in the workspace currency.
+  currency: z.string().min(3).max(5).nullish(),
   due_date: z.string().date().optional().nullable(),
 });
 
@@ -177,7 +178,7 @@ const cycleOverrideSchema = z.object({
   override_type: z.enum(['pause_pool', 'skip_member', 'adjust_target']),
   member_id: z.string().uuid().optional(),
   new_target: z.number().positive().optional(),
-  new_currency: z.string().min(3).max(5).optional(),
+  new_currency: z.string().min(3).max(5).nullish(),
   reason: z.string().max(500).optional(),
 });
 

@@ -125,7 +125,7 @@ const createContainerSchema = z
     carry_forward_unpaid: z.boolean().optional().default(false),
     // Money
     budget_target:       z.number().positive().optional().nullable(),
-    budget_currency:     z.enum(SUPPORTED_CURRENCIES).optional().nullable(),
+    budget_currency:     z.string().min(3).max(5).optional().nullable(),
   })
   .superRefine((data, ctx) => {
     if (data.container_type === 'recurring') {
@@ -151,7 +151,7 @@ const updateContainerSchema = z.object({
     .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
     .optional(),
   budget_target:        z.number().positive().optional().nullable(),
-  budget_currency:      z.enum(SUPPORTED_CURRENCIES).optional().nullable(),
+  budget_currency:      z.string().min(3).max(5).optional().nullable(),
   public_show_names:    z.boolean().optional(),
   carry_forward_unpaid: z.boolean().optional(),
   recurrence_end:       z.string().date().optional().nullable(),

@@ -10,6 +10,7 @@ const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { sumMoney, toMoney } = require('../utils/money');
+const { resolveCurrency } = require('../utils/workspace-currency');
 
 async function listParticipants({ containerId }) {
   const { data, error } = await supabaseAdmin
@@ -51,7 +52,7 @@ async function listParticipants({ containerId }) {
   });
 }
 
-async function addParticipants({ workspaceId, containerId, participants, actorMemberId, actorCtx }) {
+async function addParticipants({ workspaceId, containerId, participants, actorMemberId, actorCtx, baseCurrency }) {
   const { data: container, error: containerError } = await supabaseAdmin
     .from('containers')
     .select('enable_money, enable_tasks, status')
@@ -109,6 +110,7 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
     for (const p of validParticipants) {
       const insertedRow = insertedByMemberId.get(p.workspace_member_id);
       if (!insertedRow || !p.target || !container.enable_money || !(p.target.amount > 0)) continue;
+      const targetCurrency = await resolveCurrency(p.target.currency, workspaceId, baseCurrency);
 
       const { error: targetError } = await supabaseAdmin
         .from('contributor_targets')
@@ -117,7 +119,7 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
           container_id:             containerId,
           workspace_member_id:      p.workspace_member_id,
           target_amount:            p.target.amount,
-          target_currency:          p.target.currency || container.budget_currency || 'USD',
+          target_currency:          targetCurrency,
           due_date:                 p.target.due_date || null,
           set_by:                   actorMemberId,
         });
@@ -234,7 +236,7 @@ async function removeParticipant({ containerId, participantId }) {
   await supabaseAdmin.from('container_participants').delete().eq('id', participantId);
 }
 
-async function setTarget({ containerId, participantId, amount, currency, due_date, actorMemberId }) {
+async function setTarget({ workspaceId, containerId, participantId, amount, currency, due_date, actorMemberId, baseCurrency }) {
   const { data: participant } = await supabaseAdmin
     .from('container_participants')
     .select('*, containers!container_participants_container_id_fkey(enable_money)')
@@ -245,6 +247,8 @@ async function setTarget({ containerId, participantId, amount, currency, due_dat
   if (!participant) throw new NotFoundError('Participant not found');
   if (!participant.containers?.enable_money) throw new BusinessRuleError('Container does not have money tracking enabled');
 
+  const targetCurrency = await resolveCurrency(currency, workspaceId, baseCurrency);
+
   // Single atomic RPC instead of three sequential, non-transactional
   // writes.
   const { data: rpcResult, error } = await supabaseAdmin.rpc('set_contributor_target_atomic', {
@@ -252,7 +256,7 @@ async function setTarget({ containerId, participantId, amount, currency, due_dat
     p_container_id:             containerId,
     p_workspace_member_id:      participant.workspace_member_id,
     p_target_amount:             amount,
-    p_target_currency:           currency,
+    p_target_currency:           targetCurrency,
     p_due_date:                  due_date || null,
     p_set_by:                    actorMemberId,
   });
@@ -317,7 +321,7 @@ async function getCycleTargets({ containerId, participantId }) {
 }
 
 // (workspace ownership of containerId is enforced by middleware/containerScope.js)
-async function overrideCycle({ containerId, cycleId, data, actorMemberId, actorCtx }) {
+async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMemberId, actorCtx, baseCurrency }) {
   const { data: cycle } = await supabaseAdmin.from('container_cycles').select('*').eq('id', cycleId).eq('container_id', containerId).maybeSingle();
   if (!cycle) throw new NotFoundError('Cycle not found');
   if (!['upcoming','open'].includes(cycle.status)) throw new BusinessRuleError('Can only override upcoming or open cycles');
@@ -327,7 +331,7 @@ async function overrideCycle({ containerId, cycleId, data, actorMemberId, actorC
 
   const { data: override, error } = await supabaseAdmin
     .from('pool_cycle_overrides')
-    .insert({ container_id: containerId, cycle_start: cycle.cycle_start, override_type: data.override_type, member_id: data.member_id || null, new_target: data.new_target || null, new_currency: data.new_currency || null, reason: data.reason || null, created_by: actorMemberId })
+    .insert({ container_id: containerId, cycle_start: cycle.cycle_start, override_type: data.override_type, member_id: data.member_id || null, new_target: data.new_target || null, new_currency: data.new_currency ? await resolveCurrency(data.new_currency, workspaceId, baseCurrency) : null, reason: data.reason || null, created_by: actorMemberId })
     .select()
     .single();
 

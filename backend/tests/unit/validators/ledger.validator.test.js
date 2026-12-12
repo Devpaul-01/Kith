@@ -44,8 +44,8 @@ describe('validators/ledger.validator', () => {
       expect(() => setTargetSchema.parse({ amount: 0.01, currency: 'USD' })).not.toThrow();
     });
 
-    it('rejects an unsupported currency', () => {
-      expect(() => setTargetSchema.parse({ amount: 10, currency: 'XXX' })).toThrow(ZodError);
+    it('accepts a target with no currency (the server uses the workspace currency)', () => {
+      expect(() => setTargetSchema.parse({ amount: 10 })).not.toThrow();
     });
 
     it('accepts null due_date (optional + nullable)', () => {

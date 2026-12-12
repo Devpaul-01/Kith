@@ -57,7 +57,7 @@ describe('services/participant.service', () => {
       await participantService.addParticipants({
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
         participants: [{ workspace_member_id: 'm1', target: { amount: 100, currency: 'USD' } }],
-        actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+        actorMemberId: 'admin-1', actorCtx: ACTOR_CTX, baseCurrency: 'USD',
       });
 
       const targetInsert = mockSupabaseInstance.getCalls().find((c) => c.method === 'from' && c.args[0] === 'contributor_targets');
@@ -171,15 +171,32 @@ describe('services/participant.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { workspace_member_id: 'm1', containers: { enable_money: false } }, error: null });
 
       await expect(
-        participantService.setTarget({ containerId: CONTAINER_ID, participantId: 'p1', amount: 50, currency: 'USD', actorMemberId: 'admin-1' })
+        participantService.setTarget({ workspaceId: WORKSPACE_ID, baseCurrency: 'USD', containerId: CONTAINER_ID, participantId: 'p1', amount: 50, currency: 'USD', actorMemberId: 'admin-1' })
       ).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+
+    it('rejects a target in a currency other than the workspace currency (no conversion)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { workspace_member_id: 'm1', containers: { enable_money: true } }, error: null });
+
+      await expect(
+        participantService.setTarget({ workspaceId: WORKSPACE_ID, baseCurrency: 'NGN', containerId: CONTAINER_ID, participantId: 'p1', amount: 50, currency: 'USD', actorMemberId: 'admin-1' })
+      ).rejects.toThrow(/records all amounts in NGN/);
+      expect(mockSupabaseInstance.getRpcCalls()).toHaveLength(0);
+    });
+
+    it('uses the workspace currency when the client sends none', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { workspace_member_id: 'm1', containers: { enable_money: true } }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: { new_target: {}, previous_target: null }, error: null });
+
+      await participantService.setTarget({ workspaceId: WORKSPACE_ID, baseCurrency: 'NGN', containerId: CONTAINER_ID, participantId: 'p1', amount: 50, actorMemberId: 'admin-1' });
+      expect(mockSupabaseInstance.getRpcCalls()[0].params.p_target_currency).toBe('NGN');
     });
 
     it('calls set_contributor_target_atomic with correct params and returns new/previous target', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { workspace_member_id: 'm1', containers: { enable_money: true } }, error: null });
       mockSupabaseInstance.mockNextRpcResponse({ data: { new_target: { amount: 100 }, previous_target: { amount: 50 } }, error: null });
 
-      const result = await participantService.setTarget({ containerId: CONTAINER_ID, participantId: 'p1', amount: 100, currency: 'USD', due_date: '2026-01-01', actorMemberId: 'admin-1' });
+      const result = await participantService.setTarget({ workspaceId: WORKSPACE_ID, baseCurrency: 'USD', containerId: CONTAINER_ID, participantId: 'p1', amount: 100, currency: 'USD', due_date: '2026-01-01', actorMemberId: 'admin-1' });
 
       const rpcCall = mockSupabaseInstance.getRpcCalls()[0];
       expect(rpcCall.fnName).toBe('set_contributor_target_atomic');

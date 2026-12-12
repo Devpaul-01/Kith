@@ -40,4 +40,11 @@ function assertWorkspaceCurrency(provided, baseCurrency) {
   return baseCurrency;
 }
 
-module.exports = { getBaseCurrency, assertWorkspaceCurrency };
+// Convenience: validate a client-supplied currency against the workspace's,
+// using the already-loaded workspace currency when the caller has it.
+async function resolveCurrency(provided, workspaceId, knownBaseCurrency) {
+  const base = knownBaseCurrency || await getBaseCurrency(workspaceId);
+  return assertWorkspaceCurrency(provided, base);
+}
+
+module.exports = { getBaseCurrency, assertWorkspaceCurrency, resolveCurrency };

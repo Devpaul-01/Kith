@@ -50,6 +50,7 @@ async function createContainer(req, res, next) {
       data: result.data,
       actorMemberId: req.member.id,
       actorCtx: audit.fromReq(req),
+      baseCurrency: req.workspace?.base_currency,
     });
 
     success(res, { container }, 201);
@@ -71,6 +72,7 @@ async function updateContainer(req, res, next) {
 
     const container = await containerService.updateContainer({
       workspaceId, containerId, data, actorCtx: audit.fromReq(req),
+      baseCurrency: req.workspace?.base_currency,
     });
 
     success(res, { container });
