@@ -23,6 +23,6 @@ export default defineConfig({
     // to execute Playwright's test.describe() outside the Playwright
     // runner. e2e-pwa/ (npm run test:e2e:pwa) and its build output dist-e2e/
     // are Playwright territory for the same reason.
-    exclude: ['node_modules', 'dist', 'dist-e2e', 'e2e', 'e2e-pwa'],
+    exclude: ['node_modules', 'dist', 'dist-e2e', 'e2e', 'e2e-pwa', 'e2e-audit'],
   },
 });

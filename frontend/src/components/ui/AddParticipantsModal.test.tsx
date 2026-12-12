@@ -53,8 +53,11 @@ describe('<AddParticipantsModal /> target amount field', () => {
 
     expect(onAdd).toHaveBeenCalledTimes(1);
     const [participants] = onAdd.mock.calls[0];
-    expect(participants[0]).toMatchObject({ workspace_member_id: 'm1', target_amount: 0.5 });
+    // The API reads a nested target in the workspace currency, not flat UI fields.
+    expect(participants[0]).toMatchObject({ workspace_member_id: 'm1', target: { amount: 0.5 } });
     expect(participants[0]).not.toHaveProperty('target_amount_text');
+    expect(participants[0]).not.toHaveProperty('target_amount');
+    expect(participants[0].target).not.toHaveProperty('currency');
   });
 
   it('an emptied field submits no target (never NaN, which would serialise to null)', async () => {
@@ -65,6 +68,6 @@ describe('<AddParticipantsModal /> target amount field', () => {
     await submit();
 
     const [participants] = onAdd.mock.calls[0];
-    expect(participants[0].target_amount).toBeUndefined();
+    expect(participants[0].target).toBeUndefined();
   });
 });
