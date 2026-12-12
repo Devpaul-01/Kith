@@ -230,15 +230,25 @@ async function refreshToken({ refresh_token }) {
 
 // ── Logout ────────────────────────────────────────────────────────
 
-async function logout({ userId }) {
-  const { error } = await supabaseAdmin.auth.admin.signOut(userId);
-  if (error) logger.warn('Supabase signOut error', { error: error.message });
+// auth.admin.signOut takes the user's ACCESS TOKEN (JWT), not a user id. It
+// used to be called with the user id, which GoTrue rejected (only logged as a
+// warning), so "log out" cleared the cookie but left the session — and the
+// access token — valid until it expired (SEC-002).
+async function logout({ accessToken }) {
+  const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local');
+  if (error) {
+    logger.warn('Supabase signOut error', { error: error.message });
+    throw new Error('Could not end the session. Please try again.');
+  }
 }
 
-async function logoutAllDevices({ userId }) {
+async function logoutAllDevices({ accessToken }) {
   // 'global' scope revokes all sessions for the user, not just the current one
-  const { error } = await supabaseAdmin.auth.admin.signOut(userId, 'global');
-  if (error) logger.warn('Supabase global signOut error', { error: error.message });
+  const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'global');
+  if (error) {
+    logger.warn('Supabase global signOut error', { error: error.message });
+    throw new Error('Could not end your sessions. Please try again.');
+  }
 }
 
 // ── Forgot password ───────────────────────────────────────────────

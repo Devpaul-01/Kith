@@ -227,21 +227,26 @@ describe('services/auth.service', () => {
     });
   });
 
-  describe('logout / logoutAllDevices — second argument to admin.signOut must differ', () => {
-    it('logout calls admin.signOut(userId) WITHOUT the "global" scope', async () => {
+  describe('logout / logoutAllDevices — revoke by ACCESS TOKEN (SEC-002)', () => {
+    it("logout revokes only the current session: admin.signOut(jwt, 'local')", async () => {
       mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
 
-      await authService.logout({ userId: 'user-1' });
+      await authService.logout({ accessToken: 'jwt-abc' });
 
-      expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('user-1');
+      expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('jwt-abc', 'local');
     });
 
-    it('logoutAllDevices calls admin.signOut(userId, "global")', async () => {
+    it("logoutAllDevices calls admin.signOut(jwt, 'global')", async () => {
       mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
 
-      await authService.logoutAllDevices({ userId: 'user-1' });
+      await authService.logoutAllDevices({ accessToken: 'jwt-abc' });
 
-      expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('user-1', 'global');
+      expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('jwt-abc', 'global');
+    });
+
+    it('fails loudly if the session could not be revoked (it used to be swallowed as a warning)', async () => {
+      mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: { message: 'boom' } });
+      await expect(authService.logout({ accessToken: 'jwt-abc' })).rejects.toThrow(/Could not end the session/);
     });
   });
 
