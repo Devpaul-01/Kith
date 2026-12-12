@@ -4,6 +4,7 @@ import { participantService } from '@/services/participant.service';
 import { KEYS } from '@/constants/queryKeys';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import showToast from '@/lib/toast';
 import type { Participant, CycleTargetEntry } from '@/types/models';
@@ -23,7 +24,6 @@ interface OverrideState {
   cycleId: string;
   type: OverrideType;
   newTarget: string;
-  newCurrency: string;
   reason: string;
 }
 
@@ -37,6 +37,8 @@ const STATUS_STYLES: Record<string, string> = {
 
 export function CycleTargetsModal({ open, onClose, participant, workspaceId, containerId }: Props) {
   const qc = useQueryClient();
+  const { workspace } = useWorkspace();
+  const baseCurrency = workspace?.base_currency ?? 'USD';
 
   const [override, setOverride] = useState<OverrideState | null>(null);
 
@@ -87,20 +89,19 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
           override_type: 'adjust_target',
           member_id: participant.workspace_member_id,
           new_target: parseFloat(override.newTarget),
-          new_currency: override.newCurrency || undefined,
           reason: override.reason || undefined,
         },
       });
     }
   };
 
-  const openOverride = (cycleId: string, type: OverrideType, defaultCurrency: string) => {
+  const openOverride = (cycleId: string, type: OverrideType) => {
     // Toggle off if already open for same cycle+type
     if (override?.cycleId === cycleId && override?.type === type) {
       setOverride(null);
       return;
     }
-    setOverride({ cycleId, type, newTarget: '', newCurrency: defaultCurrency, reason: '' });
+    setOverride({ cycleId, type, newTarget: '', reason: '' });
   };
 
   if (!open) return null;
@@ -185,14 +186,14 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
                     {canOverride && (
                       <div className="flex gap-2">
                         <button
-                          onClick={() => openOverride(entry.cycle.id, 'skip_member', entry.target?.currency || 'USD')}
+                          onClick={() => openOverride(entry.cycle.id, 'skip_member')}
                           className="flex items-center gap-1 text-xs text-text-secondary border border-border rounded-lg px-2.5 py-1 hover:bg-surface"
                         >
                           Skip this cycle
                           {isSkipOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>
                         <button
-                          onClick={() => openOverride(entry.cycle.id, 'adjust_target', entry.target?.currency || 'USD')}
+                          onClick={() => openOverride(entry.cycle.id, 'adjust_target')}
                           className="flex items-center gap-1 text-xs text-text-secondary border border-border rounded-lg px-2.5 py-1 hover:bg-surface"
                         >
                           Adjust target
@@ -223,14 +224,8 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
                               />
                             </div>
                             <div className="w-20">
-                              <label className="block text-xs text-text-secondary mb-1">Currency</label>
-                              <input
-                                type="text"
-                                value={override.newCurrency}
-                                onChange={e => setOverride(o => o ? { ...o, newCurrency: e.target.value.toUpperCase() } : o)}
-                                maxLength={3}
-                                className="w-full border border-border rounded-lg px-3 py-1.5 text-sm uppercase outline-none focus:ring-1 focus:ring-primary bg-white"
-                              />
+                              <p className="block text-xs text-text-secondary mb-1">Currency</p>
+                              <p className="w-full border border-border rounded-lg px-3 py-1.5 text-sm bg-surface text-text-secondary">{baseCurrency}</p>
                             </div>
                           </div>
                         )}

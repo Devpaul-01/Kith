@@ -36,7 +36,6 @@ export function CycleOverrideModal({
   const [overrideType, setOverrideType] = useState<OverrideType>('skip_member');
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [newTarget, setNewTarget] = useState('');
-  const [newCurrency, setNewCurrency] = useState(currency);
   const [reason, setReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -57,7 +56,6 @@ export function CycleOverrideModal({
         if (!newTarget || parseFloat(newTarget) <= 0) throw new Error('Please enter a valid target amount');
         payload.member_id = selectedMemberId;
         payload.new_target = parseFloat(newTarget);
-        payload.new_currency = newCurrency;
       }
 
       return participantService.overrideCycle(workspaceId, containerId, cycleId, payload);
@@ -86,7 +84,6 @@ export function CycleOverrideModal({
     setOverrideType('skip_member');
     setSelectedMemberId('');
     setNewTarget('');
-    setNewCurrency(currency);
     setReason('');
   };
 
@@ -169,12 +166,10 @@ export function CycleOverrideModal({
               value={newTarget}
               onChange={(e) => setNewTarget(e.target.value)}
             />
-            <Input
-              label="Currency"
-              placeholder="USD"
-              value={newCurrency}
-              onChange={(e) => setNewCurrency(e.target.value.toUpperCase())}
-            />
+            <div>
+              <p className="block text-sm font-medium text-text-primary mb-1">Currency</p>
+              <p className="px-3 py-2 text-sm rounded-lg bg-surface border border-border text-text-secondary">{currency}</p>
+            </div>
           </div>
         )}
 

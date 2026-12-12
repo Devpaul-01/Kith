@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
 import type { Participant } from '@/types/models';
 import { X } from 'lucide-react';
+import { useWorkspace } from '@/hooks/useWorkspace';
 
 interface Props {
   open: boolean;
@@ -28,6 +29,8 @@ export function EditParticipantModal({
   enableTasks,
 }: Props) {
   const qc = useQueryClient();
+  const { workspace } = useWorkspace();
+  const baseCurrency = workspace?.base_currency ?? 'USD';
 
   const [form, setForm] = useState({
     money_enabled: participant.money_enabled,
@@ -39,7 +42,6 @@ export function EditParticipantModal({
 
   const [target, setTarget] = useState({
     amount: participant.target_amount ? String(participant.target_amount) : '',
-    currency: participant.target_currency || 'USD',
     due_date: participant.due_date || '',
   });
 
@@ -55,7 +57,7 @@ export function EditParticipantModal({
   });
 
   const targetMutation = useMutation({
-    mutationFn: (data: { amount: number; currency: string; due_date?: string }) =>
+    mutationFn: (data: { amount: number; due_date?: string }) =>
       participantService.setTarget(workspaceId, containerId, participant.id, data),
     onError: (error: any) => {
       const msg = error?.response?.data?.error?.message || 'Failed to set target';
@@ -82,7 +84,6 @@ export function EditParticipantModal({
       if (targetChanged && enableMoney && form.money_enabled && target.amount) {
         await targetMutation.mutateAsync({
           amount: parseFloat(target.amount),
-          currency: target.currency,
           due_date: target.due_date || undefined,
         });
       }
@@ -200,7 +201,7 @@ export function EditParticipantModal({
                 </p>
                 {participant.target_amount && !targetChanged && (
                   <p className="text-xs text-text-secondary">
-                    Current: {participant.target_amount} {participant.target_currency}
+                    Current: {participant.target_amount} {baseCurrency}
                     {participant.due_date && ` · Due ${new Date(participant.due_date).toLocaleDateString()}`}
                   </p>
                 )}
@@ -218,14 +219,8 @@ export function EditParticipantModal({
                     />
                   </div>
                   <div className="w-24">
-                    <label className="block text-xs text-text-secondary mb-1">Currency</label>
-                    <input
-                      type="text"
-                      value={target.currency}
-                      onChange={e => { setTarget(t => ({ ...t, currency: e.target.value.toUpperCase() })); setTargetChanged(true); }}
-                      maxLength={3}
-                      className="w-full border border-border rounded-lg px-3 py-2 text-sm uppercase outline-none focus:ring-1 focus:ring-primary"
-                    />
+                    <p className="block text-xs text-text-secondary mb-1">Currency</p>
+                    <p className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-surface text-text-secondary">{baseCurrency}</p>
                   </div>
                 </div>
                 <div>
