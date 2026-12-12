@@ -9,7 +9,8 @@ const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
-const { sumMoney, toMoney } = require('../utils/money');
+const { toMoney } = require('../utils/money');
+const { sumCredits } = require('../utils/ledger-math');
 const { resolveCurrency } = require('../utils/workspace-currency');
 
 async function listParticipants({ containerId }) {
@@ -298,11 +299,11 @@ async function getCycleTargets({ containerId, participantId }) {
     .from('contributor_targets').select('*').eq('container_participant_id', participantId).eq('is_current', true).not('cycle_id', 'is', null);
 
   const { data: ledger } = await supabaseAdmin
-    .from('ledger_entries').select('cycle_id, base_amount, status').eq('contributor_id', participant.workspace_member_id).eq('container_id', containerId).in('status', PAID_STATUSES);
+    .from('ledger_entries').select('cycle_id, base_amount, status, entry_type').eq('contributor_id', participant.workspace_member_id).eq('container_id', containerId).in('status', PAID_STATUSES);
 
   const result = (cycles || []).map((c) => {
     const target    = (cycleTargets || []).find((ct) => ct.cycle_id === c.id);
-    const confirmed = sumMoney((ledger || []).filter((le) => le.cycle_id === c.id).map((le) => le.base_amount));
+    const confirmed = sumCredits((ledger || []).filter((le) => le.cycle_id === c.id));
     const tAmount   = toMoney(target?.target_amount);
     let status = 'pending';
     if (!target) status = 'skipped';

@@ -15,7 +15,8 @@ const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
 const { describeAuditAction } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
-const { sumMoney, addMoney, subtractMoney } = require('../utils/money');
+const { addMoney, subtractMoney } = require('../utils/money');
+const { sumCredits, creditBase } = require('../utils/ledger-math');
 const { computeEngagement } = require('./engagement.service');
 const {
   getCachedDashboard, setCachedDashboard,
@@ -94,7 +95,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin }) {
 
     supabaseAdmin
       .from('containers')
-      .select('id, name, subtitle, event_date, enable_money, enable_tasks, budget_target, budget_currency, container_participants(id), ledger_entries(base_amount, status)')
+      .select('id, name, subtitle, event_date, enable_money, enable_tasks, budget_target, budget_currency, container_participants(id), ledger_entries(base_amount, status, entry_type)')
       .eq('workspace_id', workspaceId)
       .eq('container_type', 'event')
       .eq('status', 'active')
@@ -183,7 +184,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin }) {
 
   const activeEvents = (rawContainers || []).map((c) => {
     const confirmedEntries   = (c.ledger_entries || []).filter((le) => PAID_STATUSES.includes(le.status));
-    const totalConfirmedBase = sumMoney(confirmedEntries.map((le) => le.base_amount));
+    const totalConfirmedBase = sumCredits(confirmedEntries);
     const participantCount   = (c.container_participants || []).length;
     const daysUntil          = c.event_date ? Math.ceil((new Date(c.event_date) - new Date()) / 86400000) : null;
     const progressPct        = c.budget_target && totalConfirmedBase ? Math.round((totalConfirmedBase / c.budget_target) * 100) : null;
@@ -413,7 +414,7 @@ async function getOverdueSummaryData({ workspaceId }) {
 
   const { data: ledger, error: lErr } = await supabaseAdmin
     .from('ledger_entries')
-    .select('contributor_id, container_id, base_amount')
+    .select('contributor_id, container_id, base_amount, entry_type')
     .eq('workspace_id', workspaceId)
     .in('status', PAID_STATUSES);
 
@@ -422,7 +423,7 @@ async function getOverdueSummaryData({ workspaceId }) {
   const paidMap = new Map();
   for (const le of (ledger || [])) {
     const key = `${le.contributor_id}:${le.container_id}`;
-    paidMap.set(key, addMoney(paidMap.get(key) || 0, le.base_amount));
+    paidMap.set(key, addMoney(paidMap.get(key) || 0, creditBase(le)));
   }
 
   const overdueByMember = new Map();

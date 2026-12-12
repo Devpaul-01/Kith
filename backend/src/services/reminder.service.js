@@ -3,7 +3,8 @@ const { supabaseAdmin } = require('../config/supabase');
 const notification      = require('./notification.service');
 const logger            = require('../utils/logger');
 const { PAID_STATUSES } = require('../constants/ledger-status');
-const { sumMoney, subtractMoney } = require('../utils/money');
+const { subtractMoney } = require('../utils/money');
+const { sumCredits } = require('../utils/ledger-math');
 
 async function sendUpcomingPaymentReminders(scanDate, soonStr) {
   const { data: upcomingTargets } = await supabaseAdmin
@@ -142,7 +143,7 @@ async function sendCycleClosingSoonReminders(scanDate, closingSoonStr) {
         // "you still owe" reminder for an amount they've already settled.
         supabaseAdmin
           .from('ledger_entries')
-          .select('contributor_id, base_amount')
+          .select('contributor_id, base_amount, entry_type')
           .eq('cycle_id', cycle.id)
           .in('status', PAID_STATUSES),
       ]);
@@ -153,10 +154,8 @@ async function sendCycleClosingSoonReminders(scanDate, closingSoonStr) {
 
         // Exact cents: 0.70 + 0.10 as doubles is 0.7999999999999999, which
         // used to tell a fully-paid member they still had money remaining.
-        const paid = sumMoney(
-          (cycleLedger || [])
-            .filter((le) => le.contributor_id === p.workspace_member_id)
-            .map((le) => le.base_amount),
+        const paid = sumCredits(
+          (cycleLedger || []).filter((le) => le.contributor_id === p.workspace_member_id),
         );
         const outstanding = subtractMoney(cycleTarget.target_amount, paid);
         if (outstanding <= 0) continue;
