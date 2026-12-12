@@ -14,6 +14,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { Modal } from '@/components/ui/Modal';
@@ -131,6 +132,9 @@ export default function ContainerLedgerPage() {
   const {
     data,
     isLoading,
+    isError,
+    error: listError,
+    refetch: refetchList,
     isFetchingNextPage,
     fetchNextPage,
     hasNextPage,
@@ -450,8 +454,21 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       {/* ── Loading ── */}
       {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
 
+      {/* ── Error / not found ── */}
+      {isError && (
+        [400, 403, 404, 422].includes((listError as { response?: { status?: number } })?.response?.status ?? 0) ? (
+          <EmptyState
+            icon={<Receipt size={36} />}
+            title="We couldn't find this pool"
+            description="The link may be wrong, or you may not have access to it. Go back to your pools and pick one from the list."
+          />
+        ) : (
+          <ErrorState message={userMessage(listError, 'Could not load the ledger. Check your connection and try again.')} onRetry={() => refetchList()} />
+        )
+      )}
+
       {/* ── Empty ── */}
-      {!isLoading && entries.length === 0 && (
+      {!isLoading && !isError && entries.length === 0 && (
         <EmptyState
           icon={<Receipt size={36} />}
           title="No contributions yet"
