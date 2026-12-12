@@ -488,6 +488,19 @@ describe('services/container.service', () => {
       expect(result.progress_pct).toBeNull();
     });
 
+    it('group totals are the same for a non-admin viewer as for an admin (not limited to their own row)', async () => {
+      const entries = [{ contributor_id: 'member-1', base_amount: 40, status: 'confirmed' }];
+      mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: null }, entries);
+      const admin = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });
+      mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: null }, entries);
+      const peer = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: false, callerId: 'someone-else' });
+
+      expect(peer.total_expected_base).toBe(100);
+      expect(peer.total_expected_base).toBe(admin.total_expected_base);
+      expect(peer.total_confirmed_base).toBe(admin.total_confirmed_base);
+      expect(peer.progress_pct).toBe(admin.progress_pct);
+    });
+
     it('non-admin, non-self caller sees only the reduced shape (no financial fields)', async () => {
       mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: null }, [
         { contributor_id: 'member-1', base_amount: 100, status: 'confirmed' },

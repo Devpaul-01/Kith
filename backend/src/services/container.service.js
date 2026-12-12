@@ -409,7 +409,7 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
 
   if (lErr) throw new Error(lErr.message);
 
-  const shapedParticipants = (participants || []).map((p) => {
+  const fullRows = (participants || []).map((p) => {
     const member        = p.workspace_members;
     const currentTarget = (p.contributor_targets || []).find((t) => t.is_current && t.cycle_id === null);
     const entries       = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id);
@@ -440,13 +440,18 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
       outstanding_base:    outstanding,
     };
 
-    if (!isAdmin && p.workspace_member_id !== callerId) {
-      return { member_id: p.workspace_member_id, display_name: member?.display_name, is_proxy: member?.is_proxy, role: p.role, status };
-    }
     return full;
   });
 
-  const totalExpected  = sumMoney(shapedParticipants.map((p) => p.current_target?.amount));
+  // Group totals use the complete rows; what each viewer sees per person is
+  // trimmed below, but the totals must be the same for everyone.
+  const shapedParticipants = fullRows.map((full) => (
+    !isAdmin && full.member_id !== callerId
+      ? { member_id: full.member_id, display_name: full.display_name, is_proxy: full.is_proxy, role: full.role, status: full.status }
+      : full
+  ));
+
+  const totalExpected  = sumMoney(fullRows.map((p) => p.current_target?.amount));
   // Group totals come from the ledger itself, not from the (privacy-trimmed)
   // participant rows, so every member sees the same totals.
   const allLedger      = ledger || [];
