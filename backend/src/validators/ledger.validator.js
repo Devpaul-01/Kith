@@ -117,10 +117,18 @@ const confirmProofSchema = z.object({
   mime_type: z.string().min(1),
 });
 
+// A correction states what the entry SHOULD have been ("it was 5,000 but
+// should be 4,500"), not a free-floating amount. The server works out the
+// signed difference against the entry's current effective value, so a
+// correction can lower a payment as well as raise it, and 0 is allowed
+// ("this payment should not count").
 const addCorrectionSchema = z.object({
-  original_amount: z.number().positive(),
-  original_currency: z.string().min(3).max(5),
-  base_amount: z.number().positive(),
+  corrected_amount: z
+    .number({ invalid_type_error: 'Enter the corrected amount as a number' })
+    .min(0, 'Corrected amount cannot be negative')
+    .max(MAX_AMOUNT, 'Amount is too large')
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Amount can have at most 2 decimal places'),
+  original_currency: z.string().min(3).max(5).nullish(),
   note: z.string().min(10, 'Correction note must be at least 10 characters'),
 });
 

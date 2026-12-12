@@ -15,6 +15,7 @@ const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
 const { sumCredits, sumSpend } = require('../utils/ledger-math');
+const { sumMoney, subtractMoney } = require('../utils/money');
 const { getBaseCurrency, assertWorkspaceCurrency } = require('../utils/workspace-currency');
 
 // Defaults to enabled now that the schema confirms the idempotency_key
@@ -524,9 +525,9 @@ async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, 
 // Corrections may only be attached to confirmed entries — non-confirmed
 // entries can simply be edited (updateEntry) or deleted (deleteEntry)
 // instead.
-async function addCorrection({ workspaceId, containerId, entryId, data: rawData, actorMemberId, actorCtx, baseCurrency }) {
-  const currency = assertWorkspaceCurrency(rawData.original_currency, baseCurrency || await getBaseCurrency(workspaceId));
-  const data = { ...rawData, original_currency: currency, base_amount: rawData.original_amount };
+async function addCorrection({ workspaceId, containerId, entryId, data, actorMemberId, actorCtx, baseCurrency }) {
+  assertWorkspaceCurrency(data.original_currency, baseCurrency || await getBaseCurrency(workspaceId));
+
   const { data: source } = await supabaseAdmin.from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!source) throw new NotFoundError('Entry not found');
 
@@ -534,6 +535,9 @@ async function addCorrection({ workspaceId, containerId, entryId, data: rawData,
     throw new BusinessRuleError(
       'Only confirmed entries can be corrected. Pending or proof-uploaded entries can be edited or deleted directly instead.'
     );
+  }
+  if (!['contribution', 'expense', 'carry_forward'].includes(source.entry_type)) {
+    throw new BusinessRuleError('Corrections apply to the original payment or expense, not to another correction.');
   }
 
   const { data: corrParticipant } = await supabaseAdmin
@@ -547,13 +551,34 @@ async function addCorrection({ workspaceId, containerId, entryId, data: rawData,
     throw new BusinessRuleError('Cannot add a correction: money tracking is not enabled for this participant.');
   }
 
+  // What the entry currently counts for = its own amount + earlier confirmed
+  // corrections to it. The new correction is the signed difference, so the
+  // entry ends up counting for exactly `corrected_amount`.
+  const { data: priorCorrections, error: priorErr } = await supabaseAdmin
+    .from('ledger_entries')
+    .select('base_amount')
+    .eq('corrects_entry_id', entryId)
+    .in('status', PAID_STATUSES);
+  if (priorErr) throw new Error(priorErr.message);
+
+  const effective = sumMoney([source.base_amount, ...(priorCorrections || []).map((c) => c.base_amount)]);
+  const delta     = subtractMoney(data.corrected_amount, effective);
+  if (delta === 0) {
+    throw new BusinessRuleError(`This entry already counts for ${effective}. Enter a different corrected amount.`);
+  }
+
+  // A correction of an expense must be spend-signed too, so it is recorded as
+  // a (negative or positive) expense row; everything else is a 'correction'.
+  const entryType = source.entry_type === 'expense' ? 'expense' : 'correction';
+
   const now = new Date().toISOString();
   const { data: correction, error } = await supabaseAdmin
     .from('ledger_entries')
     .insert({
-      workspace_id: workspaceId, container_id: containerId, entry_type: 'correction',
-      contributor_id: source.contributor_id, original_amount: data.original_amount,
-      original_currency: data.original_currency, base_amount: data.base_amount,
+      workspace_id: workspaceId, container_id: containerId, entry_type: entryType,
+      cycle_id: source.cycle_id || null,
+      contributor_id: source.contributor_id, original_amount: delta,
+      original_currency: source.original_currency, base_amount: delta,
       note: data.note, status: 'confirmed', recorded_by: actorMemberId,
       corrects_entry_id: entryId, confirmed_at: now, confirmed_by: actorMemberId,
     })
@@ -562,7 +587,7 @@ async function addCorrection({ workspaceId, containerId, entryId, data: rawData,
 
   if (error) throw new Error(error.message);
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CORRECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { correction_entry_id: correction.id } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CORRECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { correction_entry_id: correction.id, previous_amount: effective, corrected_amount: data.corrected_amount } });
 
   return correction;
 }

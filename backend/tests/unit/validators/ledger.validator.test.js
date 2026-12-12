@@ -286,7 +286,13 @@ describe('validators/ledger.validator', () => {
   });
 
   describe('addCorrectionSchema', () => {
-    const base = { original_amount: 10, original_currency: 'USD', base_amount: 10 };
+    const base = { corrected_amount: 10 };
+
+    it('allows correcting down to 0 but not below, and enforces 2 decimals', () => {
+      expect(() => addCorrectionSchema.parse({ corrected_amount: 0, note: '1234567890' })).not.toThrow();
+      expect(() => addCorrectionSchema.parse({ corrected_amount: -1, note: '1234567890' })).toThrow(ZodError);
+      expect(() => addCorrectionSchema.parse({ corrected_amount: 1.234, note: '1234567890' })).toThrow(ZodError);
+    });
 
     it('rejects a note of exactly 9 characters (below the 10-char minimum)', () => {
       expect(() => addCorrectionSchema.parse({ ...base, note: '123456789' })).toThrow(ZodError);

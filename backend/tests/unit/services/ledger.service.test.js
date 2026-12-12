@@ -581,49 +581,94 @@ describe('services/ledger.service', () => {
   });
 
   describe('addCorrection', () => {
-    it('rejects correcting a non-confirmed entry', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: CALLER_ID }, error: null });
+    const args = (corrected) => ({
+      baseCurrency: 'USD',
+      workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
+      data: { corrected_amount: corrected, note: 'wrong amount entered' },
+      actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+    });
+    const source = (over = {}) => ({ id: 'e1', status: 'confirmed', entry_type: 'contribution', base_amount: 100, original_currency: 'USD', contributor_id: CALLER_ID, cycle_id: null, ...over });
+    const inserts = () => mockSupabaseInstance.getCalls().filter((c) => c.method === 'insert').map((c) => c.args[0]);
 
-      await expect(
-        ledgerService.addCorrection({
-        baseCurrency: 'USD',
-          workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
-          data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
-          actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
-        })
-      ).rejects.toBeInstanceOf(BusinessRuleError);
+    it('rejects correcting a non-confirmed entry', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source({ status: 'pending' }), error: null });
+      await expect(ledgerService.addCorrection(args(10))).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+
+    it('rejects correcting a correction', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source({ entry_type: 'correction' }), error: null });
+      await expect(ledgerService.addCorrection(args(10))).rejects.toBeInstanceOf(BusinessRuleError);
     });
 
     it('rejects when the participant no longer has money_enabled', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed', contributor_id: CALLER_ID }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: source(), error: null });
       mockSupabaseInstance.mockNextResponse({ data: { money_enabled: false }, error: null });
-
-      await expect(
-        ledgerService.addCorrection({
-        baseCurrency: 'USD',
-          workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
-          data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
-          actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
-        })
-      ).rejects.toBeInstanceOf(BusinessRuleError);
+      await expect(ledgerService.addCorrection(args(10))).rejects.toBeInstanceOf(BusinessRuleError);
     });
 
-    it('success: inserts a correction entry and audits with the correction_entry_id in metadata', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed', contributor_id: CALLER_ID }, error: null });
+    it('lowering a payment inserts a NEGATIVE correction (100 -> 70 = -30)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source(), error: null });
       mockSupabaseInstance.mockNextResponse({ data: { money_enabled: true }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // no earlier corrections
       mockSupabaseInstance.mockNextResponse({ data: { id: 'correction-1' }, error: null });
 
-      const result = await ledgerService.addCorrection({
-        baseCurrency: 'USD',
-        workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
-        data: { original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'fix' },
-        actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
-      });
+      const result = await ledgerService.addCorrection(args(70));
 
       expect(result.id).toBe('correction-1');
+      const row = inserts()[0];
+      expect(row.entry_type).toBe('correction');
+      expect(row.base_amount).toBe(-30);
+      expect(row.original_amount).toBe(-30);
+      expect(row.corrects_entry_id).toBe('e1');
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
-        metadata: { correction_entry_id: 'correction-1' },
+        metadata: { correction_entry_id: 'correction-1', previous_amount: 100, corrected_amount: 70 },
       }));
+    });
+
+    it('takes earlier corrections into account (100, -30 already applied, should be 120 => +50)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { money_enabled: true }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ base_amount: -30 }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'c2' }, error: null });
+
+      await ledgerService.addCorrection(args(120));
+      expect(inserts()[0].base_amount).toBe(50);
+    });
+
+    it('correcting to 0 cancels the payment entirely', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { money_enabled: true }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'c3' }, error: null });
+
+      await ledgerService.addCorrection(args(0));
+      expect(inserts()[0].base_amount).toBe(-100);
+    });
+
+    it('rejects a no-op correction (same amount)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { money_enabled: true }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      await expect(ledgerService.addCorrection(args(100))).rejects.toThrow(/already counts for 100/);
+      expect(inserts()).toHaveLength(0);
+    });
+
+    it('correcting an expense is recorded as a signed expense so spend totals stay right', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: source({ entry_type: 'expense', base_amount: 40 }), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { money_enabled: true }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'c4' }, error: null });
+
+      await ledgerService.addCorrection(args(25));
+      const row = inserts()[0];
+      expect(row.entry_type).toBe('expense');
+      expect(row.base_amount).toBe(-15);
+    });
+
+    it('rejects a correction in another currency than the workspace currency', async () => {
+      await expect(
+        ledgerService.addCorrection({ ...args(10), data: { corrected_amount: 10, original_currency: 'EUR', note: 'wrong amount entered' } })
+      ).rejects.toThrow(/records all amounts in USD/);
     });
   });
 
