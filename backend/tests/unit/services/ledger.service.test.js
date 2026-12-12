@@ -80,6 +80,7 @@ describe('services/ledger.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // idempotency lookup: no match
       mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null }); // participant lookup
       mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null }); // member lookup
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 }); // sole admin -> self entry auto-confirms
       mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-new' }, error: null }); // insert
 
       const result = await ledgerService.createEntry({
@@ -312,6 +313,26 @@ describe('services/ledger.service', () => {
       const rpcCall = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'create_ledger_entry_checked');
       expect(rpcCall.params.p_status).toBe('confirmed');
       expect(notification.send).not.toHaveBeenCalled();
+    });
+
+    it('10c. admin recording their OWN payment while another admin exists -> pending, other admins notified', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 2 }); // two active admins
+      mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-self', status: 'pending' } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-2' }], error: null }); // admins to notify
+
+      await ledgerService.createEntry({
+        baseCurrency: 'USD',
+        workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID,
+        data: { ...baseEntryData, contributor_id: 'admin-1' },
+        isAdmin: true, callerId: 'admin-1', force: false, idempotencyKey: null,
+        actorDisplayName: 'Admin', actorCtx: ACTOR_CTX,
+      });
+
+      const rpcCall = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'create_ledger_entry_checked');
+      expect(rpcCall.params.p_status).toBe('pending');
+      expect(rpcCall.params.p_confirmed_by).toBeNull();
     });
 
     it('10b. non-admin-created entry -> status pending, admins notified', async () => {
@@ -748,12 +769,68 @@ describe('services/ledger.service', () => {
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_confirmed', recipientIds: ['m1'], referenceType: 'container', referenceId: CONTAINER_ID }));
     });
 
+    it('an admin cannot confirm their own payment when another admin exists', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'admin-1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 2 });
+
+      await expect(
+        ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
+    it('a sole admin can confirm their own payment', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'admin-1', original_amount: 5, original_currency: 'USD' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed' }, error: null });
+
+      const result = await ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+      expect(result.status).toBe('confirmed');
+    });
+
+    it('losing a confirm race (row no longer in the status we read) -> ConflictError, no notification', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // conditional update matched nothing
+
+      await expect(
+        ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(ConflictError);
+      expect(notification.send).not.toHaveBeenCalled();
+      const upd = mockSupabaseInstance.getCalls().find((c) => c.method === 'eq' && c.args[0] === 'status');
+      expect(upd.args[1]).toBe('pending');
+    });
+
     it('only pending/proof_uploaded entries can be confirmed', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'disputed' }, error: null });
 
       await expect(
         ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
       ).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+  });
+
+  describe('rejectEntry', () => {
+    const base = { workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', reason: 'No transfer received', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX };
+
+    it('marks a pending entry reversed (kept for history), audits and notifies the member', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1', original_amount: 50, original_currency: 'USD' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'reversed' }, error: null });
+
+      const result = await ledgerService.rejectEntry(base);
+
+      expect(result.status).toBe('reversed');
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_rejected', recipientIds: ['m1'] }));
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'ledger.rejected', metadata: { reason: 'No transfer received' } }));
+    });
+
+    it('cannot reject a confirmed entry (use a correction or dispute)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed' }, error: null });
+      await expect(ledgerService.rejectEntry(base)).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+
+    it('losing a race -> ConflictError', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      await expect(ledgerService.rejectEntry(base)).rejects.toBeInstanceOf(ConflictError);
     });
   });
 

@@ -154,6 +154,19 @@ async function validateContributorForContainer({ workspaceId, containerId, contr
   return { participant, isProxy: !!member?.is_proxy };
 }
 
+async function getContainerName(containerId) {
+  const { data } = await supabaseAdmin.from('containers').select('name').eq('id', containerId).maybeSingle();
+  return data?.name || 'this pool';
+}
+
+async function countActiveAdmins(workspaceId) {
+  const { count, error } = await supabaseAdmin
+    .from('workspace_members').select('id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true);
+  if (error) throw new Error(error.message);
+  return count || 0;
+}
+
 async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey, actorDisplayName, actorCtx, baseCurrency }) {
   // One currency per workspace, no conversion: the server owns the currency
   // and base_amount; whatever the client sent for them is ignored (or
@@ -211,7 +224,14 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
   }
 
   const now    = new Date().toISOString();
-  const status = isAdmin ? 'confirmed' : 'pending';
+  // An admin recording their OWN payment/expense would otherwise be approving
+  // themselves. When the workspace has another admin, that entry waits for
+  // them; a sole admin (nobody else to ask) is auto-confirmed as before.
+  // Admins recording on behalf of other members are still confirmed straight away.
+  let status = isAdmin ? 'confirmed' : 'pending';
+  if (isAdmin && contributorId === callerId && (await countActiveAdmins(workspaceId)) > 1) {
+    status = 'pending';
+  }
 
   let entry;
 
@@ -325,7 +345,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
       variables: {
         actor:     actorDisplayName,
         amount:    `${data.original_amount} ${data.original_currency}`,
-        container: containerId,
+        container: await getContainerName(containerId),
       },
     });
   }
@@ -507,17 +527,62 @@ async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, 
   if (!entry) throw new NotFoundError('Entry not found');
   if (!['pending','proof_uploaded'].includes(entry.status)) throw new BusinessRuleError('Only pending or proof_uploaded entries can be confirmed');
 
+  // Four-eyes: an admin cannot approve their own payment when another admin
+  // exists. (A sole admin can, otherwise nobody could ever confirm it.)
+  if (entry.contributor_id === actorMemberId && (await countActiveAdmins(workspaceId)) > 1) {
+    throw new ForbiddenError('Another admin needs to confirm your own payment.');
+  }
+
+  // Conditional on the status we just read: two admins confirming at the same
+  // moment (or confirming while the member deletes/edits) no longer both
+  // "succeed" — the loser matches no row and gets a clear conflict.
   const { data: updated, error } = await supabaseAdmin
     .from('ledger_entries')
     .update({ status: 'confirmed', confirmed_at: new Date().toISOString(), confirmed_by: actorMemberId })
     .eq('id', entryId)
+    .eq('status', entry.status)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
+  if (!updated) throw new ConflictError('This entry was just changed by someone else. Refresh and try again.');
 
-  await notification.send({ type: 'contribution_confirmed', workspaceId, recipientIds: [entry.contributor_id], referenceType: 'container', referenceId: containerId, variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: containerId } });
+  await notification.send({ type: 'contribution_confirmed', workspaceId, recipientIds: [entry.contributor_id], referenceType: 'container', referenceId: containerId, variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: await getContainerName(containerId) } });
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CONFIRMED, targetType: 'ledger_entry', targetId: entryId });
+
+  return updated;
+}
+
+// Admin "not accepted": a pending/proof_uploaded entry that is wrong or never
+// arrived. It used to be impossible to refuse one — the only options were to
+// confirm it or wait for the member to delete it. The row is kept (status
+// 'reversed', excluded from every total) so the history is not lost.
+async function rejectEntry({ workspaceId, containerId, entryId, reason, actorMemberId, actorCtx }) {
+  const { data: entry } = await supabaseAdmin.from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
+  if (!entry) throw new NotFoundError('Entry not found');
+  if (!['pending','proof_uploaded'].includes(entry.status)) {
+    throw new BusinessRuleError('Only pending entries can be rejected. Use a correction or dispute for a confirmed payment.');
+  }
+  if (entry.contributor_id === actorMemberId && (await countActiveAdmins(workspaceId)) > 1) {
+    throw new ForbiddenError('Another admin needs to review your own payment.');
+  }
+
+  const { data: updated, error } = await supabaseAdmin
+    .from('ledger_entries')
+    .update({ status: 'reversed' })
+    .eq('id', entryId)
+    .eq('status', entry.status)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!updated) throw new ConflictError('This entry was just changed by someone else. Refresh and try again.');
+
+  await notification.send({
+    type: 'contribution_rejected', workspaceId, recipientIds: [entry.contributor_id],
+    referenceType: 'container', referenceId: containerId,
+    variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: await getContainerName(containerId), reason: reason || '' },
+  });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_REJECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { reason: reason || null } });
 
   return updated;
 }
@@ -660,6 +725,7 @@ module.exports = {
   getUploadProofUrl,
   confirmProof,
   confirmEntry,
+  rejectEntry,
   addCorrection,
   getProofUrl,
   deleteProof,

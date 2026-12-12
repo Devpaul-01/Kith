@@ -27,6 +27,7 @@ router.delete('/:entryId/proof/:proofIndex',   lCtrl.deleteProof);
 router.post('/:entryId/upload-proof',          uploadLimiter, lCtrl.getUploadProofUrl);
 router.post('/:entryId/confirm-proof',         lCtrl.confirmProof);
 router.post('/:entryId/confirm',               requireAdmin, lCtrl.confirmEntry);
+router.post('/:entryId/reject',                requireAdmin, lCtrl.rejectEntry);
 router.post('/:entryId/dispute',               dCtrl.raiseDispute);
 router.post('/:entryId/add-correction',        requireAdmin, lCtrl.addCorrection);
 router.get('/:entryId/proof-url',              lCtrl.getProofUrl);

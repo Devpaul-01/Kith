@@ -6,7 +6,7 @@
 // POST /ledger to guarantee exactly-once recording.
 
 const { success, paginate } = require('../utils/response');
-const { createLedgerEntrySchema, updateLedgerEntrySchema, uploadFileSchema, confirmProofSchema, addCorrectionSchema } = require('../validators/ledger.validator');
+const { createLedgerEntrySchema, updateLedgerEntrySchema, uploadFileSchema, confirmProofSchema, addCorrectionSchema, rejectEntrySchema } = require('../validators/ledger.validator');
 const audit = require('../services/audit.service');
 const { getPagination } = require('../utils/pagination');
 const ledgerService = require('../services/ledger.service');
@@ -150,6 +150,21 @@ async function confirmEntry(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function rejectEntry(req, res, next) {
+  try {
+    const data = rejectEntrySchema.parse(req.body || {});
+    const { workspaceId, containerId, entryId } = req.params;
+
+    const entry = await ledgerService.rejectEntry({
+      workspaceId, containerId, entryId, reason: data.reason,
+      actorMemberId: req.member.id,
+      actorCtx: audit.fromReq(req),
+    });
+
+    success(res, { entry });
+  } catch (err) { next(err); }
+}
+
 async function addCorrection(req, res, next) {
   try {
     const data                                  = addCorrectionSchema.parse(req.body);
@@ -210,6 +225,7 @@ async function exportLedger(req, res, next) {
 }
 
 module.exports = {
+  rejectEntry,
   listEntries,
   getEntry,
   createEntry,

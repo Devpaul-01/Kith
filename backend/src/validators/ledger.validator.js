@@ -132,6 +132,10 @@ const addCorrectionSchema = z.object({
   note: z.string().min(10, 'Correction note must be at least 10 characters'),
 });
 
+const rejectEntrySchema = z.object({
+  reason: z.string().max(300).nullish().transform((v) => (v ? v.trim() : undefined)),
+});
+
 // ── Disputes ──────────────────────────────────────────────────────
 
 const createDisputeSchema = z.object({
@@ -226,6 +230,7 @@ module.exports = {
   uploadFileSchema,
   confirmProofSchema,
   addCorrectionSchema,
+  rejectEntrySchema,
   createDisputeSchema,
   addDisputeNoteSchema,
   resolveDisputeSchema,
