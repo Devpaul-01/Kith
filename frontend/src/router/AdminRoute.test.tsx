@@ -18,12 +18,23 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AdminRoute } from './AdminRoute';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useWorkspaceStore } from '@/store/workspaceStore';
+import { workspaceService } from '@/services/workspace.service';
 
 vi.mock('@/hooks/useIsAdmin', () => ({
   useIsAdmin: vi.fn(),
 }));
 
+vi.mock('@/services/workspace.service', () => ({
+  workspaceService: { get: vi.fn() },
+}));
+
 const mockedUseIsAdmin = vi.mocked(useIsAdmin);
+const mockedGet = vi.mocked(workspaceService.get);
+
+function setMember(member: object | null) {
+  useWorkspaceStore.setState({ activeWorkspaceId: 'ws-1', member: member as never });
+}
 
 function renderAt(path: string) {
   return render(
@@ -41,6 +52,8 @@ function renderAt(path: string) {
 describe('AdminRoute', () => {
   beforeEach(() => {
     mockedUseIsAdmin.mockReset();
+    mockedGet.mockReset();
+    setMember({ id: 'm-1', role: 'admin' });
   });
 
   it('renders the admin-only content when the current member is an admin', () => {
@@ -58,5 +71,26 @@ describe('AdminRoute', () => {
 
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
     expect(screen.queryByText('Admin Settings')).not.toBeInTheDocument();
+  });
+
+  it('waits for the membership after a page reload instead of redirecting a real admin', async () => {
+    setMember(null);
+    mockedUseIsAdmin.mockImplementation(() => useWorkspaceStore.getState().member?.role === 'admin');
+    mockedGet.mockResolvedValue({ workspace: { id: 'ws-1' }, current_member: { id: 'm-1', role: 'admin' } } as never);
+
+    renderAt('/app/workspace/settings');
+
+    expect(screen.queryByText('Dashboard Content')).not.toBeInTheDocument();
+    expect(await screen.findByText('Admin Settings')).toBeInTheDocument();
+  });
+
+  it('sends the user to the dashboard if the membership cannot be loaded', async () => {
+    setMember(null);
+    mockedUseIsAdmin.mockReturnValue(false);
+    mockedGet.mockRejectedValue(new Error('403'));
+
+    renderAt('/app/workspace/settings');
+
+    expect(await screen.findByText('Dashboard Content')).toBeInTheDocument();
   });
 });
