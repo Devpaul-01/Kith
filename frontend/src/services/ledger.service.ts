@@ -4,9 +4,13 @@ export const ledgerService = {
   list: (w: string, c: string, p?: Record<string, unknown>) =>
     api.get(`/v1/workspaces/${w}/containers/${c}/ledger`, { params: p }).then(r => r.data),
 
-  create: (w: string, c: string, p: Record<string, unknown>, force?: boolean) =>
+  // idempotencyKey makes a retry of the SAME submission safe (double click,
+  // flaky network): the server returns the first entry instead of a duplicate.
+  create: (w: string, c: string, p: Record<string, unknown>, force?: boolean, idempotencyKey?: string) =>
     api
-      .post(`/v1/workspaces/${w}/containers/${c}/ledger${force ? '?force=true' : ''}`, p)
+      .post(`/v1/workspaces/${w}/containers/${c}/ledger${force ? '?force=true' : ''}`, p, {
+        headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
+      })
       .then(r => r.data),
 
   update: (w: string, c: string, e: string, p: Record<string, unknown>) =>
@@ -32,6 +36,11 @@ export const ledgerService = {
       .post(`/v1/workspaces/${w}/containers/${c}/ledger/${e}/confirm-proof`, p)
       .then(r => r.data),
 
+  reject: (w: string, c: string, e: string, p?: { reason?: string }) =>
+    api
+      .post(`/v1/workspaces/${w}/containers/${c}/ledger/${e}/reject`, p ?? {})
+      .then(r => r.data),
+
   confirm: (w: string, c: string, e: string, p?: { notes?: string }) =>
     api
       .post(`/v1/workspaces/${w}/containers/${c}/ledger/${e}/confirm`, p ?? {})
@@ -46,7 +55,8 @@ export const ledgerService = {
       .then(r => r.data),
 
   // Added: was missing entirely
-  addCorrection: (w: string, c: string, e: string, p: Record<string, unknown>) =>
+  // p = { corrected_amount: what the entry SHOULD have been, note }
+  addCorrection: (w: string, c: string, e: string, p: { corrected_amount: number; note: string }) =>
     api
       .post(`/v1/workspaces/${w}/containers/${c}/ledger/${e}/add-correction`, p)
       .then(r => r.data),
