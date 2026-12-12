@@ -15,12 +15,6 @@ import { Button } from '@/components/ui/Button';
 import { CONTAINER_TYPES, EVENT_CATEGORIES, RECURRENCE_CADENCES } from '@/constants/enums';
 import showToast from '@/lib/toast';
 
-// Keep this in sync with the backend's SUPPORTED_CURRENCIES constant
-const SUPPORTED_CURRENCIES = [
-  'GBP', 'USD', 'CAD', 'EUR', 'NGN', 'KES', 'GHS', 'INR', 'ZAR',
-  'JPY', 'AUD', 'CHF', 'CNY', 'MXN', 'BRL', 'SGD', 'AED', 'SAR', 'ZMW',
-] as const;
-
 
 const schema = z
   .object({
@@ -50,7 +44,7 @@ const schema = z
 
     // ── Money fields ──
     budget_target: z.number().positive('Budget target must be positive').optional().nullable(),
-    budget_currency: z.enum(SUPPORTED_CURRENCIES).optional().nullable(),
+    budget_currency: z.string().optional().nullable(),
   })
   .superRefine((data, ctx) => {
     // ── Recurring validation ──
@@ -134,7 +128,8 @@ type Form = z.infer<typeof schema>;
 interface Props { onClose: () => void; }
 
 export function CreateContainerModal({ onClose }: Props) {
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, workspace } = useWorkspace();
+  const workspaceCurrency = workspace?.base_currency ?? 'USD';
   const qc = useQueryClient();
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<Form>({
@@ -145,7 +140,7 @@ export function CreateContainerModal({ onClose }: Props) {
       enable_money: true,
       enable_tasks: false,
       carry_forward_unpaid: false,
-      budget_currency: 'USD',
+      budget_currency: workspaceCurrency,
     },
   });
 
@@ -154,7 +149,7 @@ export function CreateContainerModal({ onClose }: Props) {
   const recurrenceCadence = watch('recurrence_cadence');
 
   const { mutate, isPending } = useMutation({
-    mutationFn: (d: Form) => containerService.create(workspaceId, d),
+    mutationFn: (d: Form) => containerService.create(workspaceId, { ...d, budget_currency: d.enable_money ? workspaceCurrency : null }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
       showToast.success('Container created successfully!');
@@ -307,7 +302,7 @@ export function CreateContainerModal({ onClose }: Props) {
                     setValue('budget_target', null, { shouldValidate: true });
                     setValue('budget_currency', null, { shouldValidate: true });
                   } else if (!watch('budget_currency')) {
-                    setValue('budget_currency', 'USD');
+                    setValue('budget_currency', workspaceCurrency);
                   }
                 }}
               />
@@ -329,13 +324,10 @@ export function CreateContainerModal({ onClose }: Props) {
                   error={errors.budget_target?.message}
                   {...register('budget_target', numberFieldProps)}
                 />
-                <Select
-                  label="Currency"
-                  options={SUPPORTED_CURRENCIES.map(c => ({ value: c, label: c }))}
-                  placeholder="Select currency"
-                  error={errors.budget_currency?.message}
-                  {...register('budget_currency')}
-                />
+                <div>
+                  <p className="block text-sm font-medium text-text-primary mb-1">Currency</p>
+                  <p className="px-3 py-2 text-sm rounded-lg bg-surface border border-border text-text-secondary">{workspaceCurrency}</p>
+                </div>
               </div>
             )}
 
