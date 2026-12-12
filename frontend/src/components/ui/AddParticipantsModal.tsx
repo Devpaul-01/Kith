@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
 import type { WorkspaceMember } from '@/types/models';
 import { parseAmountInput } from '@/utils/amountInput';
+import { useWorkspace } from '@/hooks/useWorkspace';
 
 interface ParticipantFormData {
   workspace_member_id: string;
@@ -18,16 +19,17 @@ interface ParticipantFormData {
   target_amount?: number;
   /** UI only: exactly what was typed, so "0" / "0." / "0.05" survive while typing. Stripped before onAdd. */
   target_amount_text?: string;
-  target_currency?: string;
   target_due_date?: string;
 }
+
+type ParticipantSubmit = Omit<ParticipantFormData, 'target_amount' | 'target_amount_text' | 'target_due_date'> & { target?: { amount: number; due_date?: string } };
 
 interface Props {
   open: boolean;
   onClose: () => void;
   members: WorkspaceMember[];
   existingParticipantIds: string[];
-  onAdd: (participants: ParticipantFormData[]) => void;
+  onAdd: (participants: ParticipantSubmit[]) => void;
   isPending?: boolean;
   enableMoney?: boolean;
   enableTasks?: boolean;
@@ -43,6 +45,8 @@ export function AddParticipantsModal({
   enableMoney = true,
   enableTasks = false
 }: Props) {
+  const { workspace } = useWorkspace();
+  const baseCurrency = workspace?.base_currency ?? 'USD';
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [currentMember, setCurrentMember] = useState<WorkspaceMember | null>(null);
   const [formData, setFormData] = useState<Record<string, ParticipantFormData>>({});
@@ -128,7 +132,12 @@ export function AddParticipantsModal({
       // All configured, submit
       const participants = Array.from(selectedMemberIds).map(id => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { target_amount_text, ...participant } = formData[id];
+        const { target_amount_text, target_amount, target_due_date, ...participant } = formData[id];
+        // The API takes the target as a nested object, in the workspace currency
+        // (it fills the currency in itself).
+        if (participant.money_enabled && target_amount && target_amount > 0) {
+          return { ...participant, target: { amount: target_amount, ...(target_due_date ? { due_date: target_due_date } : {}) } };
+        }
         return participant;
       });
       onAdd(participants);
@@ -201,12 +210,10 @@ export function AddParticipantsModal({
                     value={currentForm?.target_amount_text ?? currentForm?.target_amount ?? ''}
                     onChange={(e) => updateCurrentForm({ target_amount_text: e.target.value, target_amount: parseAmountInput(e.target.value) })}
                   />
-                  <Input 
-                    label="Currency"
-                    placeholder="USD"
-                    value={currentForm?.target_currency || 'USD'}
-                    onChange={(e) => updateCurrentForm({ target_currency: e.target.value })}
-                  />
+                  <div>
+                    <p className="block text-sm font-medium text-text-primary mb-1">Currency</p>
+                    <p className="px-3 py-2 text-sm rounded-lg bg-surface border border-border text-text-secondary">{baseCurrency}</p>
+                  </div>
                   <Input 
                     label="Due Date (optional)"
                     type="date"

@@ -8,7 +8,8 @@ export interface ParticipantInput {
   notes?: string;
   target?: {
     amount: number;
-    currency: string;
+    /** Optional: the API always uses the workspace currency. */
+    currency?: string;
     due_date?: string;
   };
 }
@@ -23,7 +24,8 @@ export interface UpdateParticipantPayload {
 
 export interface SetTargetPayload {
   amount: number;
-  currency: string;
+  /** Optional: the API always uses the workspace currency. */
+  currency?: string;
   due_date?: string;
 }
 
@@ -31,7 +33,6 @@ export interface CycleOverridePayload {
   override_type: 'skip_member' | 'adjust_target' | 'pause_pool';
   member_id?: string;
   new_target?: number;
-  new_currency?: string;
   reason?: string;
 }
 
