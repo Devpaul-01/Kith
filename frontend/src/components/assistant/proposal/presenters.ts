@@ -40,6 +40,16 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   confirm_ledger_entry: { title: 'Confirm contribution', outcome: 'Contribution confirmed' },
   create_container: { title: 'Create container', outcome: 'Container created' },
   create_member: { title: 'Create member', outcome: 'Member created' },
+  add_correction: { title: 'Add correction', outcome: 'Correction recorded', confirmVerb: 'add this correction' },
+  delete_ledger_entry: { title: 'Delete contribution', outcome: 'Contribution deleted', confirmVerb: 'delete this contribution' },
+  delete_proof: { title: 'Remove proof', outcome: 'Proof removed', confirmVerb: 'remove this proof' },
+  record_contribution_for_member: { title: 'Record contribution for a member', outcome: 'Contribution recorded and confirmed', confirmVerb: 'record this contribution' },
+  create_group: { title: 'Create group', outcome: 'Group created' },
+  update_group: { title: 'Update group', outcome: 'Group updated' },
+  add_group_members: { title: 'Add group members', outcome: 'Members added to the group' },
+  delete_group: { title: 'Delete group', outcome: 'Group deleted', confirmVerb: 'delete this group' },
+  create_invite: { title: 'Create invite link', outcome: 'Invite link created' },
+  revoke_invite: { title: 'Revoke invite', outcome: 'Invite revoked', confirmVerb: 'revoke this invite' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
