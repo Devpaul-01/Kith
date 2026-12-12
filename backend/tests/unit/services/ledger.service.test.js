@@ -98,10 +98,27 @@ describe('services/ledger.service', () => {
       expect(eqCall.args[1]).toBe(`${WORKSPACE_ID}:${CALLER_ID}:idem-key-1`);
     });
 
+    it('contribution without cycle_id in a recurring pool is linked to the open cycle (BUG-008)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'cycle-open' }, error: null }); // open cycle lookup
+      mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'e', status: 'pending' } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await ledgerService.createEntry({
+        baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: baseEntryData,
+        isAdmin: false, callerId: CALLER_ID, force: false, idempotencyKey: null,
+        actorDisplayName: 'Bob', actorCtx: ACTOR_CTX,
+      });
+
+      expect(mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'create_ledger_entry_checked').params.p_cycle_id).toBe('cycle-open');
+    });
+
     it('2. idempotency key present but no match -> proceeds to create normally', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // idempotency lookup: no match
       mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null }); // participant lookup
       mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null }); // member lookup
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // no open cycle (non-recurring pool)
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 }); // sole admin -> self entry auto-confirms
       mockSupabaseInstance.mockNextResponse({ data: { id: 'entry-new' }, error: null }); // insert
 
@@ -340,6 +357,7 @@ describe('services/ledger.service', () => {
     it('10c. admin recording their OWN payment while another admin exists -> pending, other admins notified', async () => {
       mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
       mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // no open cycle (non-recurring pool)
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 2 }); // two active admins
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-self', status: 'pending' } }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-2' }], error: null }); // admins to notify
@@ -360,6 +378,7 @@ describe('services/ledger.service', () => {
     it('10b. non-admin-created entry -> status pending, admins notified', async () => {
       mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
       mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // no open cycle (non-recurring pool)
       mockSupabaseInstance.mockNextRpcResponse({ data: { duplicate: false, entry: { id: 'entry-pending', status: 'pending' } }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null }); // admins lookup
 

@@ -143,7 +143,7 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
 
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
         type: 'carry_forward_applied', recipientIds: ['m1'],
-        variables: expect.objectContaining({ amount: '60.00 USD' }),
+        variables: expect.objectContaining({ amount: '60.00 USD', container: expect.not.stringMatching(/^c1$/) }),
       }));
     });
 

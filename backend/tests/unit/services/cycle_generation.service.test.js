@@ -13,7 +13,7 @@ jest.mock('../../../src/utils/logger', () => ({
   info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
 }));
 
-const { generateCycles } = require('../../../src/services/cycle_generation.service');
+const { generateCycles, ensureCycleTargets } = require('../../../src/services/cycle_generation.service');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 const CONTAINER_ID = 'container-1';
@@ -183,5 +183,43 @@ describe('services/cycle_generation.service — generateCycles', () => {
 
     const targetUpserts = mockSupabaseInstance.getCalls().filter((c) => c.method === 'upsert' && c.args[0]?.workspace_member_id);
     expect(targetUpserts).toHaveLength(0);
+  });
+});
+
+
+describe('services/cycle_generation.service — ensureCycleTargets (BUG-008: late participants)', () => {
+  beforeEach(() => { mockSupabaseInstance.reset(); jest.clearAllMocks(); });
+
+  const upserts = () => mockSupabaseInstance.getCalls().filter((c) => c.method === 'upsert').map((c) => c.args[0]);
+
+  it('gives a participant added later a target in every open/upcoming cycle that lacks one', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1' }, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [
+      { id: 'cy1', cycle_start: '2026-01-01', cycle_end: '2026-01-31' },
+      { id: 'cy2', cycle_start: '2026-02-01', cycle_end: '2026-02-28' },
+    ], error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [
+      // has the base target and already has cy1; missing cy2
+      { id: 'p1', workspace_member_id: 'm1', contributor_targets: [
+        { is_current: true, cycle_id: null, target_amount: 100, target_currency: 'USD' },
+        { is_current: true, cycle_id: 'cy1', target_amount: 100, target_currency: 'USD' } ] },
+      // no base target at all -> nothing to copy
+      { id: 'p2', workspace_member_id: 'm2', contributor_targets: [] },
+    ], error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // overrides
+
+    await ensureCycleTargets(CONTAINER_ID);
+
+    expect(upserts()).toHaveLength(1);
+    expect(upserts()[0]).toEqual(expect.objectContaining({ container_participant_id: 'p1', cycle_id: 'cy2', target_amount: 100, due_date: '2026-02-28' }));
+  });
+
+  it('does nothing when the pool has no open or upcoming cycles', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1' }, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+    await ensureCycleTargets(CONTAINER_ID);
+
+    expect(upserts()).toHaveLength(0);
   });
 });

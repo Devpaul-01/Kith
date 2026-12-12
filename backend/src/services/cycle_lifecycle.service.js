@@ -87,6 +87,7 @@ async function openDueCycles(today) {
 // (participant, closed cycle) via a unique constraint, so a lifecycle
 // re-run can't double-apply the same debt.
 async function carryForwardUnpaid(cycle) {
+  const containerName = cycle.containers?.name || 'your pool'; // not the raw container id
   const { data: participants } = await supabaseAdmin
     .from('container_participants')
     .select('id, workspace_member_id, contributor_targets(target_amount, target_currency, cycle_id, is_current)')
@@ -149,7 +150,7 @@ async function carryForwardUnpaid(cycle) {
         dedupKey:      `carry_forward_applied:${cycle.id}:${p.workspace_member_id}`,
         variables: {
           amount:    `${outstanding.toFixed(2)} ${cycleTarget.target_currency}`,
-          container: cycle.container_id,
+          container: containerName,
         },
       });
     } catch (err) {
@@ -161,7 +162,7 @@ async function carryForwardUnpaid(cycle) {
 async function closeDueCycles(today) {
   const { data: toClose } = await supabaseAdmin
     .from('container_cycles')
-    .select('*, containers!container_cycles_container_id_fkey(workspace_id, carry_forward_unpaid, created_by)')
+    .select('*, containers!container_cycles_container_id_fkey(workspace_id, name, carry_forward_unpaid, created_by)')
     .eq('status', 'open')
     .lt('cycle_end', today);
 
