@@ -26,7 +26,7 @@ async function addParticipants(req, res, next) {
       participants: payload.participants,
       actorMemberId: req.member.id,
       actorCtx: audit.fromReq(req),
-      baseCurrency: req.workspace?.base_currency,
+      baseCurrency: req.workspace?.baseCurrency,
     });
 
     success(res, result, 201);
@@ -77,7 +77,7 @@ async function setTarget(req, res, next) {
 
     const result = await participantService.setTarget({
       containerId, participantId,
-      workspaceId: req.params.workspaceId, baseCurrency: req.workspace?.base_currency,
+      workspaceId: req.params.workspaceId, baseCurrency: req.workspace?.baseCurrency,
       amount: data.amount, currency: data.currency, due_date: data.due_date,
       actorMemberId: req.member.id,
     });
@@ -111,7 +111,7 @@ async function overrideCycle(req, res, next) {
       workspaceId, containerId, cycleId, data,
       actorMemberId: req.member.id,
       actorCtx: audit.fromReq(req),
-      baseCurrency: req.workspace?.base_currency,
+      baseCurrency: req.workspace?.baseCurrency,
     });
 
     success(res, { override });

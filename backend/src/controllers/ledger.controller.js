@@ -51,7 +51,7 @@ async function createEntry(req, res, next) {
       idempotencyKey: req.headers['x-idempotency-key'] || null,
       actorDisplayName: req.member.displayName,
       actorCtx: audit.fromReq(req),
-      baseCurrency: req.workspace?.base_currency,
+      baseCurrency: req.workspace?.baseCurrency,
     });
 
     success(res, { entry, ...(idempotent ? { idempotent: true } : {}) }, idempotent ? 200 : 201);
@@ -67,7 +67,7 @@ async function updateEntry(req, res, next) {
       workspaceId, containerId, entryId, data,
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
-      baseCurrency: req.workspace?.base_currency,
+      baseCurrency: req.workspace?.baseCurrency,
     });
 
     success(res, { entry });
@@ -159,7 +159,7 @@ async function addCorrection(req, res, next) {
       workspaceId, containerId, entryId, data,
       actorMemberId: req.member.id,
       actorCtx: audit.fromReq(req),
-      baseCurrency: req.workspace?.base_currency,
+      baseCurrency: req.workspace?.baseCurrency,
     });
 
     success(res, { correction_entry: correction }, 201);
