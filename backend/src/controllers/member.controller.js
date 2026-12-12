@@ -17,7 +17,7 @@ async function listMembers(req, res, next) {
     const filterProxy         = getFilter(req.query, 'is_proxy');
 
     const result = await memberService.listMembers({
-      workspaceId, isAdmin, search, filterRole, filterProxy, sortQuery: req.query,
+      workspaceId, isAdmin, viewerMemberId: req.member.id, search, filterRole, filterProxy, sortQuery: req.query,
     });
 
     success(res, result);
@@ -37,7 +37,7 @@ async function getMember(req, res, next) {
   try {
     const { workspaceId, memberId } = req.params;
     const isAdmin = req.member.role === 'admin';
-    const member = await memberService.getMember({ workspaceId, memberId, isAdmin });
+    const member = await memberService.getMember({ workspaceId, memberId, isAdmin, viewerMemberId: req.member.id });
     success(res, { member });
   } catch (err) { next(err); }
 }

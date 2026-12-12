@@ -57,7 +57,21 @@ async function assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel }) 
   }
 }
 
-async function listMembers({ workspaceId, isAdmin, search, filterRole, filterProxy, sortQuery }) {
+// What one non-admin member may see about ANOTHER member: enough to know who
+// is in the group, nothing personal (email, date of birth, country, timezone,
+// bio, activity). Admins, and members looking at themselves, see everything
+// they could before (admin_notes stay admin-only).
+const PEER_VISIBLE_FIELDS = [
+  'id', 'workspace_id', 'display_name', 'role', 'is_proxy', 'is_active',
+  'relationship_to_head', 'invite_status', 'joined_at',
+];
+function toPeerView(member) {
+  const out = {};
+  for (const f of PEER_VISIBLE_FIELDS) if (member[f] !== undefined) out[f] = member[f];
+  return out;
+}
+
+async function listMembers({ workspaceId, isAdmin, viewerMemberId, search, filterRole, filterProxy, sortQuery }) {
   let query = supabaseAdmin
     .from('workspace_members')
     .select('*, users:user_id(email, country_of_residence, timezone)')
@@ -79,6 +93,7 @@ async function listMembers({ workspaceId, isAdmin, search, filterRole, filterPro
   const members = (data || []).map((m) => {
     const flat = { ...m, email: m.users?.email, country_of_residence: m.users?.country_of_residence, timezone: m.users?.timezone, users: undefined };
     if (!isAdmin) {
+      if (m.id !== viewerMemberId) return toPeerView(flat);
       const { admin_notes, last_active_at, contribution_streak_months, ...limited } = flat;
       return limited;
     }
@@ -128,7 +143,7 @@ async function createMember({ workspaceId, data, actorCtx }) {
   return member;
 }
 
-async function getMember({ workspaceId, memberId, isAdmin }) {
+async function getMember({ workspaceId, memberId, isAdmin, viewerMemberId }) {
   const { data, error } = await supabaseAdmin
     .from('workspace_members')
     .select('*, users:user_id(email, country_of_residence, timezone, bio)')
@@ -141,6 +156,7 @@ async function getMember({ workspaceId, memberId, isAdmin }) {
   if (!data) throw new NotFoundError('Member not found');
 
   const member = { ...data, email: data.users?.email, country_of_residence: data.users?.country_of_residence, timezone: data.users?.timezone, bio: data.users?.bio, users: undefined };
+  if (!isAdmin && memberId !== viewerMemberId) return toPeerView(member);
   if (!isAdmin) delete member.admin_notes;
 
   return member;

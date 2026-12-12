@@ -15,6 +15,7 @@ router.get('/:memberId',                 mCtrl.getMember);
 router.patch('/:memberId',               requireSelfOrAdmin(), mCtrl.updateMember);
 router.delete('/:memberId',              requireAdmin, mCtrl.deleteMember);
 router.get('/:memberId/profile-history',        requireAdmin, mCtrl.getProfileHistory);
-router.get('/:memberId/contribution-summary',   mCtrl.getContributionSummary);
+// A member's payment totals are theirs and the admins' to see (SEC-004).
+router.get('/:memberId/contribution-summary',   requireSelfOrAdmin(), mCtrl.getContributionSummary);
 
 module.exports = router;

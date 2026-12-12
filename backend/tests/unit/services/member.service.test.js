@@ -56,6 +56,22 @@ describe('services/member.service', () => {
       expect(result.members[0]).not.toHaveProperty('contribution_streak_months');
     });
 
+    it('non-admin list shows OTHER members as name/role only, but their own row in full', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [
+          { id: 'me', display_name: 'Me', role: 'member', date_of_birth: '1990-01-01', users: { email: 'me@x.com' } },
+          { id: 'other', display_name: 'Other', role: 'member', date_of_birth: '1991-02-02', users: { email: 'o@x.com', country_of_residence: 'NG' } },
+        ],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: [{ role: 'member', is_active: true, is_proxy: false, deleted_at: null }], error: null });
+
+      const result = await memberService.listMembers({ workspaceId: WORKSPACE_ID, isAdmin: false, viewerMemberId: 'me', search: null, filterRole: undefined, filterProxy: undefined, sortQuery: {} });
+
+      expect(result.members[0].email).toBe('me@x.com');
+      expect(result.members[1]).toEqual({ id: 'other', display_name: 'Other', role: 'member' });
+    });
+
     it('admin caller retains all fields', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: [{ id: MEMBER_ID, display_name: 'Bob', admin_notes: 'secret', users: {} }],
@@ -139,6 +155,24 @@ describe('services/member.service', () => {
 
       const result = await memberService.getMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, isAdmin: false });
 
+      expect(result).not.toHaveProperty('admin_notes');
+    });
+
+    it('a non-admin looking at ANOTHER member sees only name/role/status — no email, DOB, country, timezone, bio (SEC-004)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Bob', role: 'member', date_of_birth: '1990-01-01', users: { email: 'bob@x.com', country_of_residence: 'NG', timezone: 'Africa/Lagos', bio: 'hi' } }, error: null });
+
+      const result = await memberService.getMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, isAdmin: false, viewerMemberId: 'someone-else' });
+
+      expect(result).toEqual({ id: MEMBER_ID, display_name: 'Bob', role: 'member' });
+    });
+
+    it('a member looking at THEMSELVES still sees their own profile fields', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Bob', admin_notes: 'secret', date_of_birth: '1990-01-01', users: { email: 'bob@x.com' } }, error: null });
+
+      const result = await memberService.getMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, isAdmin: false, viewerMemberId: MEMBER_ID });
+
+      expect(result.email).toBe('bob@x.com');
+      expect(result.date_of_birth).toBe('1990-01-01');
       expect(result).not.toHaveProperty('admin_notes');
     });
 
