@@ -4,7 +4,7 @@ const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
   entryConfirmationAnyContextSchema, ledgerConfirmationTargetSchema,
-  ledgerConfirmationArgumentsSchema, ledgerConfirmationResultSchema,
+  ledgerConfirmationArgumentsSchema,
   ledgerConfirmationLegacyResultSchema, ledgerConfirmationExtendedResultSchema,
   ledgerConfirmationAfter, ledgerConfirmationResultMatches,
   LEDGER_CONFIRMATION_SUMMARY, LEDGER_CONFIRMATION_EXTENDED_SUMMARY, proposalSchema,

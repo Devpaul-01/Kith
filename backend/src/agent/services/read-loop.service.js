@@ -32,8 +32,6 @@ const { deleteProofDefinition } = require('./ledger-proof-deletion-proposal.serv
 const { groupCreationParameters, groupMembersParameters, groupCreationContextMatches, groupMembersContextMatches,
   groupCreationContextSchema, groupContextSchema, groupMembersContextSchema } = require('../validators/proposal.validator');
 const { groupUpdateParameters } = require('../../validators/group.validator');
-const { revokeInviteDefinition } = require('./invite-proposal.service');
-const { deleteGroupDefinition } = require('./group-deletion-proposal.service');
 const { recordContributionForMemberDefinition } = require('./ledger-on-behalf-proposal.service');
 const { inviteCreationContextSchema } = require('../validators/proposal.validator');
 const { inviteRevocationContextSchema, inviteRevocationContextMatches, inviteRevocationParametersFromSelection,

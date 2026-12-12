@@ -9,7 +9,7 @@ const { AppError, NotFoundError, BusinessRuleError, ConflictError, ForbiddenErro
 const { z } = require('zod');
 const { SUPPORTED_CURRENCIES } = require('../validators/auth.validator');
 const {
-  selfLedgerContextSchema, selfLedgerSubmissionDataSchema, normalizeSelfLedgerAmount,
+  selfLedgerContextSchema, normalizeSelfLedgerAmount,
   entryConfirmationSnapshotSchema, entryConfirmationContextSchema, selfLedgerRecurringContextSchema, selfLedgerAnyContextSchema, selfLedgerAnySubmissionDataSchema,
   entryConfirmationExtendedSnapshotSchema, entryConfirmationExtendedContextSchema,
   entryConfirmationAnyContextSchema, entryConfirmationExtendedConsistent, projectEntryProofs,

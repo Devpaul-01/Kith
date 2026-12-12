@@ -3,7 +3,7 @@ const { normalizeSelfLedgerAmount } = require('../../validators/ledger.validator
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
-  PROPOSAL_LIMITS, onBehalfTargetSchema, onBehalfArgumentsSchema, onBehalfContextSchema, onBehalfParametersSchema,
+  PROPOSAL_LIMITS, onBehalfTargetSchema, onBehalfArgumentsSchema, onBehalfContextSchema,
   onBehalfResultSchema, onBehalfContextMatches, onBehalfParametersFromArgs, onBehalfPlan, onBehalfResultMatches,
   RECORD_FOR_MEMBER_SUMMARY, SECONDARY_CONFIRMATION, proposalSchema, proposalRecordSchema,
 } = require('../validators/proposal.validator');

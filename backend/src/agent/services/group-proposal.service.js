@@ -5,7 +5,7 @@ const {
   PROPOSAL_LIMITS, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema,
   createGroupArgumentsSchema, updateGroupArgumentsSchema, addGroupMembersArgumentsSchema,
   groupCreationContextSchema, groupContextSchema, groupMembersContextSchema, groupCreationParameters,
-  groupCreationContextMatches, groupUpdateParametersSchema, groupMembersParameters, groupMembersContextMatches,
+  groupCreationContextMatches, groupMembersParameters, groupMembersContextMatches,
   groupCreationPlan, groupUpdatePlan, groupMembersPlan, groupCreationResultSchema, groupUpdateResultSchema,
   groupMembersResultSchema, CREATE_GROUP_SUMMARY, UPDATE_GROUP_SUMMARY, ADD_GROUP_MEMBERS_SUMMARY,
   proposalSchema, proposalRecordSchema, groupCreationResultMatches, groupUpdateResultMatches, groupMembersResultMatches,
