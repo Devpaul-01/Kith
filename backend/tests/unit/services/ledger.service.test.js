@@ -513,6 +513,7 @@ describe('services/ledger.service', () => {
 
       expect(result).toEqual({
         confirmed_count: 2,
+        spent_base_total: 0,
         confirmed_base_total: 150,
         pending_count: 2,
         pending_base_total: 35,

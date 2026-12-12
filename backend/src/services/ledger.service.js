@@ -14,7 +14,7 @@ const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
-const { sumMoney } = require('../utils/money');
+const { sumCredits, sumSpend } = require('../utils/ledger-math');
 const { getBaseCurrency, assertWorkspaceCurrency } = require('../utils/workspace-currency');
 
 // Defaults to enabled now that the schema confirms the idempotency_key
@@ -427,7 +427,7 @@ async function deleteEntry({ containerId, entryId, isAdmin, callerId, actorCtx }
 async function getLedgerSummary({ workspaceId, containerId, isAdmin, callerId }) {
   let query = supabaseAdmin
     .from('ledger_entries')
-    .select('status, base_amount')
+    .select('status, base_amount, entry_type')
     .eq('workspace_id', workspaceId)
     .eq('container_id', containerId);
 
@@ -446,7 +446,8 @@ async function getLedgerSummary({ workspaceId, containerId, isAdmin, callerId })
   const proofUploaded = entries.filter((e) => e.status === 'proof_uploaded');
   const disputed      = entries.filter((e) => e.status === 'disputed');
 
-  const sum = (arr) => sumMoney(arr.map((e) => e.base_amount));
+  // Credits only: an expense is money out, never part of what was paid in.
+  const sum = sumCredits;
 
   return {
     confirmed_count:        confirmed.length,
@@ -457,6 +458,7 @@ async function getLedgerSummary({ workspaceId, containerId, isAdmin, callerId })
     disputed_base_total:    sum(disputed),
     total_count:            entries.length,
     total_base_amount:      sum(entries),
+    spent_base_total:       sumSpend(confirmed),
   };
 }
 
