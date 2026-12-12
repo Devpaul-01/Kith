@@ -25,7 +25,7 @@ interface InviteModalProps {
 
 export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
   const qc = useQueryClient();
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
 
   const { data: invitesData, isLoading } = useQuery({
     queryKey: ['invites', workspaceId],
@@ -40,8 +40,10 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
     onSuccess: (response) => {
       qc.invalidateQueries({ queryKey: ['invites', workspaceId] });
       const inviteUrl = response.data.invite_url;
-      navigator.clipboard.writeText(inviteUrl);
-      showToast.success('Invite link created and copied to clipboard!');
+      navigator.clipboard.writeText(inviteUrl).then(
+        () => showToast.success('Invite link created and copied to clipboard!'),
+        () => showToast.success('Invite link created. Use the copy button to copy it.'),
+      );
     },
     onError: () => showToast.error('Failed to create invite link'),
   });
@@ -55,10 +57,15 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
     onError: () => showToast.error('Failed to revoke invite'),
   });
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedToken(text);
-    setTimeout(() => setCopiedToken(null), 2000);
+  const copyToClipboard = async (inviteId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedInviteId(inviteId);
+      showToast.success('Invite link copied');
+      setTimeout(() => setCopiedInviteId(null), 2000);
+    } catch {
+      showToast.error('Could not copy automatically. Select the link and copy it manually.');
+    }
   };
 
   const formatDate = (dateStr: string) => {
@@ -116,7 +123,7 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-mono text-text-primary truncate">{invite.token}</p>
+                      <p className="text-sm text-text-primary truncate">Invite link ending …{invite.token.slice(-6)}</p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-text-secondary flex-wrap">
                         <span>Created by {invite.created_by_name}</span>
                         <span>Expires {formatDate(invite.expires_at)}</span>
@@ -131,11 +138,12 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                     <div className="flex items-center gap-1">
                       {!expired && !invite.used_at && (
                         <button
-                          onClick={() => copyToClipboard(inviteUrl)}
+                          onClick={() => copyToClipboard(invite.id, inviteUrl)}
                           className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface transition-colors"
                           title="Copy invite link"
+                          aria-label="Copy invite link"
                         >
-                          {copiedToken === invite.token ? <Check size={14} /> : <Copy size={14} />}
+                          {copiedInviteId === invite.id ? <Check size={14} /> : <Copy size={14} />}
                         </button>
                       )}
                       <button
@@ -147,6 +155,7 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                         disabled={revokeInviteMutation.isPending}
                         className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors disabled:opacity-50"
                         title="Revoke invite"
+                        aria-label="Revoke invite link"
                       >
                         <Trash2 size={14} />
                       </button>
