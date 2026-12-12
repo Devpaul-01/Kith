@@ -32,6 +32,7 @@ import {
   Trash2,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react';
 import type { LedgerEntry, Participant, Workspace, WorkspaceMember } from '@/types/models';
 import { LEDGER_STATUSES } from '@/constants/enums';
@@ -39,32 +40,31 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiError } from '@/types/api';
+import { userMessage } from '@/utils/errors';
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
 const createSchema = z.object({
   contributor_id:    z.string().optional(),
-  original_amount:   z.coerce.number().positive('Must be positive'),
-  original_currency: z.string().min(1, 'Currency required'),
+  original_amount:   z.coerce.number({ invalid_type_error: 'Enter an amount' }).min(0.01, 'Enter an amount of at least 0.01'),
   note:              z.string().optional(),
   payment_method:    z.string().optional(),
 });
 type CreateForm = z.infer<typeof createSchema>;
 
 const editSchema = z.object({
-  original_amount:   z.coerce.number().positive('Must be positive'),
-  original_currency: z.string().min(1, 'Currency required'),
+  original_amount:   z.coerce.number({ invalid_type_error: 'Enter an amount' }).min(0.01, 'Enter an amount of at least 0.01'),
   note:              z.string().optional(),
   payment_method:    z.string().optional(),
   contributor_id:    z.string().optional(),
 });
 type EditForm = z.infer<typeof editSchema>;
 
+// What the payment SHOULD have been; the server works out the difference.
+// 0 is allowed ("this payment should not count").
 const correctionSchema = z.object({
-  original_amount:   z.coerce.number({ required_error: 'Amount required' }),
-  original_currency: z.string().min(1, 'Currency required'),
-  base_amount:       z.coerce.number({ required_error: 'Base amount required' }),
-  note:              z.string().min(1, 'Reason is required for corrections'),
+  corrected_amount: z.coerce.number({ invalid_type_error: 'Enter the corrected amount' }).min(0, 'Cannot be negative'),
+  note:             z.string().min(10, 'Please explain the correction (at least 10 characters)'),
 });
 type CorrectionForm = z.infer<typeof correctionSchema>;
 
@@ -72,6 +72,9 @@ const disputeSchema = z.object({
   reason: z.string().min(5, 'Please describe the issue (min 5 characters)'),
 });
 type DisputeForm = z.infer<typeof disputeSchema>;
+
+const rejectSchema = z.object({ reason: z.string().max(300).optional() });
+type RejectForm = z.infer<typeof rejectSchema>;
 
 // ── Constant ──────────────────────────────────────────────────────────────────
 
@@ -102,19 +105,20 @@ export default function ContainerLedgerPage() {
   const [proofEntry, setProofEntry]     = useState<LedgerEntry | null>(null);
   const [corrEntry, setCorrEntry]       = useState<LedgerEntry | null>(null);
   const [disputeEntry, setDisputeEntry] = useState<LedgerEntry | null>(null);
+  const [rejectEntry, setRejectEntry]   = useState<LedgerEntry | null>(null);
   const [uploadFile, setUploadFile]     = useState<File | null>(null);
   const [isUploading, setUploading]     = useState(false);
 
   // ── Forms ─────────────────────────────────────────────────────────────────
-  const createForm = useForm<CreateForm>({
-    resolver: zodResolver(createSchema),
-    defaultValues: {
-      original_currency: baseCurrency ?? 'USD',
-    },
-  });
+  const createForm = useForm<CreateForm>({ resolver: zodResolver(createSchema) });
+  // One key per attempt at recording a payment: a double click or a retry after
+  // a dropped connection replays the first request instead of recording twice.
+  const idemKey = useRef<string | null>(null);
+  const newKey = () => { idemKey.current = null; };
   const editForm    = useForm<EditForm>({ resolver: zodResolver(editSchema) });
   const corrForm    = useForm<CorrectionForm>({ resolver: zodResolver(correctionSchema) });
   const disputeForm = useForm<DisputeForm>({ resolver: zodResolver(disputeSchema) });
+  const rejectForm  = useForm<RejectForm>({ resolver: zodResolver(rejectSchema) });
 
   // ── FIX (non-admin): sync contributor_id when memberId becomes available ──
   useEffect(() => {
@@ -183,53 +187,34 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
 
   const createMutation = useMutation({
     mutationFn: ({ payload, force }: { payload: CreateForm; force?: boolean }) => {
-      // For non-admins: use memberId, for admins: use selected contributor
-      const requestPayload = isAdmin
-        ? {
-            entry_type: 'contribution',
-            contributor_id: payload.contributor_id,
-            original_amount: payload.original_amount,
-            original_currency: payload.original_currency,
-            base_amount: payload.original_amount,
-            payment_method: payload.payment_method || null,
-            note: payload.note || null,
-            is_crypto: false,
-          }
-        : {
-            entry_type: 'contribution',
-            contributor_id: memberId,  // Non-admin always contributes as themselves
-            original_amount: payload.original_amount,
-            original_currency: payload.original_currency,
-            base_amount: payload.original_amount,
-            payment_method: payload.payment_method || null,
-            note: payload.note || null,
-            is_crypto: false,
-          };
-
-      return ledgerService.create(workspaceId, containerId!, requestPayload, force);
+      // Currency and base amount are decided by the server (the workspace currency).
+      const requestPayload = {
+        entry_type: 'contribution',
+        contributor_id: isAdmin ? payload.contributor_id : memberId, // non-admins always pay as themselves
+        original_amount: payload.original_amount,
+        payment_method: payload.payment_method || null,
+        note: payload.note || null,
+        is_crypto: false,
+      };
+      // A deliberate "submit anyway" is a new decision, so it gets its own key.
+      if (force || !idemKey.current) idemKey.current = crypto.randomUUID();
+      return ledgerService.create(workspaceId, containerId!, requestPayload, force, idemKey.current);
     },
     onSuccess: () => {
       invalidate();
       showToast.success(
-        isAdmin ? 'Contribution confirmed' : 'Submitted — awaiting admin confirmation',
+        isAdmin ? 'Contribution recorded and confirmed' : 'Submitted. An admin will confirm it.',
       );
       setShowAdd(false);
-      createForm.reset({ original_currency: baseCurrency ?? 'USD' });
+      newKey();
+      createForm.reset();
     },
     onError: (e: unknown) => {
-      const err = e as ApiError;
-      if (err?.status === 409) {
+      const err = e as ApiError & { response?: { status?: number } };
+      if ((err as any)?.response?.status === 409 || err?.status === 409) {
         setShowDupe(true);
       } else {
-        const errorData = err as any;
-        const msg = 
-          errorData?.data?.error?.message ||
-          errorData?.message ||
-          errorData?.data?.message ||
-          'Failed to record contribution';
-        
-        showToast.error(msg);
-        console.error('Contribution error:', errorData?.data?.error || errorData);
+        showToast.error(userMessage(e, 'Could not record the contribution. Please try again.'));
       }
     },
   });
@@ -238,7 +223,6 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
     mutationFn: ({ entryId, payload }: { entryId: string; payload: EditForm }) =>
       ledgerService.update(workspaceId, containerId!, entryId, {
         original_amount:   payload.original_amount,
-        original_currency: payload.original_currency,
         note:              payload.note || null,
         payment_method:    payload.payment_method || null,
         ...(isAdmin && payload.contributor_id
@@ -250,7 +234,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       showToast.success('Entry updated'); 
       setEditEntry(null); 
     },
-    onError: () => showToast.error('Failed to update entry'),
+    onError: (e: unknown) => showToast.error(userMessage(e, 'Could not update the entry.')),
   });
 
   const confirmMutation = useMutation({
@@ -258,9 +242,21 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       ledgerService.confirm(workspaceId, containerId!, entryId),
     onSuccess: () => { 
       invalidate(); 
-      showToast.success('Entry confirmed!'); 
+      showToast.success('Payment confirmed'); 
     },
-    onError: () => showToast.error('Failed to confirm entry'),
+    onError: (e: unknown) => { showToast.error(userMessage(e, 'Could not confirm the payment.')); invalidate(); },
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: ({ entryId, reason }: { entryId: string; reason?: string }) =>
+      ledgerService.reject(workspaceId, containerId!, entryId, { reason: reason || undefined }),
+    onSuccess: () => {
+      invalidate();
+      showToast.success('Payment rejected. The member has been told.');
+      setRejectEntry(null);
+      rejectForm.reset();
+    },
+    onError: (e: unknown) => { showToast.error(userMessage(e, 'Could not reject the payment.')); invalidate(); },
   });
 
   const corrMutation = useMutation({
@@ -268,11 +264,11 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       ledgerService.addCorrection(workspaceId, containerId!, entryId, payload),
     onSuccess: () => {
       invalidate();
-      showToast.success('Correction applied');
+      showToast.success('Correction recorded');
       setCorrEntry(null);
       corrForm.reset();
     },
-    onError: () => showToast.error('Failed to add correction'),
+    onError: (e: unknown) => showToast.error(userMessage(e, 'Could not record the correction.')),
   });
 
   const deleteMutation = useMutation({
@@ -282,7 +278,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       invalidate();
       showToast.success('Entry deleted');
     },
-    onError: () => showToast.error('Failed to delete entry'),
+    onError: (e: unknown) => showToast.error(userMessage(e, 'Could not delete the entry.')),
   });
 
   const deleteProofMutation = useMutation({
@@ -309,7 +305,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       setDisputeEntry(null);
       disputeForm.reset();
     },
-    onError: () => showToast.error('Failed to raise dispute'),
+    onError: (e: unknown) => showToast.error(userMessage(e, 'Could not raise the dispute.')),
   });
 
   // ── Proof upload: signed URL → PUT to storage → confirm ──────────────────
@@ -374,7 +370,6 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
   const openEdit = (entry: LedgerEntry) => {
     editForm.reset({
       original_amount:   entry.original_amount,
-      original_currency: entry.original_currency,
       note:              entry.note ?? '',
       payment_method:    entry.payment_method ?? '',
       contributor_id:    entry.contributor_id,
@@ -392,6 +387,13 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
 
   const canConfirm = (e: LedgerEntry) =>
     isAdmin && (e.status === 'pending' || e.status === 'proof_uploaded');
+
+  const canReject = (e: LedgerEntry) =>
+    isAdmin && (e.status === 'pending' || e.status === 'proof_uploaded');
+
+  // Only a confirmed payment/expense can be corrected (the server enforces the same).
+  const canCorrect = (e: LedgerEntry) =>
+    isAdmin && e.status === 'confirmed' && ['contribution', 'expense', 'carry_forward'].includes((e as any).entry_type ?? 'contribution');
 
   const canDispute = (e: LedgerEntry) =>
     e.status === 'confirmed' && (isAdmin || e.contributor_id === memberId);
@@ -417,6 +419,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
         </div>
         <div className="flex items-center gap-2">
           <select
+            aria-label="Filter by status"
             className="text-xs border border-border rounded-lg px-2 py-1.5 bg-white focus:outline-none max-w-[130px]"
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
@@ -430,6 +433,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
           {isAdmin && (
             <button
               title="Export CSV"
+              aria-label="Export CSV"
               onClick={handleExport}
               className="p-1.5 rounded-lg border border-border text-text-secondary hover:text-primary hover:border-primary transition-colors"
             >
@@ -506,9 +510,21 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                   </button>
                 )}
 
+                {canReject(entry) && (
+                  <button
+                    title="Reject payment"
+                    aria-label="Reject payment"
+                    onClick={() => { rejectForm.reset(); setRejectEntry(entry); }}
+                    className="text-text-secondary hover:text-danger transition-colors"
+                  >
+                    <XCircle size={14} />
+                  </button>
+                )}
+
                 {canEdit(entry) && (
                   <button 
-                    title="Edit entry" 
+                    title="Edit entry"
+                    aria-label="Edit entry" 
                     onClick={() => openEdit(entry)}
                     className="text-text-secondary hover:text-primary transition-colors"
                   >
@@ -519,6 +535,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 {canUploadProof(entry) && (
                   <button 
                     title="Upload proof"
+                    aria-label="Upload proof"
                     onClick={() => { setProofEntry(entry); setUploadFile(null); }}
                     className="text-text-secondary hover:text-primary transition-colors"
                   >
@@ -529,6 +546,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 {hasProofs && (isAdmin || entry.contributor_id === memberId) && (
                   <button
                     title={`View proof${entry.proofs!.length > 1 ? ` (${entry.proofs!.length})` : ''}`}
+                    aria-label="View proof"
                     onClick={() => handleViewProof(entry)}
                     className="text-text-secondary hover:text-primary transition-colors"
                   >
@@ -539,6 +557,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 {hasProofs && canDeleteProof(entry) && (
                   <button
                     title="Remove proof"
+                    aria-label="Remove proof"
                     onClick={() => {
                       if (confirm('Remove this proof file?')) {
                         deleteProofMutation.mutate({ entryId: entry.id, proofIndex: entry.proofs!.length - 1 });
@@ -554,6 +573,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 {canDispute(entry) && (
                   <button
                     title="Raise dispute"
+                    aria-label="Raise dispute"
                     onClick={() => { disputeForm.reset(); setDisputeEntry(entry); }}
                     className="text-text-secondary hover:text-amber-500 transition-colors"
                   >
@@ -561,10 +581,11 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                   </button>
                 )}
 
-                {isAdmin && (
+                {canCorrect(entry) && (
                   <button 
-                    title="Add correction"
-                    onClick={() => { corrForm.reset({ original_currency: entry.original_currency }); setCorrEntry(entry); }}
+                    title="Correct the amount"
+                    aria-label="Correct the amount"
+                    onClick={() => { corrForm.reset({ corrected_amount: entry.original_amount }); setCorrEntry(entry); }}
                     className="text-text-secondary hover:text-primary transition-colors"
                   >
                     <GitBranch size={14} />
@@ -574,6 +595,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 {canDelete(entry) && (
                   <button
                     title="Delete entry"
+                    aria-label="Delete entry"
                     onClick={() => {
                       if (confirm('Delete this entry? This cannot be undone.')) {
                         deleteMutation.mutate(entry.id);
@@ -610,8 +632,9 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       {/* ── Add Contribution ── */}
       <Modal
         open={showAdd}
-        onClose={() => { setShowAdd(false); createForm.reset({ original_currency: baseCurrency ?? 'USD' }); }}
+        onClose={() => { setShowAdd(false); newKey(); createForm.reset(); }}
         title="Record Contribution"
+        description={`All amounts in this workspace are in ${baseCurrency}.`}
       >
         <form
           onSubmit={createForm.handleSubmit(p => { setPending(p); createMutation.mutate({ payload: p }); })}
@@ -633,6 +656,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       </div>
     ) : (
       <select
+        aria-label="Recording for"
         className="text-sm border border-border rounded-xl px-3 py-2 focus:outline-none bg-white w-full"
         {...createForm.register('contributor_id')}
       >
@@ -647,24 +671,20 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
 )}
 
           <Input 
-            label="Amount" 
+            label={`Amount (${baseCurrency})`} 
             type="number" 
+            inputMode="decimal"
             step="0.01" 
             placeholder="10000"
             error={createForm.formState.errors.original_amount?.message}
             {...createForm.register('original_amount')} 
-          />
-          <Input 
-            label="Currency" 
-            placeholder="USD"
-            error={createForm.formState.errors.original_currency?.message}
-            {...createForm.register('original_currency')} 
           />
           <div className="flex flex-col gap-1">
   <label className="text-xs font-medium text-text-secondary">
     Payment method (optional)
   </label>
   <select
+    aria-label="Payment method"
     className="text-sm border border-border rounded-xl px-3 py-2 focus:outline-none bg-white w-full"
     {...createForm.register('payment_method')}
   >
@@ -688,7 +708,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
               variant="secondary" 
               fullWidth 
               type="button"
-              onClick={() => { setShowAdd(false); createForm.reset({ original_currency: baseCurrency ?? 'USD' }); }}
+              onClick={() => { setShowAdd(false); newKey(); createForm.reset(); }}
             >
               Cancel
             </Button>
@@ -731,6 +751,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-text-secondary">Contributor</label>
               <select 
+                aria-label="Contributor"
                 className="text-sm border border-border rounded-xl px-3 py-2 focus:outline-none bg-white w-full"
                 {...editForm.register('contributor_id')}
               >
@@ -744,22 +765,19 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
           )}
 
           <Input 
-            label="Amount" 
+            label={`Amount (${baseCurrency})`} 
             type="number" 
+            inputMode="decimal"
             step="0.01"
             error={editForm.formState.errors.original_amount?.message}
             {...editForm.register('original_amount')} 
-          />
-          <Input 
-            label="Currency"
-            error={editForm.formState.errors.original_currency?.message}
-            {...editForm.register('original_currency')} 
           />
           <div className="flex flex-col gap-1">
   <label className="text-xs font-medium text-text-secondary">
     Payment method (optional)
   </label>
   <select
+    aria-label="Payment method"
     className="text-sm border border-border rounded-xl px-3 py-2 focus:outline-none bg-white w-full"
     {...editForm.register('payment_method')}
   >
@@ -890,46 +908,39 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
         </form>
       </Modal>
 
-      {/* ── Add correction (admin only) ── */}
+      {/* ── Correct an amount (admin only) ── */}
       <Modal
         open={!!corrEntry}
         onClose={() => { setCorrEntry(null); corrForm.reset(); }}
-        title="Add Correction"
+        title="Correct the amount"
+        description={
+          corrEntry
+            ? `${corrEntry.contributor_name ?? 'This member'} is recorded as having paid ${corrEntry.original_amount} ${baseCurrency}.`
+            : undefined
+        }
       >
         <form
           onSubmit={corrForm.handleSubmit(p => corrEntry && corrMutation.mutate({ entryId: corrEntry.id, payload: p }))}
           className="space-y-4"
         >
           <p className="text-xs text-text-secondary bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            Enter a <strong>positive</strong> amount representing the corrected value.
-            Corrections are auto-confirmed and permanently linked to the original entry.
-            To offset an over-payment, enter the excess amount as a correction with a descriptive note.
+            Enter what the amount <strong>should have been</strong>. Kith records the difference as a
+            separate, confirmed correction linked to the original, so nothing is erased and the history
+            stays visible. Enter 0 if this payment should not count at all.
           </p>
 
           <Input 
-            label="Correction amount" 
+            label={`Correct amount (${baseCurrency})`} 
             type="number" 
+            inputMode="decimal"
             step="0.01" 
-            placeholder="-5000 or 2500"
-            error={corrForm.formState.errors.original_amount?.message}
-            {...corrForm.register('original_amount')} 
-          />
-          <Input 
-            label="Currency"
-            error={corrForm.formState.errors.original_currency?.message}
-            {...corrForm.register('original_currency')} 
-          />
-          <Input 
-            label="Base amount (in workspace currency)" 
-            type="number" 
-            step="0.01"
-            error={corrForm.formState.errors.base_amount?.message}
-            {...corrForm.register('base_amount')} 
+            error={corrForm.formState.errors.corrected_amount?.message}
+            {...corrForm.register('corrected_amount')} 
           />
           <Textarea 
             label="Reason (required)" 
             rows={2} 
-            placeholder="Explain why this correction is being made…"
+            placeholder="For example: typed 50,000 but the transfer was 5,000"
             error={corrForm.formState.errors.note?.message}
             {...corrForm.register('note')} 
           />
@@ -943,7 +954,35 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             >
               Cancel
             </Button>
-            <Button fullWidth type="submit" loading={corrMutation.isPending}>Apply correction</Button>
+            <Button fullWidth type="submit" loading={corrMutation.isPending}>Record correction</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── Reject a pending payment (admin only) ── */}
+      <Modal
+        open={!!rejectEntry}
+        onClose={() => { setRejectEntry(null); rejectForm.reset(); }}
+        title="Reject this payment?"
+        description={
+          rejectEntry
+            ? `${rejectEntry.contributor_name ?? 'The member'} recorded ${rejectEntry.original_amount} ${baseCurrency}. It will not count towards the total, and they will be told.`
+            : undefined
+        }
+      >
+        <form
+          onSubmit={rejectForm.handleSubmit(p => rejectEntry && rejectMutation.mutate({ entryId: rejectEntry.id, reason: p.reason }))}
+          className="space-y-4"
+        >
+          <Textarea
+            label="Reason (optional, shown to the member)"
+            rows={2}
+            placeholder="For example: no transfer received yet"
+            {...rejectForm.register('reason')}
+          />
+          <div className="flex gap-3 pt-2">
+            <Button variant="secondary" fullWidth type="button" onClick={() => { setRejectEntry(null); rejectForm.reset(); }}>Cancel</Button>
+            <Button variant="danger" fullWidth type="submit" loading={rejectMutation.isPending}>Reject payment</Button>
           </div>
         </form>
       </Modal>
