@@ -408,6 +408,19 @@ describe('services/container.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: ledgerEntries, error: null });
     }
 
+    it('expenses are spend, not money paid in: collected/spent/balance are kept apart (BUG-004)', async () => {
+      mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: null }, [
+        { contributor_id: 'member-1', base_amount: 100, status: 'confirmed', entry_type: 'contribution' },
+        { contributor_id: 'admin-1',  base_amount: 30,  status: 'confirmed', entry_type: 'expense' },
+        { contributor_id: 'member-1', base_amount: 20,  status: 'pending',   entry_type: 'contribution' },
+      ]);
+      const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: false, callerId: 'member-2' });
+      expect(result.total_confirmed_base).toBe(100);
+      expect(result.total_spent_base).toBe(30);
+      expect(result.balance_base).toBe(70);
+      expect(result.total_pending_base).toBe(20);
+    });
+
     it('no_target: participant has no current target', async () => {
       mockParticipantScenario(null, []);
       const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });

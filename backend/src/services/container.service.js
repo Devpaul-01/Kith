@@ -17,11 +17,12 @@ const { getSort } = require('../utils/sorting');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { sumMoney, toMoney, subtractMoney, compareMoney } = require('../utils/money');
 const { resolveCurrency } = require('../utils/workspace-currency');
+const { sumCredits, sumSpend } = require('../utils/ledger-math');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
     .from('containers')
-    .select('*, container_participants(id), ledger_entries(base_amount, status)')
+    .select('*, container_participants(id), ledger_entries(base_amount, status, entry_type)')
     .eq('workspace_id', workspaceId);
 
   // includeDeleted is only ever true for an admin's explicit "show deleted"
@@ -41,9 +42,7 @@ async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery
   const containers = (data || []).map((c) => {
     const participants       = c.container_participants || [];
     const ledger             = c.ledger_entries        || [];
-    const totalConfirmedBase = sumMoney(
-      ledger.filter((le) => PAID_STATUSES.includes(le.status)).map((le) => le.base_amount),
-    );
+    const totalConfirmedBase = sumCredits(ledger.filter((le) => PAID_STATUSES.includes(le.status)));
     return {
       ...c,
       container_participants: undefined,
@@ -405,7 +404,7 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
 
   const { data: ledger, error: lErr } = await supabaseAdmin
     .from('ledger_entries')
-    .select('contributor_id, base_amount, status')
+    .select('contributor_id, base_amount, status, entry_type')
     .eq('container_id', containerId);
 
   if (lErr) throw new Error(lErr.message);
@@ -416,8 +415,8 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     const entries       = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id);
     // Exact cents (see utils/money.js): summing as doubles made a member who
     // paid 0.70 + 0.10 against a 0.80 target read as 'partial' instead of 'paid'.
-    const confirmed     = sumMoney(entries.filter((le) => PAID_STATUSES.includes(le.status)).map((le) => le.base_amount));
-    const pending       = sumMoney(entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)).map((le) => le.base_amount));
+    const confirmed     = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status)));
+    const pending       = sumCredits(entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)));
     const target        = toMoney(currentTarget?.target_amount);
     const outstanding   = Math.max(0, subtractMoney(target, confirmed));
 
@@ -448,8 +447,12 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
   });
 
   const totalExpected  = sumMoney(shapedParticipants.map((p) => p.current_target?.amount));
-  const totalConfirmed = sumMoney(shapedParticipants.map((p) => p.confirmed_paid_base));
-  const totalPending   = sumMoney(shapedParticipants.map((p) => p.pending_paid_base));
+  // Group totals come from the ledger itself, not from the (privacy-trimmed)
+  // participant rows, so every member sees the same totals.
+  const allLedger      = ledger || [];
+  const totalConfirmed = sumCredits(allLedger.filter((le) => PAID_STATUSES.includes(le.status)));
+  const totalPending   = sumCredits(allLedger.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)));
+  const totalSpent     = sumSpend(allLedger.filter((le) => PAID_STATUSES.includes(le.status)));
   const progressPct    = totalExpected > 0 ? Math.round((totalConfirmed / totalExpected) * 100) : null;
 
   return {
@@ -457,6 +460,8 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     total_expected_base:  totalExpected,
     total_confirmed_base: totalConfirmed,
     total_pending_base:   totalPending,
+    total_spent_base:     totalSpent,
+    balance_base:         subtractMoney(totalConfirmed, totalSpent),
     progress_pct:         progressPct,
     participants:         shapedParticipants,
   };
@@ -492,9 +497,9 @@ async function getPublicContainer({ publicToken }) {
   if (!container) throw new NotFoundError('Public page not found');
 
   const { data: ledger } = await supabaseAdmin
-    .from('ledger_entries').select('base_amount, contributor_id').eq('container_id', container.id).in('status', PAID_STATUSES);
+    .from('ledger_entries').select('base_amount, contributor_id, entry_type').eq('container_id', container.id).in('status', PAID_STATUSES);
 
-  const total       = sumMoney((ledger || []).map((le) => le.base_amount));
+  const total       = sumCredits(ledger);
   const progressPct = container.budget_target ? Math.round((total / container.budget_target) * 100) : null;
 
   const response = {
@@ -517,7 +522,7 @@ async function getPublicContainer({ publicToken }) {
       .eq('money_enabled', true);
 
     response.contributors = (participants || []).map((p) => {
-      const paidAmount = sumMoney((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id).map((le) => le.base_amount));
+      const paidAmount = sumCredits((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id));
       const target     = toMoney((p.contributor_targets || []).find((t) => t.is_current)?.target_amount);
       return { display_name: p.workspace_members?.display_name, status: compareMoney(paidAmount, target) >= 0 ? 'paid' : 'pending' };
     });
