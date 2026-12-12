@@ -244,6 +244,26 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
     if (!cycle) throw new BusinessRuleError('Cycle does not belong to this container');
   }
 
+  // Recurring pools: the lifecycle worker only counts payments that carry a
+  // cycle_id, and the UI never sends one, so every paid member looked overdue
+  // and their target was carried forward again each cycle (BUG-008). Contributions
+  // without an explicit cycle go to the cycle that is open today. (Non-recurring
+  // pools have no cycles, so this finds nothing and the entry stays unlinked.)
+  if (!data.cycle_id && data.entry_type === 'contribution') {
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: openCycle } = await supabaseAdmin
+      .from('container_cycles')
+      .select('id')
+      .eq('container_id', containerId)
+      .eq('status', 'open')
+      .lte('cycle_start', today)
+      .gte('cycle_end', today)
+      .order('cycle_start', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (openCycle) data.cycle_id = openCycle.id;
+  }
+
   const now    = new Date().toISOString();
   // An admin recording their OWN payment/expense would otherwise be approving
   // themselves. When the workspace has another admin, that entry waits for
