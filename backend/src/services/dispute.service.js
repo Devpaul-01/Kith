@@ -75,7 +75,10 @@ async function raiseDispute({ workspaceId, containerId, entryId, reason, callerI
     .from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Ledger entry not found');
   if (!isAdmin && entry.contributor_id !== callerId) throw new ForbiddenError('You can only dispute your own entries');
-  if (!['confirmed', 'pending'].includes(entry.status)) throw new BusinessRuleError('Can only dispute confirmed or pending entries');
+  // A pending entry has not been accepted by an admin yet, so there is
+  // nothing to dispute — and disputing it then "resolving" it used to be a way
+  // to get an unconfirmed payment counted as paid without anyone confirming it.
+  if (entry.status !== 'confirmed') throw new BusinessRuleError('Only confirmed payments can be disputed. A pending payment can simply be edited, deleted or rejected.');
 
   const { data: disputeData, error: rpcErr } = await supabaseAdmin.rpc('raise_dispute_atomic', {
     p_workspace_id:    workspaceId,
@@ -86,7 +89,7 @@ async function raiseDispute({ workspaceId, containerId, entryId, reason, callerI
   if (rpcErr) {
     const m = rpcErr.message || '';
     if (rpcErr.code === '23505' || m.includes('DISPUTE_ALREADY_OPEN')) throw new ConflictError('This entry already has an open dispute');
-    if (m.includes('ENTRY_NOT_DISPUTABLE')) throw new BusinessRuleError('Can only dispute confirmed or pending entries');
+    if (m.includes('ENTRY_NOT_DISPUTABLE')) throw new BusinessRuleError('Only confirmed payments can be disputed.');
     if (m.includes('ENTRY_NOT_FOUND')) throw new NotFoundError('Ledger entry not found');
     throw new Error(m);
   }
@@ -126,7 +129,7 @@ async function addDisputeNote({ workspaceId, disputeId, note, isAdmin, callerId 
 
 // resolve_dispute_atomic updates the dispute and the ledger entry's
 // status inside one Postgres transaction.
-async function resolveDispute({ workspaceId, disputeId, resolutionNote, resolvedByMemberId, actorCtx }) {
+async function resolveDispute({ workspaceId, disputeId, resolutionNote, outcome, resolvedByMemberId, actorCtx }) {
   const { data: dispute } = await supabaseAdmin
     .from('disputes')
     .select('*, ledger_entries!ledger_entry_id(container_id, containers!container_id(name))')
@@ -139,13 +142,21 @@ async function resolveDispute({ workspaceId, disputeId, resolutionNote, resolved
   const containerName = dispute.ledger_entries?.containers?.name || 'a container';
 
   const now = new Date().toISOString();
-  const { data: updatedData, error: rpcErr } = await supabaseAdmin.rpc('resolve_dispute_atomic', {
+  // payment_invalid also writes a reversal row in the same transaction so the
+  // disputed money stops counting as paid (migrations/003).
+  const { data: updatedData, error: rpcErr } = await supabaseAdmin.rpc('resolve_dispute_with_outcome_atomic', {
     p_dispute_id:      disputeId,
     p_resolution_note: resolutionNote,
     p_resolved_by:     resolvedByMemberId,
     p_resolved_at:     now,
+    p_outcome:         outcome,
   });
-  if (rpcErr) throw new Error(rpcErr.message);
+  if (rpcErr) {
+    const m = rpcErr.message || '';
+    if (m.includes('DISPUTE_NOT_OPEN')) throw new BusinessRuleError('Dispute is already resolved');
+    if (m.includes('INVALID_OUTCOME')) throw new BusinessRuleError('outcome must be payment_valid or payment_invalid');
+    throw new Error(m);
+  }
   const updated = updatedData;
 
   await notification.send({

@@ -142,7 +142,13 @@ const addDisputeNoteSchema = z.object({
   note: z.string().min(1).max(1000),
 });
 
+// The admin must say what the dispute concluded: a resolved dispute with no
+// outcome used to leave the disputed money counted as paid either way.
+const DISPUTE_OUTCOMES = ['payment_valid', 'payment_invalid'];
 const resolveDisputeSchema = z.object({
+  outcome: z.enum(DISPUTE_OUTCOMES, {
+    errorMap: () => ({ message: 'Say whether the payment was valid (payment_valid) or not received (payment_invalid)' }),
+  }),
   resolution_note: z.string().min(10, 'Resolution note must be at least 10 characters').max(1000),
 });
 

@@ -88,6 +88,15 @@ describe('services/dispute.service', () => {
       ).rejects.toBeInstanceOf(ForbiddenError);
     });
 
+    it('cannot dispute a pending entry (it would let an unconfirmed payment be "resolved" into a paid one)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', contributor_id: 'caller-1', status: 'pending' }, error: null });
+
+      await expect(
+        disputeService.raiseDispute({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', reason: 'bad reason', callerId: 'caller-1', isAdmin: false, actorDisplayName: 'Bob', actorCtx: ACTOR_CTX })
+      ).rejects.toThrow(/Only confirmed payments can be disputed/);
+      expect(mockSupabaseInstance.getRpcCalls()).toHaveLength(0);
+    });
+
     it('cannot dispute an already-disputed entry', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', contributor_id: 'caller-1', status: 'disputed' }, error: null });
 
@@ -151,7 +160,7 @@ describe('services/dispute.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });
 
       await expect(
-        disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'missing', resolutionNote: 'fixed', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+        disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'missing', resolutionNote: 'fixed', outcome: 'payment_valid', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX })
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
@@ -159,11 +168,11 @@ describe('services/dispute.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'd1', status: 'resolved' }, error: null });
 
       await expect(
-        disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+        disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', outcome: 'payment_valid', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX })
       ).rejects.toBeInstanceOf(BusinessRuleError);
     });
 
-    it('success: calls resolve_dispute_atomic and notifies the original raiser', async () => {
+    it('success: calls resolve_dispute_with_outcome_atomic and notifies the original raiser', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: { id: 'd1', status: 'open', raised_by: 'caller-1', ledger_entries: { container_id: CONTAINER_ID, containers: { name: 'Party' } } },
         error: null,
@@ -171,7 +180,7 @@ describe('services/dispute.service', () => {
       mockSupabaseInstance.mockNextRpcResponse({ data: { id: 'd1', status: 'resolved' }, error: null });
 
       const result = await disputeService.resolveDispute({
-        workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+        workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', outcome: 'payment_valid', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX,
       });
 
       expect(result.status).toBe('resolved');
@@ -181,6 +190,17 @@ describe('services/dispute.service', () => {
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'dispute.resolved' }));
     });
 
+    it('passes the outcome to the atomic function (payment_invalid writes a reversal in the DB)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'd1', status: 'open', raised_by: 'caller-1', ledger_entries: null }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: { id: 'd1', status: 'resolved', outcome: 'payment_invalid' }, error: null });
+
+      await disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'nothing came in', outcome: 'payment_invalid', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+
+      const rpc = mockSupabaseInstance.getRpcCalls()[0];
+      expect(rpc.fnName).toBe('resolve_dispute_with_outcome_atomic');
+      expect(rpc.params.p_outcome).toBe('payment_invalid');
+    });
+
     it('falls back to "a container" when the container name cannot be resolved', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: { id: 'd1', status: 'open', raised_by: 'caller-1', ledger_entries: null },
@@ -188,7 +208,7 @@ describe('services/dispute.service', () => {
       });
       mockSupabaseInstance.mockNextRpcResponse({ data: { id: 'd1' }, error: null });
 
-      await disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+      await disputeService.resolveDispute({ workspaceId: WORKSPACE_ID, disputeId: 'd1', resolutionNote: 'fixed', outcome: 'payment_valid', resolvedByMemberId: 'admin-1', actorCtx: ACTOR_CTX });
 
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ variables: { container: 'a container' } }));
     });

@@ -326,9 +326,15 @@ describe('validators/ledger.validator', () => {
       expect(() => addDisputeNoteSchema.parse({ note: '' })).toThrow(ZodError);
     });
 
+    it('resolveDisputeSchema requires an outcome of payment_valid or payment_invalid', () => {
+      expect(() => resolveDisputeSchema.parse({ resolution_note: '1234567890' })).toThrow(ZodError);
+      expect(() => resolveDisputeSchema.parse({ outcome: 'maybe', resolution_note: '1234567890' })).toThrow(ZodError);
+      expect(() => resolveDisputeSchema.parse({ outcome: 'payment_invalid', resolution_note: '1234567890' })).not.toThrow();
+    });
+
     it('resolveDisputeSchema enforces the same 10-char custom-message minimum as addCorrectionSchema', () => {
       try {
-        resolveDisputeSchema.parse({ resolution_note: 'short' });
+        resolveDisputeSchema.parse({ outcome: 'payment_valid', resolution_note: 'short' });
         throw new Error('expected parse to throw');
       } catch (err) {
         expect(err).toBeInstanceOf(ZodError);
@@ -337,7 +343,7 @@ describe('validators/ledger.validator', () => {
     });
 
     it('resolveDisputeSchema accepts a boundary 10-char note', () => {
-      expect(() => resolveDisputeSchema.parse({ resolution_note: '1234567890' })).not.toThrow();
+      expect(() => resolveDisputeSchema.parse({ outcome: 'payment_valid', resolution_note: '1234567890' })).not.toThrow();
     });
   });
 

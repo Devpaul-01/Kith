@@ -75,6 +75,7 @@ async function resolveDispute(req, res, next) {
     const dispute = await disputeService.resolveDispute({
       workspaceId, disputeId,
       resolutionNote: data.resolution_note,
+      outcome: data.outcome,
       resolvedByMemberId: req.member.id,
       actorCtx: audit.fromReq(req),
     });
