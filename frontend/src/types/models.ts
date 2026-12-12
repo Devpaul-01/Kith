@@ -220,7 +220,8 @@ export interface LedgerEntry {
   updated_at: string;
 }
 
-export interface Dispute{id:string;ledger_entry_id:string;workspace_id:string;raised_by_member_id:string;raised_by_name:string;reason:string;status:DisputeStatus;resolution_note?:string;resolved_by_name?:string;resolved_at?:string;created_at:string;notes?:DisputeNote[];}
+export interface Dispute{id:string;ledger_entry_id:string;workspace_id:string;raised_by_member_id:string;raised_by_name:string;reason:string;status:DisputeStatus;resolution_note?:string;resolved_by_name?:string;resolved_at?:string;created_at:string;notes?:DisputeNote[];original_amount?:number;original_currency?:string;base_amount?:number;entry_status?:string;}
+export interface DisputeEntry{id:string;container_id:string;entry_type:string;original_amount:number;original_currency:string;base_amount:number;status:string;contributor_name?:string;note?:string;created_at:string;}
 export interface DisputeNote{id:string;dispute_id:string;member_id:string;member_name:string;note:string;created_at:string;}
 
 // In models.ts - replace the existing Milestone interface
