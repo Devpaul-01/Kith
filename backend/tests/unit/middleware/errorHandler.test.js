@@ -161,11 +161,11 @@ describe('middleware/errorHandler', () => {
 
       expect(res.status).toHaveBeenCalledWith(500);
       const body = res.json.mock.calls[0][0];
-      expect(body.error.message).toBe('An internal error occurred');
+      expect(body.error.message).toBe('Something went wrong on our side. Please try again.');
       expect(body.error.message).not.toContain('leaked secret');
     });
 
-    it('non-production (development): returns err.message directly', () => {
+    it('non-production (development): ALSO returns the generic message (raw DB text must not reach clients)', () => {
       process.env.NODE_ENV = 'development';
       const err = new Error('helpful debug detail');
       const res = mockRes();
@@ -173,17 +173,17 @@ describe('middleware/errorHandler', () => {
       errorHandler(err, mockReq(), res, mockNext());
 
       const body = res.json.mock.calls[0][0];
-      expect(body.error.message).toBe('helpful debug detail');
+      expect(body.error.message).not.toContain('helpful debug detail');
     });
 
-    it('non-production (test/unset): also returns err.message directly', () => {
+    it('non-production (test/unset): generic message too', () => {
       process.env.NODE_ENV = 'test';
       const err = new Error('debug detail in test env');
       const res = mockRes();
 
       errorHandler(err, mockReq(), res, mockNext());
 
-      expect(res.json.mock.calls[0][0].error.message).toBe('debug detail in test env');
+      expect(res.json.mock.calls[0][0].error.message).not.toContain('debug detail');
     });
 
     it('logs the full message/stack via logger.error regardless of NODE_ENV', () => {

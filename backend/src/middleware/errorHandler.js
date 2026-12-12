@@ -65,11 +65,11 @@ function errorHandler(err, req, res, _next) {
     stack:      err.stack,
   });
 
-  const message =
-    process.env.NODE_ENV === 'production' ? 'An internal error occurred' : err.message;
-
+  // Never echo err.message: for unexpected errors it is often raw database
+  // text (table, column and constraint names). It is logged above with the
+  // request id, which is what a person reports to us instead (SEC-008).
   return res.status(500).json({
-    error: { code: 'INTERNAL_ERROR', message },
+    error: { code: 'INTERNAL_ERROR', message: 'Something went wrong on our side. Please try again.', request_id: req.requestId },
   });
 }
 
