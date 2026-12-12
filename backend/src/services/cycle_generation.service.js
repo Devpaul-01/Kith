@@ -133,7 +133,70 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
     nextStart.setDate(nextStart.getDate() + 1);
   }
 
+  await ensureCycleTargets(container_id);
+
   logger.info('Cycle generation complete', { container_id });
 }
 
-module.exports = { generateCycles };
+/**
+ * Give every money-enabled participant a target in every open/upcoming cycle
+ * that lacks one. Targets used to be written only at the moment a cycle row was
+ * created, so a participant added to a recurring pool afterwards (or copied in
+ * by "Convert to recurring") had no per-cycle target: every cycle showed
+ * "skipped" for them and they could never be marked paid (BUG-008).
+ * Safe to run repeatedly: the unique index on (participant, cycle) for current
+ * targets turns re-inserts into no-ops. Overrides are honoured.
+ */
+async function ensureCycleTargets(containerId) {
+  const { data: container } = await supabaseAdmin
+    .from('containers').select('id, created_by').eq('id', containerId).maybeSingle();
+  if (!container) return;
+
+  const { data: cycles } = await supabaseAdmin
+    .from('container_cycles')
+    .select('id, cycle_start, cycle_end')
+    .eq('container_id', containerId)
+    .in('status', ['open', 'upcoming']);
+  if (!cycles?.length) return;
+
+  const { data: participants } = await supabaseAdmin
+    .from('container_participants')
+    .select('id, workspace_member_id, contributor_targets(target_amount, target_currency, is_current, cycle_id)')
+    .eq('container_id', containerId)
+    .eq('money_enabled', true);
+
+  const { data: overrides } = await supabaseAdmin
+    .from('pool_cycle_overrides')
+    .select('cycle_start, member_id, override_type, new_target, new_currency')
+    .eq('container_id', containerId);
+  const skip   = new Set((overrides || []).filter((o) => o.override_type === 'skip_member').map((o) => `${o.cycle_start}:${o.member_id}`));
+  const adjust = new Map((overrides || []).filter((o) => o.override_type === 'adjust_target').map((o) => [`${o.cycle_start}:${o.member_id}`, o]));
+
+  for (const p of (participants || [])) {
+    const base = (p.contributor_targets || []).find((t) => t.is_current && t.cycle_id === null);
+    const have = new Set((p.contributor_targets || []).filter((t) => t.is_current && t.cycle_id).map((t) => t.cycle_id));
+
+    for (const c of cycles) {
+      if (have.has(c.id)) continue;
+      const key = `${c.cycle_start}:${p.workspace_member_id}`;
+      if (skip.has(key)) continue;
+      const adj    = adjust.get(key);
+      const amount = adj?.new_target || base?.target_amount;
+      if (!amount) continue;
+
+      await supabaseAdmin.from('contributor_targets').upsert({
+        container_participant_id: p.id,
+        container_id:             containerId,
+        workspace_member_id:      p.workspace_member_id,
+        cycle_id:                 c.id,
+        target_amount:            amount,
+        target_currency:          adj?.new_currency || base?.target_currency,
+        due_date:                 c.cycle_end,
+        set_by:                   container.created_by,
+        is_current:               true,
+      }, { ignoreDuplicates: true });
+    }
+  }
+}
+
+module.exports = { generateCycles, ensureCycleTargets };

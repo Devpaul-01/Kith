@@ -12,6 +12,17 @@ const { PAID_STATUSES } = require('../constants/ledger-status');
 const { toMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
 const { resolveCurrency } = require('../utils/workspace-currency');
+const { ensureCycleTargets } = require('./cycle_generation.service');
+
+// In a recurring pool a base target must also reach the cycles that already
+// exist, otherwise the member shows as "skipped" until the next cycle is created.
+async function syncCycleTargets(containerId) {
+  try {
+    await ensureCycleTargets(containerId);
+  } catch (err) {
+    logger.error('Failed to sync per-cycle targets', { containerId, error: err.message });
+  }
+}
 
 async function listParticipants({ containerId }) {
   const { data, error } = await supabaseAdmin
@@ -131,6 +142,8 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
         });
       }
     }
+
+    if (container.recurrence_cadence && container.enable_money) await syncCycleTargets(containerId);
   }
 
   await audit.log({
@@ -240,7 +253,7 @@ async function removeParticipant({ containerId, participantId }) {
 async function setTarget({ workspaceId, containerId, participantId, amount, currency, due_date, actorMemberId, baseCurrency }) {
   const { data: participant } = await supabaseAdmin
     .from('container_participants')
-    .select('*, containers!container_participants_container_id_fkey(enable_money)')
+    .select('*, containers!container_participants_container_id_fkey(enable_money, recurrence_cadence)')
     .eq('id', participantId)
     .eq('container_id', containerId)
     .maybeSingle();
@@ -267,6 +280,8 @@ async function setTarget({ workspaceId, containerId, participantId, amount, curr
     if (error.code === '23505') throw new ConflictError('A target was just set for this participant. Refresh and try again.');
     throw new Error(error.message);
   }
+
+  if (participant.containers?.recurrence_cadence) await syncCycleTargets(containerId);
 
   return { target: rpcResult.new_target, previous_target: rpcResult.previous_target };
 }
