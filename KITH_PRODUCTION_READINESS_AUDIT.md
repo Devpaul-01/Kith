@@ -4,6 +4,7 @@
 **Build audited:** `main` @ `d1e1acc` (Dec 2026)
 **Environment:** the real frontend, backend, workers, Postgres and Redis running locally in a sandbox (details in §4). No production system or production data was touched.
 **Audit date:** 11 December 2026
+**Fixes:** see [KITH_AUDIT_FIX_STATUS.md](KITH_AUDIT_FIX_STATUS.md) (branch `fix/audit-findings`). This report describes the build *before* those fixes.
 
 ---
 
