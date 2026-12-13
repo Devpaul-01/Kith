@@ -98,7 +98,7 @@ export function Header() {
 
           {/* Profile Button */}
           <button
-            onClick={() => nav('/app/settings')}
+            onClick={() => nav('/app/settings/profile')}
             aria-label="Your profile and settings"
             className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
           >
