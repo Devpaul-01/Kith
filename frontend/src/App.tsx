@@ -25,7 +25,7 @@ function removeSplash(cb: () => void) {
 export function AppBootstrap() {
   const [ready, setReady] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
-  const { session, setDbUser, clear } = useAuthStore();
+  const { setDbUser, clear } = useAuthStore();
   const { activeWorkspaceId, setActive } = useWorkspaceStore();
 
   useEffect(() => {
@@ -45,7 +45,15 @@ export function AppBootstrap() {
 
     async function boot() {
       try {
-        if (session?.access_token) {
+        // The access token is memory-only, so after a reload get one from the
+        // httpOnly refresh cookie before loading the user. null = not signed in
+        // (rejected -> cleared) or unreachable (flag kept, shown below).
+        let token = useAuthStore.getState().session?.access_token ?? null;
+        if (!token && useAuthStore.getState().hasSession) {
+          token = await useAuthStore.getState().refreshAccessToken();
+          if (!token && useAuthStore.getState().hasSession) throw Object.assign(new Error('offline'), { code: 'ERR_NETWORK' });
+        }
+        if (token) {
           const result = await authService.getMe() as {
             user: User;
             memberships: Membership[];

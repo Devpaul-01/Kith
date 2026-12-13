@@ -7,7 +7,10 @@ import { classifyBootError } from '@/pwa/bootError';
 
 let refreshInFlight: Promise<string | null> | null = null;
 
-// ✅ Access token only - refresh token stays in HTTP-only cookie
+// The access token lives in memory only (never in localStorage, where any script
+// on the page could read it). The refresh token stays in an httpOnly cookie. What
+// is persisted is a non-secret "this browser is signed in" flag; a reloaded tab
+// uses it to ask the server for a fresh access token with the cookie.
 interface Session {
   access_token: string;
   expires_in: number;
@@ -15,6 +18,8 @@ interface Session {
 
 interface AuthState {
   session: Session | null;
+  /** Persisted, non-secret: a session cookie probably exists, so try to restore. */
+  hasSession: boolean;
   dbUser: User | null;
   memberships: Membership[];
   setSession: (access_token: string, expires_in?: number) => void;  // No refresh_token param
@@ -27,16 +32,17 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       session: null,
+      hasSession: false,
       dbUser: null,
       memberships: [],
       
       setSession: (access_token, expires_in = 3600) => 
-        set({ session: { access_token, expires_in } }),
+        set({ session: { access_token, expires_in }, hasSession: true }),
       
       setDbUser: (dbUser, memberships) => 
         set({ dbUser, memberships }),
       
-      clear: () => set({ session: null, dbUser: null, memberships: [] }),
+      clear: () => set({ session: null, hasSession: false, dbUser: null, memberships: [] }),
       
       // Exchanges the httpOnly refresh cookie for a new access token.
       // Resolves to the new token, or null if it could not be refreshed. Only a
@@ -52,7 +58,7 @@ export const useAuthStore = create<AuthState>()(
               const { api } = await import('@/lib/axios');
               const data = await api.post('/v1/auth/refresh').then((r) => r.data as { access_token: string; expires_in?: number });
               if (!data?.access_token) throw new Error('Refresh response had no access token');
-              set({ session: { access_token: data.access_token, expires_in: data.expires_in ?? 3600 } });
+              set({ session: { access_token: data.access_token, expires_in: data.expires_in ?? 3600 }, hasSession: true });
               return data.access_token;
             } catch (err) {
               if (classifyBootError(err) === 'auth') get().clear();
@@ -67,13 +73,14 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'kith-auth',
-      // ✅ Only persist access_token (no refresh_token)
-      partialize: (state) => ({ 
-        session: state.session ? { 
-          access_token: state.session.access_token, 
-          expires_in: state.session.expires_in 
-        } : null 
-      }),
+      version: 1,
+      // Only the flag is written. Older versions stored the access token here;
+      // `migrate` turns that into the flag and the token is dropped on the next write.
+      partialize: (state) => ({ hasSession: state.hasSession }),
+      migrate: (persisted) => {
+        const old = persisted as { session?: { access_token?: string } | null; hasSession?: boolean } | null;
+        return { hasSession: !!(old?.hasSession || old?.session?.access_token) } as Partial<AuthState> as AuthState;
+      },
     }
   )
 );
@@ -81,20 +88,20 @@ export const useAuthStore = create<AuthState>()(
 
 
 // Keep tabs in step: signing out in one tab signs out all of them. The persisted
-// session lives in localStorage, so other tabs get a `storage` event when it is
-// cleared; without this they keep showing the app until the next 401.
+// flag lives in localStorage, so other tabs get a `storage` event when it flips to
+// false; without this they keep showing the app until the next 401.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e: StorageEvent) => {
     if (e.key !== 'kith-auth') return;
     if (!useAuthStore.getState().session) return;
     let stillSignedIn = false;
     try {
-      stillSignedIn = !!(e.newValue && JSON.parse(e.newValue)?.state?.session);
+      stillSignedIn = !!(e.newValue && JSON.parse(e.newValue)?.state?.hasSession);
     } catch {
       stillSignedIn = false;
     }
     if (stillSignedIn) return;
-    useAuthStore.setState({ session: null, dbUser: null, memberships: [] });
+    useAuthStore.setState({ session: null, hasSession: false, dbUser: null, memberships: [] });
     window.location.href = '/login?reason=signed_out';
   });
 }
