@@ -1,0 +1,42 @@
+{
+  "summary": {
+    "dashboard": [],
+    "ledger": [],
+    "summary": [],
+    "payment-form-modal": []
+  },
+  "controls": [
+    {
+      "tag": "input",
+      "placeholder": "10000",
+      "accessibleLabel": "Amount (NGN)"
+    },
+    {
+      "tag": "select",
+      "placeholder": null,
+      "accessibleLabel": "Payment method"
+    },
+    {
+      "tag": "textarea",
+      "placeholder": "Payment for…",
+      "accessibleLabel": "Notes (optional)"
+    }
+  ],
+  "focusInDialog": true,
+  "dialogClosed": true,
+  "unnamed": 1,
+  "order": [
+    "a:Dashboard",
+    "a:Events & Pools",
+    "a:Members",
+    "a:Timeline",
+    "a:Notifications",
+    "a:Profile",
+    "button:a11y Family",
+    "button:Search members and events",
+    "button:Notifications",
+    "button:TA\nTunde1 a11y",
+    "button:Logout",
+    "main:a11y Family\n\nOverview of "
+  ]
+}
