@@ -9,6 +9,7 @@ export interface Workspace {
   name: string;
   description: string | null;
   base_currency: string;
+  timezone?: string;
   family_type: FamilyType;
   avatar_url: string | null;
   plan: 'free' | 'core' | 'pro';
@@ -45,6 +46,7 @@ export interface UpdateWorkspacePayload {
   name?: string;
   description?: string | null;
   base_currency?: string;
+  timezone?: string;
   family_type?: FamilyType;
   avatar_url?: string | null;
   visibility?: 'private' | 'public';
@@ -69,7 +71,7 @@ export const workspaceService = {
     plan: string;
   }> }> => api.get('/v1/workspaces').then(r => r.data),
 
-  create: (payload: { name: string; description?: string; base_currency: string; family_type?: FamilyType }) =>
+  create: (payload: { name: string; description?: string; base_currency: string; timezone?: string; family_type?: FamilyType }) =>
     api.post('/v1/workspaces', payload).then(r => r.data),
 
   get: (id: string): Promise<{ workspace: Workspace; current_member: WorkspaceMember }> =>

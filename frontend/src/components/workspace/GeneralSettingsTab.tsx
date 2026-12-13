@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import type { Workspace, FamilyType } from '@/services/workspace.service';
+import { timeZoneOptions } from '@/utils/timezone';
 
 const SUPPORTED_CURRENCIES = [
   { value: 'USD', label: 'USD - US Dollar' },
@@ -44,6 +45,7 @@ const generalSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(80),
   description: z.string().max(500).optional().nullable(),
   base_currency: z.string().min(1, 'Currency is required'),
+  timezone: z.string().min(1, 'Timezone is required'),
   family_type: z.enum(['nuclear','extended','blended','community','association','other']),
   visibility: z.enum(['private', 'public']),
 });
@@ -56,6 +58,7 @@ interface GeneralSettingsTabProps {
     name?: string;
     description?: string | null;
     base_currency?: string;
+    timezone?: string;
     family_type?: FamilyType;
     visibility?: 'private' | 'public';
   }) => void;
@@ -69,6 +72,7 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
       name: workspace.name,
       description: workspace.description,
       base_currency: workspace.base_currency,
+      timezone: workspace.timezone ?? 'UTC',
       family_type: workspace.family_type,
       visibility: workspace.visibility,
     },
@@ -79,6 +83,7 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
       name: data.name,
       description: data.description,
       base_currency: data.base_currency,
+      timezone: data.timezone,
       family_type: data.family_type,
       visibility: data.visibility,
     });
@@ -107,6 +112,14 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
           options={SUPPORTED_CURRENCIES}
           error={errors.base_currency?.message}
           {...register('base_currency')}
+        />
+
+        <Select
+          label="Timezone"
+          hint="Decides which day each recurring cycle starts and ends, and what counts as “today” for due dates."
+          options={timeZoneOptions(workspace.timezone)}
+          error={errors.timezone?.message}
+          {...register('timezone')}
         />
 
         <Select
