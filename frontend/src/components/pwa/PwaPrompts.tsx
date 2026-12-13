@@ -4,7 +4,10 @@ import { installOffer, readDismissedAt, writeDismissedAt } from '@/pwa/installPr
 import { isIosDevice, isStandalone } from '@/services/firebase';
 import { Button } from '@/components/ui/Button';
 
-const card = 'pointer-events-auto w-full max-w-md rounded-xl border border-border bg-white shadow-lg px-4 py-3';
+// Compact on phones (buttons sit beside the text) so the banner doesn't cover page content.
+const card = 'pointer-events-auto w-full max-w-md rounded-xl border border-border bg-white shadow-lg px-3 py-2 sm:px-4 sm:py-3';
+const row = 'flex items-center gap-3 sm:block';
+const actions = 'flex gap-2 shrink-0 sm:mt-3';
 
 /**
  * Bottom-of-screen notices for the installed-app experience: "new version
@@ -47,23 +50,31 @@ export function PwaPrompts() {
 
       {offer === 'native' && (
         <div role="region" aria-label="Install Kith" className={card}>
+          <div className={row}>
+          <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-text-primary">Install Kith</p>
-          <p className="text-xs text-text-secondary mt-0.5">Open it from your home screen or desktop, like any other app.</p>
-          <div className="mt-3 flex gap-2">
+          <p className="text-xs text-text-secondary mt-0.5 hidden sm:block">Open it from your home screen or desktop, like any other app.</p>
+          </div>
+          <div className={actions}>
             <Button size="sm" onClick={() => { void promptInstall().then((r) => { if (r === 'dismissed') dismiss(); }); }}>Install</Button>
             <Button size="sm" variant="ghost" onClick={dismiss}>Not now</Button>
+          </div>
           </div>
         </div>
       )}
 
       {offer === 'ios' && (
         <div role="region" aria-label="Install Kith" className={card}>
+          <div className={row}>
+          <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-text-primary">Add Kith to your Home Screen</p>
           <p className="text-xs text-text-secondary mt-0.5">
-            Tap the Share button, then <strong>Add to Home Screen</strong>. You’ll also be able to turn on push notifications.
+            Tap Share, then <strong>Add to Home Screen</strong>.<span className="hidden sm:inline"> You’ll also be able to turn on push notifications.</span>
           </p>
-          <div className="mt-3 flex gap-2">
+          </div>
+          <div className={actions}>
             <Button size="sm" variant="ghost" onClick={dismiss}>Got it</Button>
+          </div>
           </div>
         </div>
       )}
