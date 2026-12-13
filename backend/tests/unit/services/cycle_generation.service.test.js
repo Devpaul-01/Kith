@@ -111,6 +111,7 @@ describe('services/cycle_generation.service — generateCycles', () => {
       error: null,
     });
     mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: { timezone: 'UTC' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ override_type: 'pause_pool', cycle_start: '2026-01-01', member_id: null, new_target: null, new_currency: null }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 'p1', workspace_member_id: 'm1', contributor_targets: [{ target_amount: 100, target_currency: 'USD', is_current: true, cycle_id: null }] }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { id: 'cycle-1' }, error: null });
@@ -130,6 +131,7 @@ describe('services/cycle_generation.service — generateCycles', () => {
       error: null,
     });
     mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: { timezone: 'UTC' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ override_type: 'skip_member', cycle_start: '2026-01-01', member_id: 'm1', new_target: null, new_currency: null }], error: null });
     mockSupabaseInstance.mockNextResponse({
       data: [
@@ -154,6 +156,7 @@ describe('services/cycle_generation.service — generateCycles', () => {
       error: null,
     });
     mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: { timezone: 'UTC' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ override_type: 'adjust_target', cycle_start: '2026-01-01', member_id: 'm1', new_target: 200, new_currency: 'EUR' }], error: null });
     mockSupabaseInstance.mockNextResponse({
       data: [{ id: 'p1', workspace_member_id: 'm1', contributor_targets: [{ target_amount: 100, target_currency: 'USD', is_current: true, cycle_id: null }] }],
@@ -221,5 +224,44 @@ describe('services/cycle_generation.service — ensureCycleTargets (BUG-008: lat
     await ensureCycleTargets(CONTAINER_ID);
 
     expect(upserts()).toHaveLength(0);
+  });
+
+  describe('workspace timezone (RISK-004)', () => {
+    beforeEach(() => { mockSupabaseInstance.reset(); jest.clearAllMocks(); jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+    function arrange(timezone) {
+      mockSupabaseInstance.mockNextResponse({
+        data: { id: CONTAINER_ID, workspace_id: 'ws-1', recurrence_cadence: 'monthly', recurrence_start: '2026-02-01', recurrence_end: '2026-02-28', created_by: 'admin-1' },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { timezone }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'cycle-1' }, error: null });
+    }
+    const firstCycleStatus = () => mockSupabaseInstance.getCalls()
+      .find((c) => c.method === 'upsert' && c.args[0]?.container_id === CONTAINER_ID).args[0].status;
+
+    it('a cycle starting on the 1st is already OPEN at local midnight in Lagos (31 Jan 23:30 UTC = 1 Feb 00:30 in Lagos)', async () => {
+      jest.setSystemTime(new Date('2026-01-31T23:30:00Z'));
+      arrange('Africa/Lagos');
+      await generateCycles({ container_id: CONTAINER_ID, generate_months_ahead: 1 });
+      expect(firstCycleStatus()).toBe('open');
+    });
+
+    it('the same instant in Los Angeles is still 31 Jan, so the cycle is NOT open yet', async () => {
+      jest.setSystemTime(new Date('2026-01-31T23:30:00Z'));
+      arrange('America/Los_Angeles');
+      await generateCycles({ container_id: CONTAINER_ID, generate_months_ahead: 1 });
+      expect(firstCycleStatus()).toBe('upcoming');
+    });
+
+    it('an unknown timezone falls back to UTC instead of failing', async () => {
+      jest.setSystemTime(new Date('2026-01-31T23:30:00Z'));
+      arrange('Not/AZone');
+      await generateCycles({ container_id: CONTAINER_ID, generate_months_ahead: 1 });
+      expect(firstCycleStatus()).toBe('upcoming');
+    });
   });
 });

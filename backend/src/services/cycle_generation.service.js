@@ -6,6 +6,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
+const { todayInZone, addDays, addMonths, addYears, getWorkspaceTimezone } = require('../utils/workspace-time');
 
 async function generateCycles({ container_id, generate_months_ahead = 3 }) {
   logger.info('Generating cycles', { container_id, generate_months_ahead });
@@ -30,22 +31,25 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
     .maybeSingle();
 
   let nextCycleNumber = 1;
-  let nextStart       = new Date(container.recurrence_start);
+  // Calendar dates as 'YYYY-MM-DD' strings, advanced with UTC calendar math so the
+  // server's own timezone/DST can never shift a cycle boundary.
+  let nextStart       = String(container.recurrence_start).slice(0, 10);
 
   if (lastCycle) {
     nextCycleNumber = lastCycle.cycle_number + 1;
-    const lastEnd   = new Date(lastCycle.cycle_end);
-    nextStart       = new Date(lastEnd);
-    nextStart.setDate(nextStart.getDate() + 1);
+    nextStart       = addDays(String(lastCycle.cycle_end).slice(0, 10), 1);
   }
 
-  const cutoffDate = new Date();
-  cutoffDate.setMonth(cutoffDate.getMonth() + generate_months_ahead);
-  if (container.recurrence_end && new Date(container.recurrence_end) < cutoffDate) {
-    cutoffDate.setTime(new Date(container.recurrence_end).getTime());
-  }
+  // "Today" is the workspace's local date: a cycle opens at the workspace's
+  // midnight, not at UTC midnight.
+  const timezone = await getWorkspaceTimezone(container.workspace_id);
+  const today    = todayInZone(timezone);
 
-  const today = new Date();
+  let cutoffDate = addMonths(today, generate_months_ahead);
+  if (container.recurrence_end) {
+    const end = String(container.recurrence_end).slice(0, 10);
+    if (end < cutoffDate) cutoffDate = end;
+  }
 
   const { data: allOverrides } = await supabaseAdmin
     .from('pool_cycle_overrides')
@@ -71,19 +75,19 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
     .eq('money_enabled', true);
 
   while (nextStart <= cutoffDate) {
-    let cycleEnd = new Date(nextStart);
+    let cycleEnd;
 
     switch (container.recurrence_cadence) {
-      case 'weekly':    cycleEnd.setDate(cycleEnd.getDate() + 6); break;
-      case 'monthly':   cycleEnd.setMonth(cycleEnd.getMonth() + 1);           cycleEnd.setDate(cycleEnd.getDate() - 1); break;
-      case 'quarterly': cycleEnd.setMonth(cycleEnd.getMonth() + 3);           cycleEnd.setDate(cycleEnd.getDate() - 1); break;
-      case 'yearly':    cycleEnd.setFullYear(cycleEnd.getFullYear() + 1);     cycleEnd.setDate(cycleEnd.getDate() - 1); break;
-      case 'custom':    cycleEnd.setDate(cycleEnd.getDate() + (container.recurrence_days || 30) - 1); break;
-      default:          cycleEnd.setMonth(cycleEnd.getMonth() + 1);           cycleEnd.setDate(cycleEnd.getDate() - 1);
+      case 'weekly':    cycleEnd = addDays(nextStart, 6); break;
+      case 'monthly':   cycleEnd = addDays(addMonths(nextStart, 1), -1); break;
+      case 'quarterly': cycleEnd = addDays(addMonths(nextStart, 3), -1); break;
+      case 'yearly':    cycleEnd = addDays(addYears(nextStart, 1), -1); break;
+      case 'custom':    cycleEnd = addDays(nextStart, (container.recurrence_days || 30) - 1); break;
+      default:          cycleEnd = addDays(addMonths(nextStart, 1), -1);
     }
 
-    const cycleStartStr = nextStart.toISOString().split('T')[0];
-    const cycleEndStr   = cycleEnd.toISOString().split('T')[0];
+    const cycleStartStr = nextStart;
+    const cycleEndStr   = cycleEnd;
 
     const status = pauseOverrides.has(cycleStartStr)
       ? 'skipped'
@@ -129,8 +133,7 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
     }
 
     nextCycleNumber++;
-    nextStart = new Date(cycleEnd);
-    nextStart.setDate(nextStart.getDate() + 1);
+    nextStart = addDays(cycleEnd, 1);
   }
 
   await ensureCycleTargets(container_id);
