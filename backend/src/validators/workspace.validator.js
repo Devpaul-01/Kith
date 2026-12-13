@@ -8,7 +8,14 @@ const FAMILY_TYPES = ['nuclear','extended','blended','community','association','
 
 const RECURRENCE_CADENCES = ['monthly', 'weekly', 'quarterly', 'yearly', 'custom'];
 
+const { isValidTimeZone } = require('../utils/workspace-time');
+
+// IANA name, e.g. 'Africa/Lagos'. Decides which calendar day it is for the
+// workspace's recurring cycles.
+const timezoneSchema = z.string().max(64).refine(isValidTimeZone, 'Choose a valid timezone, for example Africa/Lagos');
+
 const createWorkspaceSchema = z.object({
+  timezone:      timezoneSchema.optional(),
   name:          z.string().min(2).max(80),
   base_currency: z.enum(SUPPORTED_CURRENCIES),
   family_type:   z.enum(FAMILY_TYPES).optional().default('extended'),
@@ -16,6 +23,7 @@ const createWorkspaceSchema = z.object({
 });
 
 const updateWorkspaceSchema = z.object({
+  timezone:      timezoneSchema.optional(),
   name:          z.string().min(2).max(80).optional(),
   base_currency: z.enum(SUPPORTED_CURRENCIES).optional(),
   family_type:   z.enum(FAMILY_TYPES).optional(),

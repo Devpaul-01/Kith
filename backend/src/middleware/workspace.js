@@ -56,7 +56,7 @@ async function requireMembership(req, res, next) {
         .maybeSingle(),
       supabaseAdmin
         .from('workspaces')
-        .select('id, name, base_currency, visibility')
+        .select('id, name, base_currency, visibility, timezone')
         .eq('id', workspaceId)
         .is('deleted_at', null)
         .maybeSingle(),
@@ -81,6 +81,7 @@ async function requireMembership(req, res, next) {
       id:           workspace.id,
       name:         workspace.name,
       baseCurrency: workspace.base_currency,
+      timezone:     workspace.timezone || 'UTC',
       visibility:   workspace.visibility,
     };
 

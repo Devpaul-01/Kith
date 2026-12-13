@@ -7,6 +7,7 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError, ValidationError, BusinessRuleError } = require('../utils/errors');
 const { generateUploadUrl } = require('./storage.service');
+const logger = require('../utils/logger');
 
 // Bug fix: this previously imported services/audit_log.service.js (the
 // paginated audit-log *read*/CSV-export module, which only exports
@@ -50,7 +51,7 @@ async function listWorkspacesForUser({ userId }) {
   }));
 }
 
-async function createWorkspace({ userId, name, base_currency, family_type, description }) {
+async function createWorkspace({ userId, name, base_currency, family_type, description, timezone }) {
   const { data: result, error } = await supabaseAdmin.rpc('create_workspace_with_admin', {
     p_name:          name,
     p_base_currency: base_currency,
@@ -60,6 +61,15 @@ async function createWorkspace({ userId, name, base_currency, family_type, descr
   });
 
   if (error) throw new Error(error.message);
+
+  // The create RPC predates workspace timezones; set it right after (best effort:
+  // the workspace works on UTC until an admin sets it in settings).
+  const newId = result?.workspace?.id ?? result?.id ?? result?.workspace_id;
+  if (timezone && newId) {
+    const { error: tzErr } = await supabaseAdmin.from('workspaces').update({ timezone }).eq('id', newId);
+    if (tzErr) logger.warn('Could not set workspace timezone on creation', { workspaceId: newId, error: tzErr.message });
+    else if (result?.workspace) result.workspace.timezone = timezone;
+  }
   return result;
 }
 
@@ -86,7 +96,7 @@ async function generateWorkspaceAvatarUploadUrl({ workspaceId, filename, content
 
 // Explicit field whitelist as defense in depth.
 const WORKSPACE_UPDATE_ALLOWED_FIELDS = [
-  'name', 'base_currency', 'family_type', 'description', 'avatar_url', 'visibility',
+  'name', 'base_currency', 'family_type', 'description', 'avatar_url', 'visibility', 'timezone',
 ];
 
 async function updateWorkspace({ workspaceId, data, actorCtx }) {
@@ -145,7 +155,7 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
   if (!workspace) throw new NotFoundError('Workspace not found');
 
   // req.workspace (incl. baseCurrency) is served from the membership cache.
-  if (currencyChanged) await invalidateWorkspace(workspaceId);
+  if (currencyChanged || updates.timezone !== undefined) await invalidateWorkspace(workspaceId);
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED, targetType: 'workspace', targetId: workspaceId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 

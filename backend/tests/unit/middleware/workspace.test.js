@@ -106,7 +106,7 @@ describe('middleware/workspace — requireMembership', () => {
         isProxy: false, isActive: true, workspaceId: VALID_WS_ID,
       });
       expect(req.workspace).toEqual({
-        id: VALID_WS_ID, name: 'The Smiths', baseCurrency: 'USD', visibility: 'private',
+        id: VALID_WS_ID, name: 'The Smiths', baseCurrency: 'USD', timezone: 'UTC', visibility: 'private',
       });
       expect(next).toHaveBeenCalledWith();
       expect(setCacheSpy).toHaveBeenCalledWith(VALID_WS_ID, VALID_USER_ID, {

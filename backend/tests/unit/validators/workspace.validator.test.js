@@ -344,3 +344,24 @@ describe('validators/workspace.validator', () => {
     });
   });
 });
+
+describe('workspace timezone (RISK-004)', () => {
+  const base = { name: 'The Smiths', base_currency: 'NGN' };
+
+  it('accepts an IANA timezone on create and update', () => {
+    expect(createWorkspaceSchema.safeParse({ ...base, timezone: 'Africa/Lagos' }).success).toBe(true);
+    expect(updateWorkspaceSchema.safeParse({ timezone: 'America/New_York' }).success).toBe(true);
+  });
+
+  it('timezone is optional (defaults to UTC in the database)', () => {
+    expect(createWorkspaceSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('rejects things that are not timezones, with a helpful message', () => {
+    const r = updateWorkspaceSchema.safeParse({ timezone: 'Lagos time' });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error.issues)).toMatch(/valid timezone/i);
+    expect(updateWorkspaceSchema.safeParse({ timezone: '' }).success).toBe(false);
+  });
+});
+
