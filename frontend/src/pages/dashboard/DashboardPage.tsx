@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { workspaceService } from '@/services/workspace.service';
 import { ledgerService } from '@/services/ledger.service';
+import { containerService } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -11,7 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { formatDate, timeAgo } from '@/utils/date';
 import { useNavigate } from 'react-router-dom';
-import { Users, AlertTriangle, Calendar, RefreshCcw, ListChecks, Scale, UserX, Sparkles } from 'lucide-react';
+import { Users, AlertTriangle, CheckCircle2, Circle, Calendar, RefreshCcw, ListChecks, Scale, UserX, Sparkles } from 'lucide-react';
 import type { DashboardData, LedgerEntry } from '@/types/models';
 import showToast from '@/lib/toast';
 
@@ -65,6 +66,15 @@ export default function DashboardPage() {
     retry: 1,
   });
   const overdue = overdueData?.data;
+
+  // First-run guidance: a brand-new admin has no pools yet, so show the three steps.
+  const { data: poolsData } = useQuery({
+    queryKey: KEYS.containers(workspaceId),
+    queryFn: () => containerService.list(workspaceId, { per_page: 1 }),
+    staleTime: 60_000,
+    enabled: !!workspaceId && isAdmin,
+    retry: 1,
+  });
 
   const confirmMutation = useMutation({
     mutationFn: ({ cId, eId }: { cId: string; eId: string }) => {
@@ -155,6 +165,30 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {/* ── First-run checklist (admins, until the first pool exists) ── */}
+      {isAdmin && poolsData && poolsData.meta?.total === 0 && (
+        <Card className="border-primary/30 bg-primary/5">
+          <h2 className="font-semibold text-text-primary">Get started</h2>
+          <p className="text-sm text-text-secondary mb-3">Three steps and your family is tracking contributions together.</p>
+          <ol className="space-y-2 text-sm">
+            <li className="flex items-center gap-2 text-text-primary">
+              <CheckCircle2 size={16} className="text-green-600 shrink-0" aria-hidden="true" /> Create your workspace
+            </li>
+            <li className="flex items-center gap-2">
+              <Circle size={16} className="text-text-secondary shrink-0" aria-hidden="true" />
+              <button onClick={() => nav('/app/containers')} className="text-primary font-medium hover:underline text-left">Create your first pool (an event or a recurring contribution)</button>
+            </li>
+            <li className="flex items-center gap-2">
+              <Circle size={16} className="text-text-secondary shrink-0" aria-hidden="true" />
+              <button onClick={() => nav('/app/members')} className="text-primary font-medium hover:underline text-left">Invite family members with a link</button>
+            </li>
+            <li className="flex items-center gap-2 text-text-secondary">
+              <Circle size={16} className="shrink-0" aria-hidden="true" /> Record the first payment inside a pool
+            </li>
+          </ol>
+        </Card>
+      )}
+
       {/* ── Admin attention row: overdue + disputes + engagement ── */}
       {isAdmin && (
         <div className="grid sm:grid-cols-3 gap-4">
@@ -196,7 +230,7 @@ export default function DashboardPage() {
             </Card>
           )}
 
-          {engagement && (engagement.quiet_count > 0 || engagement.inactive_count > 0) && (
+          {engagement && d.workspace_summary.member_count > 1 && (engagement.quiet_count > 0 || engagement.inactive_count > 0) && (
             <Card
               className="cursor-pointer hover:border-orange-400/40"
               onClick={() => nav('/app/members/engagement')}
