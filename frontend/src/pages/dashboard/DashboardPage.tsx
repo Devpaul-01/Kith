@@ -70,7 +70,7 @@ export default function DashboardPage() {
   // First-run guidance: a brand-new admin has no pools yet, so show the three steps.
   const { data: poolsData } = useQuery({
     queryKey: KEYS.containers(workspaceId),
-    queryFn: () => containerService.list(workspaceId, { per_page: 1 }),
+    queryFn: () => containerService.list(workspaceId),
     staleTime: 60_000,
     enabled: !!workspaceId && isAdmin,
     retry: 1,
@@ -166,7 +166,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── First-run checklist (admins, until the first pool exists) ── */}
-      {isAdmin && poolsData && poolsData.meta?.total === 0 && (
+      {isAdmin && poolsData && (poolsData.containers ?? []).length === 0 && (
         <Card className="border-primary/30 bg-primary/5">
           <h2 className="font-semibold text-text-primary">Get started</h2>
           <p className="text-sm text-text-secondary mb-3">Three steps and your family is tracking contributions together.</p>
