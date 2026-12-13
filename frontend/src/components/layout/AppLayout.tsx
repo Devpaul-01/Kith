@@ -20,7 +20,7 @@ export function AppLayout() {
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header />
-        <main className="flex-1 overflow-y-auto">
+        <main tabIndex={0} aria-label="Main content" className="flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           <Suspense fallback={<div className="flex h-64 items-center justify-center"><Spinner size="lg" /></div>}>
             <Outlet />
           </Suspense>
