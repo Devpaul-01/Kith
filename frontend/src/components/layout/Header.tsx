@@ -52,19 +52,20 @@ export function Header() {
   return (
     <>
       <header className="h-16 bg-white border-b border-border flex items-center justify-between px-4 lg:px-6 sticky top-0 z-20">
-        <div className="flex items-center gap-3">
-          <button onClick={toggleSidebar} className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
+        <div className="flex items-center gap-3 min-w-0">
+          <button onClick={toggleSidebar} aria-label="Open menu" className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
             <Menu size={20} />
           </button>
           <WorkspaceSwitcher />
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Search Button */}
           <button
             onClick={() => setShowSearchModal(true)}
             className="p-2 rounded-xl hover:bg-slate-100 text-text-secondary transition-colors"
             title="Search members and events"
+            aria-label="Search members and events"
           >
             <Search size={20} />
           </button>
@@ -75,6 +76,7 @@ export function Header() {
               onClick={() => setShowInviteModal(true)}
               className="relative p-2 rounded-xl hover:bg-slate-100 text-text-secondary transition-colors"
               title="Invite members"
+              aria-label="Invite members"
             >
               <UserPlus size={20} />
             </button>
@@ -83,6 +85,7 @@ export function Header() {
           {/* Notifications Button */}
           <button
             onClick={toggleNotificationDrawer}
+            aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
             className="relative p-2 rounded-xl hover:bg-slate-100 text-text-secondary transition-colors"
           >
             <Bell size={20} />
@@ -96,6 +99,7 @@ export function Header() {
           {/* Profile Button */}
           <button
             onClick={() => nav('/app/settings')}
+            aria-label="Your profile and settings"
             className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
           >
             <Avatar src={user?.avatar_url} name={user?.full_name} size="sm" />
@@ -108,8 +112,10 @@ export function Header() {
           <button
             onClick={handleLogout}
             disabled={logoutMutation.isPending}
-            className="p-2 rounded-xl hover:bg-red-50 text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
+            // On phones the header is full; Log out is in Settings (profile button).
+            className="hidden sm:block p-2 rounded-xl hover:bg-red-50 text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
             title="Logout"
+            aria-label="Log out"
           >
             <LogOut size={20} />
           </button>
