@@ -82,15 +82,14 @@ test.describe('Adversarial and edge-case behaviour in the browser', () => {
     await t1.waitForTimeout(1500);
     const afterBack = new URL(t1.url()).pathname;
     await shot(t1, 'UX-053-back-after-logout');
-    // tab 2 still shows the ledger; does submitting a payment work with the logged-out session?
+    // After the fix, signing out in tab 1 signs tab 2 out too (storage event) and its
+    // token is revoked server-side, so nothing can be recorded from it.
     await t2.bringToFront();
-    await t2.getByRole('button', { name: /^Add$/ }).click();
-    await t2.getByPlaceholder('10000').first().fill('4321').catch(() => {});
-    await t2.getByPlaceholder('Payment for…').fill('second tab after logout'); // avoid BUG-007 (blank note)
-    await t2.getByRole('button', { name: 'Submit' }).click().catch(() => {});
-    await t2.waitForTimeout(2000);
-    await shot(t2, 'UX-054-second-tab-after-logout');
+    await t2.waitForURL(/\/login/, { timeout: 8000 });
+    await expect(t2.getByText(/signed out in another tab/i)).toBeVisible();
+    await shot(t2, 'AFTER-second-tab-signed-out');
     const rows = await sql(`select count(*)::int n from ledger_entries where container_id=$1 and original_amount=4321`, [s.containerId]);
+    expect(rows[0].n).toBe(0);
     test.info().annotations.push({ type: 'multi-tab', description: JSON.stringify({ afterLogout, afterBack, tab2Url: new URL(t2.url()).pathname, rowsCreatedFromTab2AfterLogout: rows[0].n }) });
     await ctx.close();
   });
