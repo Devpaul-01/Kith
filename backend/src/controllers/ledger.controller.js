@@ -64,6 +64,7 @@ async function createEntry(req, res, next) {
       actorDisplayName: req.member.displayName,
       actorCtx: audit.fromReq(req),
       baseCurrency: req.workspace?.baseCurrency,
+      timezone: req.workspace?.timezone,
     });
 
     success(res, { entry, ...(idempotent ? { idempotent: true } : {}) }, idempotent ? 200 : 201);

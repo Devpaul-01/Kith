@@ -17,6 +17,7 @@ const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status'
 const { sumCredits, sumSpend } = require('../utils/ledger-math');
 const { sumMoney, subtractMoney } = require('../utils/money');
 const { getBaseCurrency, assertWorkspaceCurrency } = require('../utils/workspace-currency');
+const { todayInZone } = require('../utils/workspace-time');
 
 // Defaults to enabled now that the schema confirms the idempotency_key
 // column + unique constraint already exist in production.
@@ -186,7 +187,7 @@ function assertSameRequest(existing, data, contributorId) {
   }
 }
 
-async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey: rawIdempotencyKey, actorDisplayName, actorCtx, baseCurrency }) {
+async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, callerId, force, idempotencyKey: rawIdempotencyKey, actorDisplayName, actorCtx, baseCurrency, timezone }) {
   const idempotencyKey = rawIdempotencyKey ? scopedIdempotencyKey(workspaceId, callerId, rawIdempotencyKey) : null;
   // One currency per workspace, no conversion: the server owns the currency
   // and base_amount; whatever the client sent for them is ignored (or
@@ -250,7 +251,9 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
   // without an explicit cycle go to the cycle that is open today. (Non-recurring
   // pools have no cycles, so this finds nothing and the entry stays unlinked.)
   if (!data.cycle_id && data.entry_type === 'contribution') {
-    const today = new Date().toISOString().slice(0, 10);
+    // The workspace's local date, so a payment made at 00:30 on the 1st (local)
+    // lands in the cycle that started on the 1st (RISK-004).
+    const today = todayInZone(timezone);
     const { data: openCycle } = await supabaseAdmin
       .from('container_cycles')
       .select('id')

@@ -12,7 +12,7 @@ async function getDashboard(req, res, next) {
     const isAdmin         = req.member?.role === 'admin';
     const memberId        = req.member?.id;
 
-    const payload = await dashboardService.getDashboardData({ workspaceId, isAdmin, memberId });
+    const payload = await dashboardService.getDashboardData({ workspaceId, isAdmin, memberId, timezone: req.workspace?.timezone });
     success(res, payload);
   } catch (err) { next(err); }
 }
@@ -20,7 +20,7 @@ async function getDashboard(req, res, next) {
 async function getOverdueSummary(req, res, next) {
   try {
     const { workspaceId } = req.params;
-    const payload = await dashboardService.getOverdueSummaryData({ workspaceId });
+    const payload = await dashboardService.getOverdueSummaryData({ workspaceId, timezone: req.workspace?.timezone });
     success(res, payload);
   } catch (err) { next(err); }
 }

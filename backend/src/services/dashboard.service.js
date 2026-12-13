@@ -22,6 +22,7 @@ const {
   getCachedDashboard, setCachedDashboard,
   getCachedOverdueSummary, setCachedOverdueSummary,
 } = require('./dashboard-cache.service');
+const { todayInZone, addDays } = require('../utils/workspace-time');
 
 async function getUnreadNotificationCount(memberId) {
   if (!memberId) return 0;
@@ -44,11 +45,10 @@ async function getUnreadNotificationCount(memberId) {
  * deadlines, pending confirmations (admin only), and recent activity.
  * Does NOT include per-member fields (unread counts) — see caller.
  */
-async function buildSharedDashboardPayload({ workspaceId, isAdmin }) {
-  const today14 = new Date();
-  today14.setDate(today14.getDate() + 14);
-  const todayStr   = new Date().toISOString().split('T')[0];
-  const today14Str = today14.toISOString().split('T')[0];
+async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
+  // Deadlines are calendar dates, so "today" is the workspace's local date.
+  const todayStr   = todayInZone(timezone);
+  const today14Str = addDays(todayStr, 14);
 
   const pendingConfirmationsQuery = isAdmin
     ? supabaseAdmin
@@ -358,13 +358,13 @@ async function getEngagementSummary({ workspaceId }) {
  * (admin only), recent activity, and unread notification count, plus:
  * overdue summary, my-tasks summary, open disputes count, engagement summary.
  */
-async function getDashboardData({ workspaceId, isAdmin, memberId }) {
+async function getDashboardData({ workspaceId, isAdmin, memberId, timezone }) {
   const [cached, unreadCount] = await Promise.all([
     getCachedDashboard(workspaceId, isAdmin),
     getUnreadNotificationCount(memberId),
   ]);
 
-  const shared = cached || await buildSharedDashboardPayload({ workspaceId, isAdmin });
+  const shared = cached || await buildSharedDashboardPayload({ workspaceId, isAdmin, timezone });
 
   if (!cached) {
     // Fire-and-forget — never block the response on the cache write.
@@ -392,11 +392,11 @@ async function getDashboardData({ workspaceId, isAdmin, memberId }) {
  * Computes, per member, total outstanding balance across all active
  * money-enabled containers where their current target is past due.
  */
-async function getOverdueSummaryData({ workspaceId }) {
+async function getOverdueSummaryData({ workspaceId, timezone }) {
   const cached = await getCachedOverdueSummary(workspaceId);
   if (cached) return cached;
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayInZone(timezone);
 
   const { data: participants, error: pErr } = await supabaseAdmin
     .from('container_participants')
