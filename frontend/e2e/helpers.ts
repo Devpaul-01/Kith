@@ -45,14 +45,14 @@ export async function logInViaUi(page: Page, user: Pick<TestUser, 'email' | 'pas
   await page.getByRole('button', { name: /sign in|log in/i }).click();
 }
 
-/** Asserts the app has a session in localStorage under the key authStore persists to. */
+/** Asserts the app is signed in: the persisted flag is set and no token is in web storage. */
 export async function expectAuthenticated(page: Page) {
   const hasSession = await page.evaluate(() => {
     const raw = localStorage.getItem('kith-auth');
     if (!raw) return false;
     try {
       const parsed = JSON.parse(raw);
-      return !!parsed?.state?.session?.access_token;
+      return parsed?.state?.hasSession === true && !raw.includes('access_token');
     } catch {
       return false;
     }

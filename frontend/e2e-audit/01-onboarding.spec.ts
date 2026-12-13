@@ -73,8 +73,17 @@ test.describe('Registration, onboarding and session', () => {
     await page.getByRole('button', { name: /sign in|log in/i }).click();
     await page.waitForURL(/workspace\/(create|select)|app\//);
     const stored = await page.evaluate(() => localStorage.getItem('kith-auth'));
-    test.info().annotations.push({ type: 'token-in-localStorage', description: stored ? 'access_token persisted in localStorage (kith-auth)' : 'none' });
-    expect(stored).toContain('access_token');
+    // SEC-007: only a non-secret flag is persisted; the access token is memory-only.
+    test.info().annotations.push({ type: 'token-in-localStorage', description: `kith-auth = ${stored}` });
+    expect(stored).not.toContain('access_token');
+    expect(JSON.parse(stored!).state).toEqual({ hasSession: true });
+    const allStorage = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+    expect(allStorage).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}\./); // no JWT anywhere in web storage
+    // A reload restores the session from the httpOnly cookie, no re-login.
+    await page.goto('/workspace/create');
+    await page.reload();
+    await page.waitForTimeout(1500);
+    await expect(page).not.toHaveURL(/login/);
     // log out via the API the UI uses, then use browser history
     await page.goto('/workspace/create');
     await page.evaluate(() => { localStorage.removeItem('kith-auth'); });
@@ -82,7 +91,9 @@ test.describe('Registration, onboarding and session', () => {
     await page.reload();
     await expect(page).toHaveURL(/login|\/$/);
     // expired/garbage token in storage
-    await page.evaluate(() => localStorage.setItem('kith-auth', JSON.stringify({ state: { session: { access_token: 'expired.garbage.token', expires_in: 1 } }, version: 0 })));
+    // a browser that thinks it is signed in but whose cookie is gone/invalid
+    await context.clearCookies();
+    await page.evaluate(() => localStorage.setItem('kith-auth', JSON.stringify({ state: { hasSession: true }, version: 1 })));
     await page.goto('/app/dashboard');
     await page.waitForTimeout(2500);
     await shot(page, 'UX-014-expired-session-landing');

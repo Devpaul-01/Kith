@@ -61,6 +61,7 @@ async function mockBackends(context: BrowserContext, state: MockState) {
       route.fulfill({ status, contentType: 'application/json', headers: cors(route, req), body: JSON.stringify(data) });
 
     const { pathname: p } = url;
+    if (p === '/v1/auth/refresh') return json({ access_token: 'e2e-access-token', expires_in: 3600 });
     if (p === '/v1/auth/me') return json({ user: user(state.pushEnabled), memberships: [{ workspace_id: WS_ID, role: 'admin' }, { workspace_id: OTHER_WS, role: 'member' }] });
     if (p === '/v1/auth/push-token' && req.method() === 'POST') { state.pushEnabled = true; return json({}); }
     if (p === '/v1/auth/push-token' && req.method() === 'DELETE') return json({ removed: true });
@@ -83,11 +84,11 @@ async function mockBackends(context: BrowserContext, state: MockState) {
   }));
 }
 
-/** A persisted, signed-in session (the app stores only the access token). */
+/** A persisted, signed-in browser: the flag only; the token comes from the refresh cookie (mocked in mockBackends). */
 async function seedSignedIn(context: BrowserContext) {
   await context.addInitScript(({ ws }) => {
     if (!localStorage.getItem('kith-auth')) {
-      localStorage.setItem('kith-auth', JSON.stringify({ state: { session: { access_token: 'e2e-access-token', expires_in: 3600 } }, version: 0 }));
+      localStorage.setItem('kith-auth', JSON.stringify({ state: { hasSession: true }, version: 1 }));
       localStorage.setItem('kith-workspace', JSON.stringify({ state: { activeWorkspaceId: ws }, version: 0 }));
     }
   }, { ws: WS_ID });
@@ -226,7 +227,7 @@ test.describe('offline behaviour', () => {
     await page.reload();
 
     await expect(page.getByRole('alert')).toContainText(/offline|can’t reach/i);
-    expect(JSON.parse((await stored(page, 'kith-auth'))!).state.session.access_token).toBe('e2e-access-token'); // NOT signed out
+    expect(JSON.parse((await stored(page, 'kith-auth'))!).state.hasSession).toBe(true); // NOT signed out
 
     state.offline = false;
     await context.setOffline(false); // fires 'online' -> the app reloads itself

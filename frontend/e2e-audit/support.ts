@@ -51,12 +51,23 @@ export async function seed(tag: string, { members = 1, target = 50000, currency 
   return { admin, members: ms, workspaceId, containerId, base: `/v1/workspaces/${workspaceId}/containers/${containerId}` };
 }
 
-/** Puts an API session into the browser exactly where the app persists it. */
+/**
+ * Signs a seeded API user into the browser the way the app now restores a session:
+ * the persisted flag says "signed in" and the (stubbed) refresh endpoint hands back
+ * that user's access token, exactly what the httpOnly refresh cookie does for real.
+ * The access token itself is never written to localStorage any more (SEC-007).
+ * Real cookie + UI-login behaviour is covered in 01-onboarding and 06-regression.
+ */
 export async function signInAs(ctx: BrowserContext, u: U, workspaceId?: string) {
+  await ctx.route('**/v1/auth/refresh', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'access-control-allow-origin': route.request().headers()['origin'] || '*', 'access-control-allow-credentials': 'true' },
+    body: JSON.stringify({ success: true, data: { access_token: u.token, expires_in: 3600 } }),
+  }));
   await ctx.addInitScript(([t, w]) => {
     if (sessionStorage.getItem('audit-seeded')) return; // seed once per tab so logout/expiry tests behave
     sessionStorage.setItem('audit-seeded', '1');
-    localStorage.setItem('kith-auth', JSON.stringify({ state: { session: { access_token: t, expires_in: 3600 } }, version: 0 }));
+    localStorage.setItem('kith-auth', JSON.stringify({ state: { hasSession: !!t }, version: 1 }));
     if (w) localStorage.setItem('kith-workspace', JSON.stringify({ state: { activeWorkspaceId: w }, version: 0 }));
     localStorage.setItem('kith.pwa.installDismissedAt', String(Date.now()));
   }, [u.token, workspaceId || '']);
@@ -67,7 +78,7 @@ export async function isolateIp(ctx: BrowserContext) {
   // Every browser test gets its own client IP at the API so the shared
   // per-IP limiters (see SEC-004) don't make unrelated tests flaky.
   const myIp = ip();
-  await ctx.route('http://localhost:3000/**', (route) => route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': myIp } }));
+  await ctx.route('http://localhost:3000/**', (route) => route.fallback({ headers: { ...route.request().headers(), 'x-forwarded-for': myIp } }));
 }
 
 export async function sql<T = any>(text: string, params: unknown[] = []): Promise<T[]> {
