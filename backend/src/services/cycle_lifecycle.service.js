@@ -10,13 +10,34 @@ const logger             = require('../utils/logger');
 const { PAID_STATUSES }  = require('../constants/ledger-status');
 const { subtractMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
+const { todayInZone, addDays, isValidTimeZone, DEFAULT_TIMEZONE } = require('../utils/workspace-time');
 
-async function openDueCycles(today) {
+// A cycle boundary is a workspace-local calendar date. The job runs hourly and
+// compares each cycle against ITS workspace's local "today" (RISK-004).
+const tzOf = (row) => {
+  const tz = row?.containers?.workspaces?.timezone;
+  return isValidTimeZone(tz) ? tz : DEFAULT_TIMEZONE;
+};
+
+async function openDueCycles(utcToday, now = new Date()) {
+  // Superset first (UTC+14 is the furthest ahead any workspace can be), then keep
+  // only cycles whose start has really arrived in the workspace's own timezone.
+  const { data: candidates } = await supabaseAdmin
+    .from('container_cycles')
+    .select('id, cycle_start, containers!container_cycles_container_id_fkey(workspaces(timezone))')
+    .eq('status', 'upcoming')
+    .lte('cycle_start', addDays(utcToday, 1));
+
+  const dueIds = (candidates || [])
+    .filter((c) => c.cycle_start <= todayInZone(tzOf(c), now))
+    .map((c) => c.id);
+  if (dueIds.length === 0) return 0;
+
   const { data: toOpen } = await supabaseAdmin
     .from('container_cycles')
     .update({ status: 'open' })
+    .in('id', dueIds)
     .eq('status', 'upcoming')
-    .lte('cycle_start', today)
     .select('id, container_id');
 
   for (const cycle of (toOpen || [])) {
@@ -159,12 +180,14 @@ async function carryForwardUnpaid(cycle) {
   }
 }
 
-async function closeDueCycles(today) {
-  const { data: toClose } = await supabaseAdmin
+async function closeDueCycles(utcToday, now = new Date()) {
+  const { data: candidates } = await supabaseAdmin
     .from('container_cycles')
-    .select('*, containers!container_cycles_container_id_fkey(workspace_id, name, carry_forward_unpaid, created_by)')
+    .select('*, containers!container_cycles_container_id_fkey(workspace_id, name, carry_forward_unpaid, created_by, workspaces(timezone))')
     .eq('status', 'open')
-    .lt('cycle_end', today);
+    .lt('cycle_end', addDays(utcToday, 1));
+  // A cycle is over once its last day has ended in the workspace's timezone.
+  const toClose = (candidates || []).filter((c) => c.cycle_end < todayInZone(tzOf(c), now));
 
   let closed = 0;
 
@@ -204,11 +227,12 @@ async function closeDueCycles(today) {
 }
 
 async function runCycleLifecycle() {
-  const today = new Date().toISOString().split('T')[0];
+  const now      = new Date();
+  const today    = now.toISOString().split('T')[0];
   logger.info('Running cycle lifecycle', { today });
 
-  const opened = await openDueCycles(today);
-  const closed = await closeDueCycles(today);
+  const opened = await openDueCycles(today, now);
+  const closed = await closeDueCycles(today, now);
 
   logger.info('Cycle lifecycle complete', { opened, closed });
 }

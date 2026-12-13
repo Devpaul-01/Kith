@@ -50,6 +50,7 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
 
   describe('openDueCycles — per-participant target fix', () => {
     it('sends EACH participant their OWN target amount, not participant #1\'s shared amount', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', cycle_start: '2026-07-01', containers: { workspaces: { timezone: 'UTC' } } }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', container_id: 'c1' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1', name: 'Rent Pool' }, error: null });
       mockSupabaseInstance.mockNextResponse({
@@ -72,6 +73,7 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
     });
 
     it('participant with no matching target for this cycle gets amount:"TBD"', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', cycle_start: '2026-07-01', containers: { workspaces: { timezone: 'UTC' } } }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', container_id: 'c1' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1', name: 'Rent Pool' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ workspace_member_id: 'm1', contributor_targets: [] }], error: null });
@@ -95,6 +97,7 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
     });
 
     it('a notification failure for one participant does not stop the loop for others', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', cycle_start: '2026-07-01', containers: { workspaces: { timezone: 'UTC' } } }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-1', container_id: 'c1' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1', name: 'Rent Pool' }, error: null });
       mockSupabaseInstance.mockNextResponse({
@@ -350,6 +353,44 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
       await runCycleLifecycle();
 
       expect(queueAddMock).toHaveBeenCalledWith('generate-cycles', { container_id: 'c1', generate_months_ahead: 3 });
+    });
+  });
+
+  describe('workspace timezone (RISK-004)', () => {
+    it('does NOT open a cycle at UTC midnight when the workspace is still on the previous day (Los Angeles)', async () => {
+      jest.setSystemTime(new Date('2026-08-01T01:00:00Z')); // 31 Jul 18:00 in Los Angeles, 1 Aug 02:00 in Lagos
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-la', cycle_start: '2026-08-01', containers: { workspaces: { timezone: 'America/Los_Angeles' } } }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // nothing to close
+
+      await runCycleLifecycle();
+
+      expect(logger.info).toHaveBeenCalledWith('Cycle lifecycle complete', { opened: 0, closed: 0 });
+      expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'update')).toHaveLength(0);
+    });
+
+    it('opens the same cycle for a Lagos workspace at the same instant', async () => {
+      jest.setSystemTime(new Date('2026-08-01T01:00:00Z'));
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-lg', cycle_start: '2026-08-01', containers: { workspaces: { timezone: 'Africa/Lagos' } } }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cycle-lg', container_id: 'c1' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1', name: 'Rent' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await runCycleLifecycle();
+
+      expect(logger.info).toHaveBeenCalledWith('Cycle lifecycle complete', { opened: 1, closed: 0 });
+    });
+
+    it('does not close a cycle on its last day: 31 Jul 23:30 UTC is already 1 Aug in Lagos but still 31 Jul in Los Angeles', async () => {
+      jest.setSystemTime(new Date('2026-07-31T23:30:00Z'));
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // nothing to open
+      mockSupabaseInstance.mockNextResponse({ data: [
+        { id: 'cy-la', container_id: 'c-la', cycle_end: '2026-07-31', containers: { workspace_id: 'w1', name: 'LA', carry_forward_unpaid: false, created_by: 'a', workspaces: { timezone: 'America/Los_Angeles' } } },
+      ], error: null });
+
+      await runCycleLifecycle();
+
+      expect(logger.info).toHaveBeenCalledWith('Cycle lifecycle complete', { opened: 0, closed: 0 });
     });
   });
 });

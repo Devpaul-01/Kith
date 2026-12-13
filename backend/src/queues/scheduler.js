@@ -26,7 +26,7 @@ const SCHEDULED_JOBS = [
   {
     jobName:   'cycle-lifecycle',
     queueName: 'cycle-lifecycle-queue',
-    cron:      '1 0 * * *',      // Daily 00:01 UTC
+    cron:      '1 * * * *',      // Hourly at :01 - each workspace rolls over at its OWN local midnight; every step is idempotent
     data:      {},
   },
   {
