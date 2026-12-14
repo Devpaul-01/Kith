@@ -9,6 +9,12 @@ import {
   ClipboardCheck,
   Archive,
   ShieldCheck,
+  Flower2,
+  Heart,
+  PartyPopper,
+  GraduationCap,
+  Landmark,
+  PiggyBank,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Reveal } from '@/components/landing/Reveal';
@@ -35,6 +41,15 @@ const NAV_LINKS = [
   { label: 'Features', href: '#features' },
   { label: 'Security', href: '#security' },
   { label: 'FAQ', href: '#faq' },
+];
+
+const USE_CASES = [
+  { icon: Flower2, title: 'Burial', desc: 'Share out the wake, service and reception, and record what each branch of the family gives.' },
+  { icon: Heart, title: 'Wedding', desc: 'Track who is handling the hall, food and outfits, and what both families have contributed.' },
+  { icon: PartyPopper, title: 'Reunion', desc: 'Set a target per person, then assign venue, accommodation and logistics.' },
+  { icon: GraduationCap, title: 'Alumni project', desc: 'Keep set dues and project tasks where the executives can check them.' },
+  { icon: Landmark, title: 'Union convention', desc: 'Coordinate a planning committee across branches, with a progress page for members abroad.' },
+  { icon: PiggyBank, title: 'Family fund', desc: 'Run monthly support for parents or school fees, with unpaid amounts carried forward.' },
 ];
 
 const TOOL_COMPARISON = [
@@ -139,56 +154,60 @@ export default function LandingPage() {
         <div className="mx-auto max-w-3xl text-center">
           <Reveal>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3.5 py-1.5 text-xs font-semibold text-primary">
-              Family coordination, done right
+              For families, circles and committees
             </span>
           </Reveal>
           <Reveal delay={80}>
             <h1 className="mt-6 text-[2.5rem] font-extrabold leading-[1.08] tracking-tight text-text-primary sm:text-6xl sm:leading-[1.05]">
-              Everything your family needs
+              Who’s doing what,
               <br />
-              to coordinate life together.
+              and who has paid?
             </h1>
           </Reveal>
           <Reveal delay={160}>
             <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-text-secondary">
-              Birthdays, healthcare, monthly support, celebrations. Kith brings every responsibility your
-              family shares into one organized home — instead of scattered across group chats, notes, and memory.
+              Kith runs the whole committee in one place: the tasks, the contributions and what’s been
+              confirmed, in a record your family or committee can check. It never holds your money.
             </p>
           </Reveal>
           <Reveal delay={240}>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link to="/signup" className="w-full sm:w-auto">
                 <Button size="lg" fullWidth className="sm:w-auto group">
-                  Explore Kith
+                  Set up your event
                   <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
                 </Button>
               </Link>
-              <a href="#dashboard" className="w-full sm:w-auto">
+              <a href="#how-it-works" className="w-full sm:w-auto">
                 <Button variant="secondary" size="lg" fullWidth className="sm:w-auto group">
-                  See the dashboard
+                  See how it works
                 </Button>
               </a>
             </div>
           </Reveal>
           <Reveal delay={300}>
-            <p className="mt-4 text-xs text-text-secondary">No card required. Set up your family in under two minutes.</p>
+            <p className="mt-4 text-xs text-text-secondary">Free to use. No card required.</p>
           </Reveal>
         </div>
       </section>
 
-      {/* ============ CURRENCY TRUST BAR ============ */}
-      <section className="border-y border-border bg-white px-4 py-10 sm:px-6">
-        <Reveal className="mx-auto max-w-4xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">
-            Every family coordinates in the currency that makes sense for them
-          </p>
-          <div className="mt-5">
-            <CurrencyBar />
-          </div>
-          <p className="mt-3 text-xs text-text-secondary">
-            A few examples — Kith supports every global currency. Relatives contribute in whatever they pay
-            with, and it all rolls up into one clear family total.
-          </p>
+      {/* ============ USE CASES ============ */}
+      <section aria-labelledby="use-cases-title" className="border-y border-border bg-white px-4 py-12 sm:px-6">
+        <Reveal className="mx-auto max-w-5xl">
+          <h2 id="use-cases-title" className="text-center text-xl font-extrabold tracking-tight text-text-primary">
+            What are you organizing?
+          </h2>
+          <ul className="mt-7 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            {USE_CASES.map(({ icon: Icon, title, desc }) => (
+              <li key={title} className="flex items-start gap-3">
+                <Icon size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <h3 className="text-sm font-bold text-text-primary">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-text-secondary">{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </Reveal>
       </section>
 
@@ -289,6 +308,12 @@ export default function LandingPage() {
           </Reveal>
           <Reveal delay={120} className="mt-14">
             <LedgerStrip />
+          </Reveal>
+          <Reveal className="mt-8 text-center">
+            <CurrencyBar />
+            <p className="mt-3 text-xs text-text-secondary">
+              A few examples. Kith supports other currencies too, for contributors wherever they live.
+            </p>
           </Reveal>
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {MONEY_CARDS.map((c, i) => (
