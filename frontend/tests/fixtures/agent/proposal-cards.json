@@ -1,0 +1,2165 @@
+[
+ {
+  "id": "5ca97a46-c58c-44b2-b0c7-cc93be77cfdb",
+  "tool": "create_container",
+  "tier": 3,
+  "summary": "Create a new event container in this workspace.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "GBP",
+   "container": null
+  },
+  "after": {
+   "container_id": "5ca97a46-c58c-44b2-b0c7-cc93be77cfdb",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "name": "Family groceries",
+   "subtitle": "November plans",
+   "description": "Shared event",
+   "container_type": "event",
+   "enable_money": true,
+   "enable_tasks": true,
+   "event_date": "2026-12-01",
+   "event_type": "Family meeting",
+   "event_type_category": "logistical",
+   "recurrence_cadence": null,
+   "recurrence_days": null,
+   "recurrence_start": null,
+   "recurrence_end": null,
+   "carry_forward_unpaid": false,
+   "auto_generate_cycles": true,
+   "budget_target": null,
+   "budget_currency": null,
+   "public_token": null,
+   "public_show_names": true,
+   "cover_photos": [],
+   "status": "active",
+   "outcome_details": null,
+   "outcome_files": [],
+   "converted_from_id": null,
+   "completed_at": null,
+   "deleted_at": null,
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "on_approval",
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "7add6371-9690-410f-a8e8-9624f78e6bbe",
+  "tool": "override_task_status",
+  "tier": 4,
+  "summary": "Set the selected task to the requested status.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "status": "active",
+    "enable_tasks": true,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "task": {
+    "task_id": "14141414-1414-4414-8414-141414141414",
+    "title": "Collect Q4 dues",
+    "assigned_to": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "status": "in_progress",
+    "completed_at": null,
+    "completed_by": null,
+    "completion_note": null,
+    "admin_confirmed_at": null,
+    "admin_confirmed_by": null,
+    "admin_note": null,
+    "proof_count": 0,
+    "updated_at": "2026-12-01T09:30:00.000Z"
+   }
+  },
+  "after": {
+   "task": {
+    "task_id": "14141414-1414-4414-8414-141414141414",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "title": "Collect Q4 dues",
+    "assigned_to": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "status": "completed",
+    "completed_by": "22222222-2222-4222-8222-222222222222",
+    "completion_note": null,
+    "admin_confirmed_at": null,
+    "admin_confirmed_by": null,
+    "admin_note": null,
+    "completed_at": "on_approval",
+    "updated_at": "on_approval"
+   },
+   "effect": {
+    "completion": "set",
+    "admin_confirmation": "unchanged",
+    "proof_count": 0,
+    "proofs": "unchanged_unverified"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "5f846ddd-21bb-4140-a14c-3b8ea09d9fc2",
+  "tool": "override_cycle",
+  "tier": 4,
+  "summary": "Apply the selected override to the selected cycle.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "NGN",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family savings pool",
+   "container_type": "recurring",
+   "container_status": "active",
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "cycle": {
+    "cycle_id": "12121212-1212-4212-8212-121212121212",
+    "cycle_number": 11,
+    "cycle_start": "2026-11-01",
+    "cycle_end": "2026-11-30",
+    "status": "open",
+    "paid_entry_count": 3
+   },
+   "participant": {
+    "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "display_name": "Chika Okafor",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "money_enabled": true,
+    "paid_entry_count": 2,
+    "current_target": {
+     "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+     "target_amount": 5000,
+     "target_currency": "NGN",
+     "due_date": "2026-11-30",
+     "set_at": "2026-11-01T09:00:00.000Z"
+    }
+   }
+  },
+  "after": {
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "cycle_id": "12121212-1212-4212-8212-121212121212",
+   "cycle_number": 11,
+   "cycle_start": "2026-11-01",
+   "cycle_end": "2026-11-30",
+   "override_type": "adjust_target",
+   "cycle_status_before": "open",
+   "cycle_status_after": "open",
+   "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "previous_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-11-30"
+   },
+   "new_target": {
+    "target_amount": 7500.5,
+    "target_currency": "NGN",
+    "due_date": "2026-11-30"
+   },
+   "effect": "member_target_replaced",
+   "reason": "Chika is travelling for the whole of November"
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "cb3a6709-2cef-45c5-8ca4-55e067691d13",
+  "tool": "override_cycle",
+  "tier": 4,
+  "summary": "Apply the selected override to the selected cycle.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "NGN",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family savings pool",
+   "container_type": "recurring",
+   "container_status": "active",
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "cycle": {
+    "cycle_id": "12121212-1212-4212-8212-121212121212",
+    "cycle_number": 11,
+    "cycle_start": "2026-11-01",
+    "cycle_end": "2026-11-30",
+    "status": "open",
+    "paid_entry_count": 0
+   },
+   "participant": {
+    "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "display_name": "Chika Okafor",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "money_enabled": true,
+    "paid_entry_count": 0,
+    "current_target": {
+     "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+     "target_amount": 5000,
+     "target_currency": "NGN",
+     "due_date": "2026-11-30",
+     "set_at": "2026-11-01T09:00:00.000Z"
+    }
+   }
+  },
+  "after": {
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "cycle_id": "12121212-1212-4212-8212-121212121212",
+   "cycle_number": 11,
+   "cycle_start": "2026-11-01",
+   "cycle_end": "2026-11-30",
+   "override_type": "skip_member",
+   "cycle_status_before": "open",
+   "cycle_status_after": "open",
+   "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "previous_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-11-30"
+   },
+   "new_target": null,
+   "effect": "member_target_removed",
+   "reason": "Chika is travelling for the whole of November"
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "f271d5fa-34cf-49ab-96bf-96c605a66bb7",
+  "tool": "override_cycle",
+  "tier": 4,
+  "summary": "Apply the selected override to the selected cycle.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "NGN",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family savings pool",
+   "container_type": "recurring",
+   "container_status": "active",
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "cycle": {
+    "cycle_id": "12121212-1212-4212-8212-121212121212",
+    "cycle_number": 11,
+    "cycle_start": "2026-11-01",
+    "cycle_end": "2026-11-30",
+    "status": "open",
+    "paid_entry_count": 0
+   },
+   "participant": null
+  },
+  "after": {
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "cycle_id": "12121212-1212-4212-8212-121212121212",
+   "cycle_number": 11,
+   "cycle_start": "2026-11-01",
+   "cycle_end": "2026-11-30",
+   "override_type": "pause_pool",
+   "cycle_status_before": "open",
+   "cycle_status_after": "skipped",
+   "participant_id": null,
+   "workspace_member_id": null,
+   "previous_target": null,
+   "new_target": null,
+   "effect": "cycle_skipped_member_targets_kept",
+   "reason": "Chika is travelling for the whole of November"
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "998a75ca-070a-49fc-a81a-d016e2860007",
+  "tool": "delete_task",
+  "tier": 4,
+  "summary": "Delete the selected task.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "status": "active"
+   },
+   "task": {
+    "task_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "title": "Collect receipts",
+    "assigned_to": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "status": "in_progress",
+    "due_date": "2026-12-20",
+    "completed_at": null,
+    "admin_confirmed_at": null,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "effects": {
+    "attachment_count": 3
+   }
+  },
+  "after": {
+   "task": {
+    "task_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "container_name": "Family savings pool",
+    "title": "Collect receipts",
+    "status": "in_progress",
+    "task_record": "deleted",
+    "deleted_at": "on_approval",
+    "updated_at": "on_approval"
+   },
+   "effects": {
+    "deletion": "soft_delete",
+    "hard_delete": "not_performed",
+    "visibility": "hidden_from_task_views",
+    "attachments": {
+     "attachment_count": 3,
+     "files": "retained_in_storage"
+    },
+    "status_and_completion": "unchanged",
+    "notification": "none",
+    "ledger_entries": "unchanged",
+    "audit_history": "preserved"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "5d661ccd-8a44-43f7-b674-59eb79840382",
+  "tool": "remove_participant",
+  "tier": 4,
+  "summary": "Remove the selected participant.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "container_type": "event",
+    "status": "active",
+    "enable_money": true,
+    "enable_tasks": true,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "participant": {
+    "participant_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_member_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "display_name": "Tunde Bello",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "member_active": true,
+    "role": "Treasurer",
+    "money_enabled": true,
+    "tasks_enabled": true,
+    "exclude_from_public": false,
+    "added_at": "2026-11-01T08:30:00.000Z"
+   },
+   "effects": {
+    "paid_entry_count": 0,
+    "unsettled_entry_count": 2,
+    "open_task_count": 3,
+    "target_count": 4,
+    "carry_forward_count": 1
+   }
+  },
+  "after": {
+   "participant": {
+    "participant_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_member_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "display_name": "Tunde Bello",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "container_name": "Family savings pool",
+    "participant_record": "removed"
+   },
+   "effects": {
+    "member_account": "unchanged",
+    "paid_entry_count": 0,
+    "deleted_with_participant": {
+     "target_count": 4,
+     "carry_forward_count": 1,
+     "irreversible": true
+    },
+    "preserved": {
+     "unsettled_entry_count": 2,
+     "open_task_count": 3,
+     "ledger_entries": "preserved",
+     "tasks": "preserved",
+     "audit_history": "preserved"
+    },
+    "notification": "none"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "bc370b37-87bf-48a5-bb94-fbad251bc15d",
+  "tool": "confirm_ledger_entry",
+  "tier": 3,
+  "summary": "Confirm the selected contribution and lock its financial details.",
+  "before": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "entry_type": "contribution",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "proofs": [],
+   "status": "pending",
+   "corrects_entry_id": null,
+   "recorded_by": "44444444-4444-4444-8444-444444444444",
+   "recorded_at": "2026-11-14T12:01:00.000Z",
+   "confirmed_at": null,
+   "confirmed_by": null,
+   "base_currency": "NGN",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "contributor_display_name": "Emeka",
+   "contributor_role": "member",
+   "participant_id": "99999999-9999-4999-8999-999999999999",
+   "money_enabled": true
+  },
+  "after": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "entry_type": "contribution",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "proofs": [],
+   "status": "confirmed",
+   "corrects_entry_id": null,
+   "recorded_by": "44444444-4444-4444-8444-444444444444",
+   "recorded_at": "2026-11-14T12:01:00.000Z",
+   "confirmed_at": "on_approval",
+   "confirmed_by": "22222222-2222-4222-8222-222222222222"
+  }
+ },
+ {
+  "id": "e7d294f6-7943-408c-970a-f16984338a56",
+  "tool": "bulk_create_tasks",
+  "tier": 3,
+  "summary": "Create the listed tasks in the selected container as one all-or-nothing batch.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-15T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family errands",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "assignees": []
+  },
+  "after": {
+   "tasks": [
+    {
+     "task_id": "4de082ee-6d54-48f1-8d37-64ad90a73c25",
+     "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+     "title": "Buy groceries",
+     "description": null,
+     "assigned_to": null,
+     "due_date": null,
+     "status": "pending",
+     "completed_at": null,
+     "completed_by": null,
+     "completion_note": null,
+     "proofs": [],
+     "sort_order": 0,
+     "created_by": "22222222-2222-4222-8222-222222222222",
+     "deleted_at": null,
+     "admin_confirmed_at": null,
+     "admin_confirmed_by": null,
+     "admin_note": null,
+     "created_at": "on_approval",
+     "updated_at": "on_approval"
+    },
+    {
+     "task_id": "445ad6a3-e9bc-4350-b3cc-a1f67baa70ba",
+     "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+     "title": "Second",
+     "description": null,
+     "assigned_to": null,
+     "due_date": null,
+     "status": "pending",
+     "completed_at": null,
+     "completed_by": null,
+     "completion_note": null,
+     "proofs": [],
+     "sort_order": 1,
+     "created_by": "22222222-2222-4222-8222-222222222222",
+     "deleted_at": null,
+     "admin_confirmed_at": null,
+     "admin_confirmed_by": null,
+     "admin_note": null,
+     "created_at": "on_approval",
+     "updated_at": "on_approval"
+    }
+   ]
+  }
+ },
+ {
+  "id": "b295f475-6c34-46a7-a617-62af96bd2f11",
+  "tool": "complete_container",
+  "tier": 4,
+  "summary": "Complete the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "container_type": "event",
+    "status": "active",
+    "enable_money": true,
+    "enable_tasks": true,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "effects": {
+    "participant_count": 3,
+    "open_task_count": 2,
+    "unsettled_entry_count": 1
+   }
+  },
+  "after": {
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "container_type": "event",
+    "status": "completed",
+    "completed_at": "on_approval",
+    "outcome_details": null,
+    "outcome_files": "unchanged",
+    "updated_at": "on_approval"
+   },
+   "effects": {
+    "milestone": {
+     "milestone_id": "31601c2f-d235-41d7-9f11-cfdfcf2b7ec5",
+     "title": "Family savings pool completed",
+     "milestone_type": "custom",
+     "milestone_date": "on_approval",
+     "description_from_outcome_details": false,
+     "created_by": "22222222-2222-4222-8222-222222222222",
+     "mode": "best_effort_after_completion"
+    },
+    "notification": {
+     "type": "container_completed",
+     "recipient_count": 3,
+     "mode": "best_effort_after_completion"
+    },
+    "left_unchanged": {
+     "open_task_count": 2,
+     "unsettled_entry_count": 1,
+     "tasks": "unchanged",
+     "ledger_entries": "unchanged",
+     "participants": "unchanged"
+    }
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "0bf1f76f-5837-4358-8462-26c201c29aa4",
+  "tool": "delete_member",
+  "tier": 4,
+  "summary": "Remove the selected member from the workspace.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "member": {
+    "member_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "display_name": "Chika Okafor",
+    "role": "member",
+    "is_proxy": false,
+    "is_active": true,
+    "has_linked_account": true,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "effects": {
+    "other_active_admin_count": 2,
+    "participation_count": 3,
+    "open_task_count": 4,
+    "unsettled_entry_count": 2,
+    "paid_entry_count": 5,
+    "managed_proxy_count": 1
+   }
+  },
+  "after": {
+   "member": {
+    "member_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "display_name": "Chika Okafor",
+    "role": "member",
+    "is_proxy": false,
+    "member_record": "removed",
+    "is_active": false,
+    "deleted_at": "on_approval",
+    "updated_at": "on_approval"
+   },
+   "effects": {
+    "deletion": "soft_delete",
+    "hard_delete": "not_performed",
+    "workspace_access": "revoked",
+    "other_active_admin_count": 2,
+    "preserved": {
+     "participation_count": 3,
+     "open_task_count": 4,
+     "unsettled_entry_count": 2,
+     "paid_entry_count": 5,
+     "managed_proxy_count": 1,
+     "participations": "preserved",
+     "tasks": "preserved",
+     "ledger_entries": "preserved",
+     "audit_history": "preserved"
+    },
+    "notification": {
+     "type": "member_removed",
+     "recipient_count": 1,
+     "mode": "best_effort_after_removal"
+    },
+    "membership_cache": "invalidation_requested"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "b5459e2c-1e63-42d7-a5d0-fdc07aa0074b",
+  "tool": "set_target",
+  "tier": 4,
+  "summary": "Set the selected participant's contribution target.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "NGN",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family meeting",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "participant": {
+    "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "display_name": "Chika Okafor",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "money_enabled": true
+   },
+   "current_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-12-31",
+    "set_at": "2026-11-01T09:00:00.000Z"
+   },
+   "generated_cycle_target_count": 0
+  },
+  "after": {
+   "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "target_amount": 7500.5,
+   "target_currency": "NGN",
+   "due_date": "2099-06-30",
+   "previous_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-12-31"
+   },
+   "scope": "event_target",
+   "existing_cycle_targets_unchanged": 0
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "789d5b54-c744-49ee-a50f-7a40f4c59f6e",
+  "tool": "set_target",
+  "tier": 4,
+  "summary": "Set the selected participant's contribution target.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "NGN",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family meeting",
+   "container_type": "recurring",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "participant": {
+    "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "display_name": "Chika Okafor",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "money_enabled": true
+   },
+   "current_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-12-31",
+    "set_at": "2026-11-01T09:00:00.000Z"
+   },
+   "generated_cycle_target_count": 4
+  },
+  "after": {
+   "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "target_amount": 7500.5,
+   "target_currency": "NGN",
+   "due_date": "2099-06-30",
+   "previous_target": {
+    "target_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "target_amount": 5000,
+    "target_currency": "NGN",
+    "due_date": "2026-12-31"
+   },
+   "scope": "recurring_base_target",
+   "existing_cycle_targets_unchanged": 4
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "a93cf761-3b5f-438a-bdb9-2695495b2af3",
+  "tool": "create_member",
+  "tier": 3,
+  "summary": "Create a new member in this workspace.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-15T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "member": null
+  },
+  "after": {
+   "member_id": "a93cf761-3b5f-438a-bdb9-2695495b2af3",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "user_id": null,
+   "role": "member",
+   "display_name": "Chika Okafor",
+   "relationship_to_head": "Cousin",
+   "relationship_category": "blood",
+   "date_of_birth": "1990-04-10",
+   "is_proxy": false,
+   "proxy_managed_by": null,
+   "admin_notes": "Added at the family meeting",
+   "invite_status": null,
+   "invited_at": null,
+   "last_active_at": null,
+   "contribution_streak_months": 0,
+   "last_contribution_date": null,
+   "is_active": true,
+   "deleted_at": null,
+   "joined_at": "on_approval",
+   "created_at": "on_approval",
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "21cab997-63c5-43e6-8d4c-334e24f691d5",
+  "tool": "delete_milestone",
+  "tier": 4,
+  "summary": "Delete the selected milestone.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "milestone": {
+    "milestone_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "title": "Grandma 90th birthday",
+    "milestone_date": "2026-09-12",
+    "milestone_type": "birth",
+    "created_at": "2026-10-01T09:00:00.000Z",
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   }
+  },
+  "after": {
+   "milestone": {
+    "milestone_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "title": "Grandma 90th birthday",
+    "milestone_date": "2026-09-12",
+    "milestone_type": "birth",
+    "milestone_record": "deleted",
+    "deleted_at": "on_approval",
+    "updated_at": "on_approval"
+   },
+   "effects": {
+    "deletion": "soft_delete",
+    "hard_delete": "not_performed",
+    "visibility": "hidden_from_timeline_and_dashboard",
+    "photos": "left_in_place",
+    "containers": "unchanged",
+    "notification": "none",
+    "audit_history": "preserved"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "1d4ac627-fb1b-4c56-8637-bc59bec20019",
+  "tool": "delete_container",
+  "tier": 4,
+  "summary": "Delete the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "container_type": "event",
+    "status": "active",
+    "enable_money": true,
+    "enable_tasks": true,
+    "updated_at": "2026-11-15T12:00:00.000Z"
+   },
+   "effects": {
+    "participant_count": 3,
+    "task_count": 4,
+    "ledger_entry_count": 6,
+    "unsettled_entry_count": 2,
+    "paid_entry_count": 0
+   }
+  },
+  "after": {
+   "container": {
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "name": "Family savings pool",
+    "container_type": "event",
+    "status": "active",
+    "deleted_at": "on_approval",
+    "updated_at": "on_approval"
+   },
+   "effects": {
+    "deletion": "soft_delete",
+    "visibility": "hidden_from_normal_views",
+    "restore": "existing_admin_restore",
+    "paid_entry_count": 0,
+    "preserved": {
+     "participant_count": 3,
+     "task_count": 4,
+     "ledger_entry_count": 6,
+     "unsettled_entry_count": 2,
+     "participants": "preserved",
+     "tasks": "preserved",
+     "ledger_entries": "preserved",
+     "proofs": "preserved",
+     "audit_history": "preserved"
+    },
+    "notification": "none"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "fd52e851-67d8-4424-bb2d-207ef4738f3d",
+  "tool": "add_participants_batch",
+  "tier": 3,
+  "summary": "Add the selected members to the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-15T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family meeting",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "members": [
+    {
+     "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+     "display_name": "Chika Okafor",
+     "selected_member_role": "member",
+     "selected_member_proxy": false,
+     "selected_member_updated_at": "2026-11-15T12:00:00.000Z"
+    },
+    {
+     "workspace_member_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+     "display_name": "Dayo Bello",
+     "selected_member_role": "member",
+     "selected_member_proxy": false,
+     "selected_member_updated_at": "2026-11-15T12:00:00.000Z"
+    },
+    {
+     "workspace_member_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+     "display_name": "Efe Idowu (proxy)",
+     "selected_member_role": "member",
+     "selected_member_proxy": true,
+     "selected_member_updated_at": "2026-11-15T12:00:00.000Z"
+    }
+   ]
+  },
+  "after": {
+   "participants": [
+    {
+     "participant_id": "9689bdce-3034-4b56-a262-be590e254c93",
+     "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+     "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+     "money_enabled": false,
+     "tasks_enabled": false,
+     "role": null,
+     "notes": null,
+     "exclude_from_public": false,
+     "added_by": "22222222-2222-4222-8222-222222222222",
+     "added_at": "on_approval"
+    },
+    {
+     "participant_id": "87f29665-a49b-4b0c-a8be-7ded6e9f7372",
+     "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+     "workspace_member_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+     "money_enabled": false,
+     "tasks_enabled": false,
+     "role": null,
+     "notes": null,
+     "exclude_from_public": false,
+     "added_by": "22222222-2222-4222-8222-222222222222",
+     "added_at": "on_approval"
+    },
+    {
+     "participant_id": "bc22921b-2ea7-40ad-932e-81f9d8125c40",
+     "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+     "workspace_member_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+     "money_enabled": false,
+     "tasks_enabled": false,
+     "role": null,
+     "notes": null,
+     "exclude_from_public": false,
+     "added_by": "22222222-2222-4222-8222-222222222222",
+     "added_at": "on_approval"
+    }
+   ]
+  }
+ },
+ {
+  "id": "d80ab081-f7d8-4d40-ba7a-d7f5c7a63aaa",
+  "tool": "raise_dispute",
+  "tier": 4,
+  "summary": "Open a dispute on your selected confirmed contribution.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-16T12:00:00.000Z",
+   "base_currency": "NGN",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "member",
+   "actor_display_name": "Adaeze",
+   "member_updated_at": "2026-11-16T12:00:00.000Z",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-16T12:00:00.000Z",
+   "entry": {
+    "entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "contributor_id": "22222222-2222-4222-8222-222222222222",
+    "entry_type": "contribution",
+    "original_amount": "5000.00",
+    "original_currency": "NGN",
+    "base_amount": "5000.00",
+    "payment_method": "bank_transfer",
+    "note": "Family groceries",
+    "cycle_id": null,
+    "is_crypto": false,
+    "status": "confirmed",
+    "corrects_entry_id": null,
+    "recorded_by": "22222222-2222-4222-8222-222222222222",
+    "recorded_at": "2026-11-15T12:01:00.000Z",
+    "confirmed_at": "2026-11-15T12:02:00.000Z",
+    "confirmed_by": "44444444-4444-4444-8444-444444444444"
+   },
+   "dispute": null
+  },
+  "after": {
+   "dispute": {
+    "dispute_id": "on_confirmation",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "ledger_entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "raised_by": "22222222-2222-4222-8222-222222222222",
+    "reason": "The recorded amount does not match my contribution.",
+    "status": "open",
+    "resolution_note": null,
+    "resolved_by": null,
+    "raised_at": "on_confirmation",
+    "resolved_at": null,
+    "notes": []
+   },
+   "entry": {
+    "entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "contributor_id": "22222222-2222-4222-8222-222222222222",
+    "entry_type": "contribution",
+    "original_amount": "5000.00",
+    "original_currency": "NGN",
+    "base_amount": "5000.00",
+    "payment_method": "bank_transfer",
+    "note": "Family groceries",
+    "cycle_id": null,
+    "is_crypto": false,
+    "status": "disputed",
+    "corrects_entry_id": null,
+    "recorded_by": "22222222-2222-4222-8222-222222222222",
+    "recorded_at": "2026-11-15T12:01:00.000Z",
+    "confirmed_at": "2026-11-15T12:02:00.000Z",
+    "confirmed_by": "44444444-4444-4444-8444-444444444444"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "76cb7c21-473e-404b-80b7-1117a8d660db",
+  "tool": "resolve_dispute",
+  "tier": 4,
+  "summary": "Resolve the selected dispute and mark its contribution resolved.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-17T12:00:00.000Z",
+   "base_currency": "NGN",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "actor_display_name": "Adaeze",
+   "member_updated_at": "2026-11-17T12:00:00.000Z",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-17T12:00:00.000Z",
+   "entry": {
+    "entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "contributor_id": "44444444-4444-4444-8444-444444444444",
+    "entry_type": "contribution",
+    "original_amount": "5000.00",
+    "original_currency": "NGN",
+    "base_amount": "5000.00",
+    "payment_method": "bank_transfer",
+    "note": "Family groceries",
+    "cycle_id": null,
+    "is_crypto": false,
+    "status": "disputed",
+    "corrects_entry_id": null,
+    "recorded_by": "44444444-4444-4444-8444-444444444444",
+    "recorded_at": "2026-11-16T12:01:00.000Z",
+    "confirmed_at": "2026-11-16T12:02:00.000Z",
+    "confirmed_by": "22222222-2222-4222-8222-222222222222"
+   },
+   "dispute": {
+    "dispute_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "ledger_entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "raised_by": "44444444-4444-4444-8444-444444444444",
+    "reason": "The recorded amount does not match my contribution.",
+    "status": "open",
+    "resolution_note": null,
+    "resolved_by": null,
+    "raised_at": "2026-11-17T11:59:00.000Z",
+    "resolved_at": null
+   },
+   "contributor_display_name": "Chidi",
+   "contributor_role": "member",
+   "contributor_updated_at": "2026-11-17T12:00:00.000Z"
+  },
+  "after": {
+   "dispute": {
+    "dispute_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "ledger_entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "raised_by": "44444444-4444-4444-8444-444444444444",
+    "reason": "The recorded amount does not match my contribution.",
+    "status": "resolved",
+    "resolution_note": "The payment was checked and the recorded contribution is correct.",
+    "resolved_by": "22222222-2222-4222-8222-222222222222",
+    "raised_at": "2026-11-17T11:59:00.000Z",
+    "resolved_at": "on_confirmation"
+   },
+   "entry": {
+    "entry_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "workspace_id": "33333333-3333-4333-8333-333333333333",
+    "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "contributor_id": "44444444-4444-4444-8444-444444444444",
+    "entry_type": "contribution",
+    "original_amount": "5000.00",
+    "original_currency": "NGN",
+    "base_amount": "5000.00",
+    "payment_method": "bank_transfer",
+    "note": "Family groceries",
+    "cycle_id": null,
+    "is_crypto": false,
+    "status": "resolved",
+    "corrects_entry_id": null,
+    "recorded_by": "44444444-4444-4444-8444-444444444444",
+    "recorded_at": "2026-11-16T12:01:00.000Z",
+    "confirmed_at": "2026-11-16T12:02:00.000Z",
+    "confirmed_by": "22222222-2222-4222-8222-222222222222"
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "7c0d9543-91cc-4187-9361-b2793975665e",
+  "tool": "record_contribution_for_member",
+  "tier": 4,
+  "summary": "Record a contribution for the selected member. Recorded by an admin, it is confirmed immediately rather than waiting for review.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "base_currency": "NGN",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "contributor_display_name": "Emeka",
+   "contributor_role": "member",
+   "contributor_is_proxy": false,
+   "proxy_managed_by": null,
+   "participant_id": "99999999-9999-4999-8999-999999999999",
+   "money_enabled": true
+  },
+  "after": {
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "entry_type": "contribution",
+   "original_amount": "2500.00",
+   "original_currency": "NGN",
+   "base_amount": "2500.00",
+   "payment_method": "cash",
+   "note": "Cash handed over",
+   "cycle_id": null,
+   "is_crypto": false,
+   "status": "confirmed",
+   "recorded_by": "22222222-2222-4222-8222-222222222222",
+   "confirmed_by": "22222222-2222-4222-8222-222222222222",
+   "confirmed_at": "on_approval",
+   "proxy_action_recorded": false
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "7690036d-cef9-4356-a287-e3b6f30ad15b",
+  "tool": "update_participant",
+  "tier": 3,
+  "summary": "Update the selected participant.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family meeting",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "participant": {
+    "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "display_name": "Chika Okafor",
+    "selected_member_role": "member",
+    "selected_member_proxy": false,
+    "money_enabled": false,
+    "tasks_enabled": false,
+    "role": null,
+    "notes": null,
+    "exclude_from_public": false,
+    "added_at": "2026-11-10T09:00:00.000Z"
+   },
+   "open_task_count": 0,
+   "paid_entry_count": 0
+  },
+  "after": {
+   "participant_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "money_enabled": true,
+   "tasks_enabled": false,
+   "role": "Host",
+   "notes": null,
+   "exclude_from_public": false
+  }
+ },
+ {
+  "id": "9f71b8a5-de46-4f9b-971f-e4de0991977e",
+  "tool": "delete_proof",
+  "tier": 4,
+  "summary": "Remove the selected attached proof record from the contribution. The stored file is not deleted, and the contribution's amount and status do not change.",
+  "before": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "entry_type": "contribution",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "status": "proof_uploaded",
+   "corrects_entry_id": null,
+   "recorded_by": "22222222-2222-4222-8222-222222222222",
+   "recorded_at": "2026-11-14T12:01:00.000Z",
+   "confirmed_at": null,
+   "confirmed_by": null,
+   "proofs": [
+    {
+     "name": "receipt-0.png",
+     "size": 2048,
+     "mime_type": "image/png",
+     "uploaded_by": "44444444-4444-4444-8444-444444444444",
+     "uploaded_at": "2026-11-14T12:05:00.000Z"
+    },
+    {
+     "name": "receipt-1.png",
+     "size": 2049,
+     "mime_type": "image/png",
+     "uploaded_by": "44444444-4444-4444-8444-444444444444",
+     "uploaded_at": "2026-11-14T12:05:00.000Z"
+    }
+   ],
+   "proofs_digest": "b8b32145de1a928f3407a117a71f84fa0d38164f9a8aa0b13cabb0c1085743c8",
+   "proof_index": 0,
+   "proof": {
+    "name": "receipt-0.png",
+    "size": 2048,
+    "mime_type": "image/png",
+    "uploaded_by": "44444444-4444-4444-8444-444444444444",
+    "uploaded_at": "2026-11-14T12:05:00.000Z"
+   },
+   "remaining_proofs_digest": "5d2ce6bc9c3354a7e9ced01372aa629bfe931a9652cbef66d8479a593c735b82",
+   "base_currency": "NGN",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "member",
+   "contributor_display_name": "Adaeze"
+  },
+  "after": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "status": "proof_uploaded",
+   "removed_proof_index": 0,
+   "removed_proof": {
+    "name": "receipt-0.png",
+    "size": 2048,
+    "mime_type": "image/png",
+    "uploaded_by": "44444444-4444-4444-8444-444444444444",
+    "uploaded_at": "2026-11-14T12:05:00.000Z"
+   },
+   "proofs_before_digest": "b8b32145de1a928f3407a117a71f84fa0d38164f9a8aa0b13cabb0c1085743c8",
+   "proofs_remaining": 1,
+   "proofs_remaining_digest": "5d2ce6bc9c3354a7e9ced01372aa629bfe931a9652cbef66d8479a593c735b82",
+   "entry_status_unchanged": true
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "807f2526-2601-4409-adb6-1b6fc80f798d",
+  "tool": "add_participants",
+  "tier": 3,
+  "summary": "Add the selected member to the selected event container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-15T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family meeting",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "display_name": "Chika Okafor",
+   "selected_member_role": "member",
+   "selected_member_active": true,
+   "selected_member_proxy": false,
+   "selected_member_updated_at": "2026-11-15T12:00:00.000Z",
+   "participant": null
+  },
+  "after": {
+   "participant_id": "807f2526-2601-4409-adb6-1b6fc80f798d",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "workspace_member_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "money_enabled": false,
+   "tasks_enabled": false,
+   "role": null,
+   "notes": null,
+   "exclude_from_public": false,
+   "added_by": "22222222-2222-4222-8222-222222222222",
+   "added_at": "on_approval"
+  }
+ },
+ {
+  "id": "64054c63-b4f3-427f-bff6-befd1fce58f0",
+  "tool": "delete_ledger_entry",
+  "tier": 4,
+  "summary": "Permanently delete the selected unconfirmed contribution and its attached proof records. Stored proof files are not deleted by this action.",
+  "before": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "entry_type": "contribution",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "proofs": [],
+   "proofs_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "status": "pending",
+   "corrects_entry_id": null,
+   "recorded_by": "22222222-2222-4222-8222-222222222222",
+   "recorded_at": "2026-11-14T12:01:00.000Z",
+   "confirmed_at": null,
+   "confirmed_by": null,
+   "base_currency": "NGN",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "member",
+   "contributor_display_name": "Adaeze"
+  },
+  "after": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "proofs_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "deleted": true,
+   "effects": {
+    "ledger_entries_deleted": 1,
+    "proof_records_deleted": 0
+   }
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "530f8039-581e-4645-b937-ab91649946dd",
+  "tool": "create_group",
+  "tier": 3,
+  "summary": "Create a new group with the selected initial members.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "members": [
+    {
+     "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+     "display_name": "Member 1",
+     "role": "member",
+     "is_proxy": false,
+     "is_active": true
+    },
+    {
+     "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+     "display_name": "Member 2",
+     "role": "member",
+     "is_proxy": false,
+     "is_active": true
+    }
+   ]
+  },
+  "after": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "name": "Cousins",
+   "description": "Cousins in Lagos",
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "member_ids": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+   ],
+   "initial_member_count": 2
+  }
+ },
+ {
+  "id": "deed6c8a-9b0b-4ae3-b060-9089aa20b26e",
+  "tool": "update_group",
+  "tier": 3,
+  "summary": "Update the selected group's name or description.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "name": "Elders",
+   "description": "Senior family members",
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "2026-11-01T10:00:00.000Z",
+   "updated_at": "2026-11-10T10:00:00.000Z",
+   "member_count": 4
+  },
+  "after": {
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "changed_fields": [
+    "name"
+   ],
+   "after": {
+    "name": "Elders Council",
+    "description": "Senior family members"
+   }
+  }
+ },
+ {
+  "id": "bae47621-8a2c-49d0-9bd3-01facb12767c",
+  "tool": "add_group_members",
+  "tier": 3,
+  "summary": "Add the selected members to the selected group. Members already in the group are reported, not added again.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "name": "Elders",
+   "description": "Senior family members",
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "2026-11-01T10:00:00.000Z",
+   "updated_at": "2026-11-10T10:00:00.000Z",
+   "member_count": 4,
+   "members": [
+    {
+     "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+     "display_name": "Member 1",
+     "role": "member",
+     "is_proxy": false,
+     "is_active": true,
+     "already_in_group": false
+    },
+    {
+     "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+     "display_name": "Member 2",
+     "role": "member",
+     "is_proxy": false,
+     "is_active": true,
+     "already_in_group": true
+    }
+   ]
+  },
+  "after": {
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "member_ids": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+   ],
+   "to_add_count": 1,
+   "already_in_group_count": 1
+  }
+ },
+ {
+  "id": "d42c3689-80fb-4b3b-aa81-b409a93268a9",
+  "tool": "create_ledger_entry",
+  "tier": 2,
+  "summary": "Submit your contribution to the selected container for admin review.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "base_currency": "NGN",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "member",
+   "participant_id": "99999999-9999-4999-8999-999999999999",
+   "money_enabled": true
+  },
+  "after": {
+   "entry_type": "contribution",
+   "contributor_id": "22222222-2222-4222-8222-222222222222",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "status": "pending",
+   "confirmed_at": null,
+   "confirmed_by": null
+  }
+ },
+ {
+  "id": "ebe3e2cb-4224-4e74-8092-7fc153e1a86e",
+  "tool": "update_member",
+  "tier": 3,
+  "summary": "Update the selected member.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "member": {
+    "member_id": "33333333-3333-4333-8333-333333333333",
+    "display_name": "Chika",
+    "relationship_to_head": null,
+    "relationship_category": "other",
+    "date_of_birth": null,
+    "admin_notes": null,
+    "role": "member",
+    "is_proxy": true,
+    "has_linked_account": false,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   }
+  },
+  "after": {
+   "member_id": "33333333-3333-4333-8333-333333333333",
+   "changes": {
+    "display_name": "Chika O"
+   },
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "799601d0-c6a3-44c5-ae50-10b190334350",
+  "tool": "create_task",
+  "tier": 3,
+  "summary": "Create a task in the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "workspace_name": "Family",
+   "workspace_updated_at": "2026-11-15T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "container_name": "Family errands",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z",
+   "assignee": null,
+   "task": null
+  },
+  "after": {
+   "task_id": "799601d0-c6a3-44c5-ae50-10b190334350",
+   "container_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "title": "Buy groceries",
+   "description": "Use the shopping list.",
+   "assigned_to": null,
+   "due_date": "2026-12-24",
+   "status": "pending",
+   "completed_at": null,
+   "completed_by": null,
+   "completion_note": null,
+   "proofs": [],
+   "sort_order": 0,
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "deleted_at": null,
+   "admin_confirmed_at": null,
+   "admin_confirmed_by": null,
+   "admin_note": null,
+   "created_at": "on_approval",
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "bb4185a4-ecc3-4769-91ef-238a08878417",
+  "tool": "revoke_invite",
+  "tier": 4,
+  "summary": "Revoke the selected unused invite link so it can no longer be used to join the workspace. The link itself is never shown.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "invite_id": "66666666-6666-4666-8666-666666666666",
+   "created_by": "44444444-4444-4444-8444-444444444444",
+   "created_by_name": "Emeka",
+   "created_at": "2026-11-01T10:00:00.000Z",
+   "expires_at": "2026-12-19T06:16:05.622Z",
+   "status": "available"
+  },
+  "after": {
+   "invite_id": "66666666-6666-4666-8666-666666666666",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "created_by": "44444444-4444-4444-8444-444444444444",
+   "status_before": "available",
+   "revoked": true
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "e498f624-fbba-4973-af50-1baf2bafa582",
+  "tool": "delete_group",
+  "tier": 4,
+  "summary": "Permanently delete the selected group and its memberships. Members, containers and participants are not changed.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "name": "Elders",
+   "description": "Senior family members",
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "2026-11-01T10:00:00.000Z",
+   "updated_at": "2026-11-10T10:00:00.000Z",
+   "member_count": 4
+  },
+  "after": {
+   "group_id": "55555555-5555-4555-8555-555555555555",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "name": "Elders",
+   "memberships_at_review": 4,
+   "deleted": true
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "2780e9fc-450a-4927-b47c-65ed78f4d26d",
+  "tool": "mark_notification_read",
+  "tier": 2,
+  "summary": "Mark the selected notification as read.",
+  "before": {
+   "id": "55555555-5555-4555-8555-555555555555",
+   "type": "task.assigned",
+   "title": "Your task is ready",
+   "is_read": false,
+   "read_at": null,
+   "created_at": "2026-11-09T12:00:00.000Z"
+  },
+  "after": {
+   "is_read": true
+  }
+ },
+ {
+  "id": "10ac79af-76ce-487b-80d0-409a844eb07b",
+  "tool": "mark_all_notifications_read",
+  "tier": 2,
+  "summary": "Mark 2 currently unread notifications as read.",
+  "before": {
+   "unread_count": 2
+  },
+  "after": {
+   "unread_count": 0
+  }
+ },
+ {
+  "id": "23784bd6-73d2-49fa-8406-7dd1052ac974",
+  "tool": "update_my_profile",
+  "tier": 2,
+  "summary": "Update your Kith account profile: timezone.",
+  "before": {
+   "timezone": "UTC",
+   "updated_at": "2026-11-11T12:00:00.000Z"
+  },
+  "after": {
+   "timezone": "Africa/Lagos"
+  }
+ },
+ {
+  "id": "5388056b-8a18-4a9a-a132-2fba776e5968",
+  "tool": "delete_contact",
+  "tier": 2,
+  "summary": "Delete the selected Kith account contact.",
+  "before": {
+   "id": "77777777-abcd-4777-8777-777777777777",
+   "type": "whatsapp",
+   "value": "+2348012345678",
+   "label": "Personal",
+   "country_code": "+234",
+   "is_primary": false,
+   "is_verified": false,
+   "verified_at": null,
+   "created_at": "2026-11-13T12:00:00.000Z"
+  },
+  "after": {
+   "deleted": true
+  }
+ },
+ {
+  "id": "991f40e7-2efa-4b78-85dc-96a8af4172cd",
+  "tool": "update_container",
+  "tier": 3,
+  "summary": "Update the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "GBP",
+   "container": {
+    "container_id": "33333333-3333-4333-8333-333333333333",
+    "name": "Wedding",
+    "subtitle": null,
+    "description": null,
+    "container_type": "event",
+    "status": "active",
+    "event_date": null,
+    "event_type": null,
+    "event_type_category": "other",
+    "recurrence_start": null,
+    "recurrence_end": null,
+    "carry_forward_unpaid": false,
+    "budget_target": null,
+    "budget_currency": null,
+    "public_show_names": true,
+    "enable_money": false,
+    "enable_tasks": false,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   }
+  },
+  "after": {
+   "container_id": "33333333-3333-4333-8333-333333333333",
+   "changes": {
+    "name": "Big wedding"
+   },
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "d45d39d1-bd68-49cf-ab13-b3e122063398",
+  "tool": "update_container",
+  "tier": 3,
+  "summary": "Update the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "GBP",
+   "container": {
+    "container_id": "33333333-3333-4333-8333-333333333333",
+    "name": "Wedding",
+    "subtitle": null,
+    "description": null,
+    "container_type": "event",
+    "status": "active",
+    "event_date": null,
+    "event_type": null,
+    "event_type_category": "other",
+    "recurrence_start": null,
+    "recurrence_end": null,
+    "carry_forward_unpaid": false,
+    "budget_target": null,
+    "budget_currency": null,
+    "public_show_names": true,
+    "enable_money": false,
+    "enable_tasks": false,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   }
+  },
+  "after": {
+   "container_id": "33333333-3333-4333-8333-333333333333",
+   "changes": {
+    "budget_target": 250,
+    "enable_money": true,
+    "budget_currency": "GBP"
+   },
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "a1352533-008f-485d-896a-893025b38caa",
+  "tool": "update_container",
+  "tier": 3,
+  "summary": "Update the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "workspace_base_currency": "GBP",
+   "container": {
+    "container_id": "33333333-3333-4333-8333-333333333333",
+    "name": "Wedding",
+    "subtitle": null,
+    "description": null,
+    "container_type": "recurring",
+    "status": "active",
+    "event_date": null,
+    "event_type": null,
+    "event_type_category": "other",
+    "recurrence_start": "2026-12-01",
+    "recurrence_end": null,
+    "carry_forward_unpaid": false,
+    "budget_target": null,
+    "budget_currency": null,
+    "public_show_names": true,
+    "enable_money": false,
+    "enable_tasks": false,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   }
+  },
+  "after": {
+   "container_id": "33333333-3333-4333-8333-333333333333",
+   "changes": {
+    "recurrence_end": "2099-01-01"
+   },
+   "updated_at": "on_approval"
+  }
+ },
+ {
+  "id": "701a432c-52ce-4463-b5b3-91b96aad94d9",
+  "tool": "reassign_task",
+  "tier": 3,
+  "summary": "Reassign the selected task to the selected member.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "33333333-3333-4333-8333-333333333333",
+    "name": "Wedding",
+    "status": "active",
+    "enable_tasks": true,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   },
+   "task": {
+    "task_id": "77777777-7777-4777-8777-777777777777",
+    "title": "Tent setup",
+    "status": "pending",
+    "assigned_to": "66666666-6666-4666-8666-666666666666",
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   },
+   "assignee": {
+    "member_id": "55555555-5555-4555-8555-555555555555",
+    "display_name": "Grace",
+    "member_role": "member",
+    "is_active": true,
+    "is_proxy": false,
+    "member_updated_at": "2026-11-26T10:00:00.123456+00:00",
+    "participant_id": "44444444-4444-4444-8444-444444444444",
+    "participant_added_at": "2026-11-26T10:00:00.123456+00:00",
+    "tasks_enabled": true
+   }
+  },
+  "after": {
+   "task_id": "77777777-7777-4777-8777-777777777777",
+   "assigned_to": "55555555-5555-4555-8555-555555555555"
+  }
+ },
+ {
+  "id": "125e9167-dadd-454a-9b7f-2b6a18504965",
+  "tool": "add_correction",
+  "tier": 4,
+  "summary": "Add a new positive, confirmed correction linked to the selected confirmed contribution. The original contribution is not changed.",
+  "before": {
+   "entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "entry_type": "contribution",
+   "original_amount": "5000.00",
+   "original_currency": "NGN",
+   "base_amount": "5000.00",
+   "payment_method": "bank_transfer",
+   "note": "Family groceries",
+   "cycle_id": null,
+   "is_crypto": false,
+   "status": "confirmed",
+   "corrects_entry_id": null,
+   "recorded_by": "44444444-4444-4444-8444-444444444444",
+   "recorded_at": "2026-11-14T12:01:00.000Z",
+   "confirmed_at": "2026-11-14T12:02:00.000Z",
+   "confirmed_by": "22222222-2222-4222-8222-222222222222",
+   "base_currency": "NGN",
+   "container_name": "Family groceries",
+   "container_type": "event",
+   "container_status": "active",
+   "enable_money": true,
+   "container_updated_at": "2026-11-14T12:00:00.000Z",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "contributor_display_name": "Emeka",
+   "contributor_role": "member",
+   "participant_id": "99999999-9999-4999-8999-999999999999",
+   "money_enabled": true
+  },
+  "after": {
+   "entry_type": "correction",
+   "corrects_entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "contributor_id": "44444444-4444-4444-8444-444444444444",
+   "original_amount": "1500.00",
+   "original_currency": "NGN",
+   "base_amount": "1500.00",
+   "note": "Added the cash portion that was missed.",
+   "payment_method": null,
+   "cycle_id": null,
+   "is_crypto": false,
+   "status": "confirmed",
+   "recorded_by": "22222222-2222-4222-8222-222222222222",
+   "confirmed_by": "22222222-2222-4222-8222-222222222222",
+   "confirmed_at": "on_approval"
+  },
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  }
+ },
+ {
+  "id": "4030274a-60d7-4996-8be3-293cf88da195",
+  "tool": "archive_container",
+  "tier": 3,
+  "summary": "Archive the selected container.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container": {
+    "container_id": "33333333-3333-4333-8333-333333333333",
+    "name": "Wedding",
+    "container_type": "event",
+    "status": "active",
+    "enable_money": true,
+    "enable_tasks": false,
+    "updated_at": "2026-11-26T10:00:00.123456+00:00"
+   }
+  },
+  "after": {
+   "container_id": "33333333-3333-4333-8333-333333333333",
+   "status": "archived"
+  }
+ },
+ {
+  "id": "ae5ec60d-dc28-4b2d-9157-25f64ef8b60d",
+  "tool": "add_dispute_note",
+  "tier": 2,
+  "summary": "Add a note to the selected open dispute.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "member",
+   "dispute": {
+    "dispute_id": "44444444-4444-4444-8444-444444444444",
+    "ledger_entry_id": "99999999-9999-4999-8999-999999999999",
+    "raised_by": "22222222-2222-4222-8222-222222222222",
+    "reason": "The amount is wrong",
+    "status": "open",
+    "raised_at": "2026-11-16T12:03:00.000Z"
+   }
+  },
+  "after": {
+   "dispute_id": "44444444-4444-4444-8444-444444444444",
+   "note": {
+    "author_id": "22222222-2222-4222-8222-222222222222",
+    "note": "Receipt sent",
+    "added_at": "on_execution"
+   }
+  }
+ },
+ {
+  "id": "afc01c7a-1ee3-4009-8a80-cc859e684548",
+  "tool": "admin_confirm_task",
+  "tier": 3,
+  "summary": "Confirm completion of the selected task.",
+  "before": {
+   "task_id": "88888888-8888-4888-8888-888888888888",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "title": "Buy groceries",
+   "description": "Pick up groceries for dinner",
+   "assigned_to": "44444444-4444-4444-8444-444444444444",
+   "due_date": "2026-11-20",
+   "status": "completed",
+   "completed_at": "2026-11-15T12:02:00.000Z",
+   "completed_by": "22222222-2222-4222-8222-222222222222",
+   "completion_note": "Receipts attached",
+   "proofs": [
+    {
+     "url": "workspaces/33333333-3333-4333-8333-333333333333/task-proofs/88888888-8888-4888-8888-888888888888/receipt.jpg",
+     "name": "Receipt.jpg",
+     "size": 256,
+     "mime_type": "image/jpeg",
+     "uploaded_by": "44444444-4444-4444-8444-444444444444",
+     "uploaded_at": "2026-11-15T12:01:00.000Z"
+    }
+   ],
+   "sort_order": 1,
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "2026-11-15T12:00:00.000Z",
+   "updated_at": "2026-11-15T12:02:00.000Z",
+   "deleted_at": null,
+   "admin_confirmed_at": null,
+   "admin_confirmed_by": null,
+   "admin_note": "Check receipt",
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "container_name": "Family errands",
+   "container_status": "active",
+   "enable_tasks": true,
+   "container_updated_at": "2026-11-15T12:00:00.000Z"
+  },
+  "after": {
+   "task_id": "88888888-8888-4888-8888-888888888888",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "title": "Buy groceries",
+   "description": "Pick up groceries for dinner",
+   "assigned_to": "44444444-4444-4444-8444-444444444444",
+   "due_date": "2026-11-20",
+   "status": "completed",
+   "completed_at": "2026-11-15T12:02:00.000Z",
+   "completed_by": "22222222-2222-4222-8222-222222222222",
+   "completion_note": "Receipts attached",
+   "proofs": [
+    {
+     "url": "workspaces/33333333-3333-4333-8333-333333333333/task-proofs/88888888-8888-4888-8888-888888888888/receipt.jpg",
+     "name": "Receipt.jpg",
+     "size": 256,
+     "mime_type": "image/jpeg",
+     "uploaded_by": "44444444-4444-4444-8444-444444444444",
+     "uploaded_at": "2026-11-15T12:01:00.000Z"
+    }
+   ],
+   "sort_order": 1,
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "created_at": "2026-11-15T12:00:00.000Z",
+   "updated_at": "on_approval",
+   "deleted_at": null,
+   "admin_confirmed_at": "on_approval",
+   "admin_confirmed_by": "22222222-2222-4222-8222-222222222222",
+   "admin_note": "Check receipt"
+  }
+ },
+ {
+  "id": "c19d263a-17ad-469b-8f8a-fadfd9bf502e",
+  "tool": "update_task",
+  "tier": 2,
+  "summary": "Mark the selected task as completed.",
+  "before": {
+   "id": "88888888-8888-4888-8888-888888888888",
+   "container_id": "77777777-7777-4777-8777-777777777777",
+   "title": "Buy groceries",
+   "assigned_to": "22222222-2222-4222-8222-222222222222",
+   "status": "pending",
+   "completion_note": null,
+   "completed_at": null,
+   "completed_by": null,
+   "admin_confirmed_at": null,
+   "updated_at": "2026-11-13T12:00:00.000Z"
+  },
+  "after": {
+   "status": "completed",
+   "completion_note": "Done"
+  }
+ },
+ {
+  "id": "893ee6e9-6a1c-4502-b6d5-b9579d5374c3",
+  "tool": "create_invite",
+  "tier": 3,
+  "summary": "Create a new invite link valid for 7 days. The link is shown once after approval and cannot be shown again.",
+  "before": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "actor_member_id": "22222222-2222-4222-8222-222222222222",
+   "member_role": "admin",
+   "validity_days": 7
+  },
+  "after": {
+   "workspace_id": "33333333-3333-4333-8333-333333333333",
+   "created_by": "22222222-2222-4222-8222-222222222222",
+   "expires_in_days": 7,
+   "link_shown_once": true
+  }
+ }
+]
