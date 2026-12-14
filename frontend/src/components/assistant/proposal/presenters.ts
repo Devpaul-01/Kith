@@ -50,14 +50,37 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   delete_group: { title: 'Delete group', outcome: 'Group deleted', confirmVerb: 'delete this group' },
   create_invite: { title: 'Create invite link', outcome: 'Invite link created' },
   revoke_invite: { title: 'Revoke invite', outcome: 'Invite revoked', confirmVerb: 'revoke this invite' },
+  update_container: { title: 'Update container', outcome: 'Container updated' },
+  update_member: { title: 'Update member', outcome: 'Member updated' },
+  add_participants_batch: { title: 'Add participants', outcome: 'Participants added' },
+  update_participant: { title: 'Update participant', outcome: 'Participant updated' },
+  bulk_create_tasks: { title: 'Create tasks', outcome: 'Tasks created' },
+  set_target: { title: 'Set contribution target', outcome: 'Target set', confirmVerb: 'set this target' },
+  override_cycle: { title: 'Override cycle', outcome: 'Cycle override applied', confirmVerb: 'apply this override' },
+  override_task_status: { title: 'Override task status', outcome: 'Task status overridden', confirmVerb: 'override this task status' },
+  complete_container: { title: 'Complete container', outcome: 'Container completed', confirmVerb: 'complete this container' },
+  delete_container: { title: 'Delete container', outcome: 'Container deleted', confirmVerb: 'delete this container' },
+  remove_participant: { title: 'Remove participant', outcome: 'Participant removed', confirmVerb: 'remove this participant' },
+  delete_member: { title: 'Remove member', outcome: 'Member removed', confirmVerb: 'remove this member' },
+  delete_task: { title: 'Delete task', outcome: 'Task deleted', confirmVerb: 'delete this task' },
+  delete_milestone: { title: 'Delete milestone', outcome: 'Milestone deleted', confirmVerb: 'delete this milestone' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
   if (proposal.tool === 'update_task') {
     return proposal.after.status === 'completed' ? 'Task marked completed' : 'Task set to in progress';
   }
+  if (proposal.tool === 'override_cycle') {
+    return OVERRIDE_OUTCOMES[String(proposal.after.override_type)] ?? PROPOSAL_TOOLS.override_cycle.outcome;
+  }
   return PROPOSAL_TOOLS[proposal.tool]?.outcome ?? 'The change was made';
 }
+
+const OVERRIDE_OUTCOMES: Record<string, string> = {
+  pause_pool: 'Cycle paused',
+  skip_member: "Member's target removed from the cycle",
+  adjust_target: 'Cycle target adjusted',
+};
 
 export function confirmVerb(tool: string): string {
   return PROPOSAL_TOOLS[tool]?.confirmVerb ?? 'carry out this action';
@@ -75,7 +98,7 @@ export function humanise(key: string): string {
 const CODE_KEYS = new Set([
   'status', 'payment_method', 'relationship_category', 'event_type_category', 'container_type', 'role',
 ]);
-const DATE_KEYS = /(_date|_at|date_of_birth)$/;
+const DATE_KEYS = /(_date|_at|_start|_end|date_of_birth)$/;
 const hiddenKey = (key: string) => key === 'id' || /_id$/.test(key) || /_(by|ids)$/.test(key);
 
 const text = (value: string): CardValue => ({ kind: 'text', text: value });
@@ -120,6 +143,81 @@ function genericRows(proposal: Proposal): CardRow[] {
       return had ? change(humanise(key), key, proposal.before[key], value) : fresh(humanise(key), key, value);
     });
 }
+
+const plainText = (value: CardValue): string => (value.kind === 'text' ? value.text : `${value.amount} ${value.currency}`);
+const shown = (key: string, value: unknown): string => plainText(formatValue(key, value));
+const num = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const plural = (n: unknown, noun: string): string => `${num(n)} ${noun}${num(n) === 1 ? '' : 's'}`;
+const sentence = (parts: string[]): string => parts.join(', ');
+const objects = (value: unknown): Data[] => (Array.isArray(value) ? value.map(object) : []);
+const present = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
+const joinNames = (names: unknown[]): string => {
+  const list = names.filter((name): name is string => typeof name === 'string' && name !== '');
+  if (list.length === 0) return '—';
+  return list.length > 6 ? `${list.slice(0, 6).join(', ')} +${list.length - 6} more` : list.join(', ');
+};
+
+/** Rows share a React key (their label), so repeated labels get a suffix. */
+function uniqueLabels(rows: CardRow[]): CardRow[] {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const n = (seen.get(row.label) ?? 0) + 1;
+    seen.set(row.label, n);
+    return n === 1 ? row : { ...row, label: `${row.label} (${n})` };
+  });
+}
+
+const MAX_LIST_ROWS = 20;
+
+/** One row per field that changed, comparing the reviewed record with the proposed changes. */
+function changeRows(labels: Record<string, string>, current: Data, changes: Data, currency?: unknown): CardRow[] {
+  return Object.keys(labels)
+    .filter((key) => Object.prototype.hasOwnProperty.call(changes, key))
+    .map((key) => {
+      if (key === 'budget_target') {
+        return {
+          label: labels[key],
+          ...(present(current[key]) ? { before: money(current[key], currency) } : {}),
+          after: present(changes[key]) ? money(changes[key], currency) : text('—'),
+        };
+      }
+      return change(labels[key], key, current[key], changes[key]);
+    });
+}
+
+const CONTAINER_LABELS: Record<string, string> = {
+  name: 'Name', subtitle: 'Subtitle', description: 'Description', container_type: 'Type',
+  event_date: 'Event date', event_type: 'Event type', event_type_category: 'Event category',
+  recurrence_start: 'Recurrence starts', recurrence_end: 'Recurrence ends',
+  carry_forward_unpaid: 'Carry forward unpaid amounts', budget_target: 'Budget target',
+  public_show_names: 'Show names on the public page', enable_money: 'Money tracking', enable_tasks: 'Tasks',
+};
+const MEMBER_LABELS: Record<string, string> = {
+  display_name: 'Name', relationship_to_head: 'Relationship', relationship_category: 'Category',
+  date_of_birth: 'Date of birth', admin_notes: 'Admin notes', role: 'Role', is_proxy: 'Managed by an admin (proxy)',
+};
+const PARTICIPANT_LABELS: Record<string, string> = {
+  money_enabled: 'Takes part in money', tasks_enabled: 'Takes part in tasks', role: 'Role',
+  notes: 'Notes', exclude_from_public: 'Hidden from the public page',
+};
+const OVERRIDE_TEXT: Record<string, string> = {
+  pause_pool: 'Pause this cycle for everyone',
+  skip_member: "Remove this member's target for the cycle",
+  adjust_target: "Replace this member's target for the cycle",
+};
+const OVERRIDE_EFFECT_TEXT: Record<string, string> = {
+  cycle_skipped_member_targets_kept: 'The cycle is skipped. Member targets and contributions are kept.',
+  member_target_removed: 'The target is removed and not replaced.',
+  member_target_replaced: 'The target is replaced.',
+};
+
+const targetValue = (target: Data): CardValue | undefined =>
+  present(target.target_amount) ? money(target.target_amount, target.target_currency) : undefined;
+
+const withBefore = (row: CardRow, before: CardValue | undefined): CardRow => (before ? { ...row, before } : row);
+
+const kept = (counts: [unknown, string][]): string =>
+  sentence(counts.filter(([n]) => num(n) > 0).map(([n, noun]) => plural(n, noun))) || 'Nothing else is affected';
 
 const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
   mark_notification_read: (before) => ({
@@ -249,6 +347,278 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
       fresh('Admin notes', 'admin_notes', after.admin_notes),
     ],
   }),
+
+  update_container: (before, after) => {
+    const container = object(before.container);
+    const currency = object(after.changes).budget_currency ?? container.budget_currency ?? before.workspace_base_currency;
+    return { caption: caption(container.name), rows: changeRows(CONTAINER_LABELS, container, object(after.changes), currency) };
+  },
+  update_member: (before, after) => {
+    const member = object(before.member);
+    return { caption: caption(member.display_name), rows: changeRows(MEMBER_LABELS, member, object(after.changes)) };
+  },
+  bulk_create_tasks: (before, after) => {
+    const names = new Map(objects(before.assignees).map((a) => [a.member_id, a.display_name]));
+    const tasks = objects(after.tasks);
+    const rows = tasks.slice(0, MAX_LIST_ROWS).map((task, index) => {
+      const who = task.assigned_to ? (names.get(task.assigned_to) ?? 'Assigned') : 'Unassigned';
+      const parts = [String(task.title ?? 'Untitled task'), String(who)];
+      if (present(task.due_date)) parts.push(`due ${shown('due_date', task.due_date)}`);
+      return fresh(`Task ${index + 1}`, 'task', parts.join(' · '));
+    });
+    if (tasks.length > MAX_LIST_ROWS) rows.push(fresh('More tasks', 'count', tasks.length - MAX_LIST_ROWS));
+    return { caption: caption(before.container_name), rows: [fresh('Tasks to create', 'count', tasks.length), ...rows] };
+  },
+  add_participants_batch: (before, after) => {
+    const names = new Map(objects(before.members).map((m) => [m.workspace_member_id, m.display_name]));
+    const people = objects(after.participants);
+    const rows = people.slice(0, MAX_LIST_ROWS).map((person) => {
+      const what = [
+        person.money_enabled ? 'money' : null,
+        person.tasks_enabled ? 'tasks' : null,
+      ].filter(Boolean).join(' and ');
+      const parts = [what ? `Takes part in ${what}` : 'Listed only'];
+      if (present(person.role)) parts.push(`role: ${String(person.role)}`);
+      return fresh(String(names.get(person.workspace_member_id) ?? 'Member'), 'summary', parts.join(' · '));
+    });
+    if (people.length > MAX_LIST_ROWS) rows.push(fresh('More members', 'count', people.length - MAX_LIST_ROWS));
+    return { caption: caption(before.container_name), rows: uniqueLabels(rows) };
+  },
+  update_participant: (before, after) => {
+    const participant = object(before.participant);
+    return {
+      caption: caption(participant.display_name, before.container_name),
+      rows: changeRows(PARTICIPANT_LABELS, participant, after)
+        .filter((row) => !row.before || plainText(row.before) !== plainText(row.after)),
+    };
+  },
+  set_target: (before, after) => {
+    const current = object(before.current_target);
+    const scope = after.scope === 'recurring_base_target' ? 'The recurring base target' : "This event's target";
+    const rows: CardRow[] = [
+      withBefore({ label: 'Target', after: money(after.target_amount, after.target_currency) }, targetValue(current)),
+      present(current.due_date) || present(after.due_date)
+        ? change('Due date', 'due_date', current.due_date, after.due_date)
+        : fresh('Due date', 'due_date', after.due_date),
+      fresh('Applies to', 'scope', scope),
+    ];
+    if (num(after.existing_cycle_targets_unchanged) > 0) {
+      rows.push(fresh('Cycle targets already generated',
+        'summary', `${plural(after.existing_cycle_targets_unchanged, 'cycle target')} stay as they are`));
+    }
+    return { caption: caption(object(before.participant).display_name, before.container_name), rows };
+  },
+  override_cycle: (before, after) => {
+    const type = String(after.override_type);
+    const previous = object(after.previous_target);
+    const next = object(after.new_target);
+    const start = shown('cycle_start', after.cycle_start);
+    const end = shown('cycle_end', after.cycle_end);
+    const rows: CardRow[] = [
+      fresh('Cycle', 'summary', `Cycle ${num(after.cycle_number)} · ${start} – ${end}`),
+      fresh('Override', 'summary', OVERRIDE_TEXT[type] ?? humanise(type)),
+    ];
+    if (type !== 'pause_pool') {
+      rows.push(withBefore({ label: 'Target', after: targetValue(next) ?? text('None') }, targetValue(previous)));
+    }
+    if (after.cycle_status_before !== after.cycle_status_after) {
+      rows.push(change('Cycle status', 'status', after.cycle_status_before, after.cycle_status_after));
+    }
+    rows.push(fresh('Effect', 'summary', OVERRIDE_EFFECT_TEXT[String(after.effect)] ?? humanise(String(after.effect ?? ''))));
+    rows.push(fresh('Reason', 'reason', after.reason));
+    return {
+      caption: caption(object(before.participant).display_name, before.container_name),
+      rows,
+    };
+  },
+  override_task_status: (before, after) => {
+    const task = object(before.task);
+    const next = object(after.task);
+    const effect = object(after.effect);
+    const rows: CardRow[] = [
+      change('Status', 'status', task.status, next.status),
+      fresh('Admin confirmation', 'summary', 'Left as it is'),
+    ];
+    if (present(next.completed_at)) rows.push(fresh('Marked completed', 'completed_at', next.completed_at));
+    rows.push(fresh('Proof files', 'count', effect.proof_count));
+    return { caption: caption(task.title, object(before.container).name), rows };
+  },
+  complete_container: (before, after) => {
+    const container = object(before.container);
+    const effects = object(after.effects);
+    const left = object(effects.left_unchanged);
+    const rows: CardRow[] = [
+      change('Status', 'status', container.status ?? 'active', object(after.container).status),
+      fresh('Completed', 'completed_at', object(after.container).completed_at),
+    ];
+    const milestone = object(effects.milestone);
+    if (present(milestone.title)) rows.push(fresh('Milestone added', 'title', milestone.title));
+    const notified = num(object(effects.notification).recipient_count);
+    if (notified > 0) rows.push(fresh('Members notified', 'count', notified));
+    rows.push(fresh('Left as they are', 'summary',
+      kept([[left.open_task_count, 'open task'], [left.unsettled_entry_count, 'unsettled contribution']])));
+    return { caption: caption(container.name), rows };
+  },
+  delete_container: (before, after) => {
+    const container = object(before.container);
+    const preserved = object(object(after.effects).preserved);
+    return {
+      caption: caption(container.name),
+      rows: [
+        fresh('Removal', 'summary', 'Hidden from normal views. An admin can restore it.'),
+        fresh('Kept with it', 'summary', kept([
+          [preserved.participant_count, 'participant'], [preserved.task_count, 'task'],
+          [preserved.ledger_entry_count, 'contribution'],
+        ])),
+        fresh('Unsettled contributions', 'count', preserved.unsettled_entry_count),
+      ],
+    };
+  },
+  remove_participant: (before, after) => {
+    const participant = object(after.participant);
+    const effects = object(after.effects);
+    const gone = object(effects.deleted_with_participant);
+    const stays = object(effects.preserved);
+    return {
+      caption: caption(participant.display_name, participant.container_name),
+      rows: [
+        fresh('Removed from', 'summary', participant.container_name),
+        fresh('Also deleted', 'summary', `${kept([[gone.target_count, 'target'], [gone.carry_forward_count, 'carry-forward']])}. This cannot be undone.`),
+        fresh('Kept', 'summary', kept([[stays.unsettled_entry_count, 'unsettled contribution'], [stays.open_task_count, 'open task']])),
+        fresh('Member account', 'summary', 'Not changed'),
+      ],
+    };
+  },
+  delete_member: (before, after) => {
+    const member = object(after.member);
+    const effects = object(after.effects);
+    const stays = object(effects.preserved);
+    const rows: CardRow[] = [
+      fresh('Role', 'role', member.role),
+      fresh('Workspace access', 'summary', 'Removed'),
+      fresh('Kept', 'summary', kept([
+        [stays.participation_count, 'participation'], [stays.open_task_count, 'open task'],
+        [stays.unsettled_entry_count, 'unsettled contribution'], [stays.paid_entry_count, 'paid contribution'],
+      ])),
+    ];
+    if (num(stays.managed_proxy_count) > 0) rows.push(fresh('Proxy members they manage', 'count', stays.managed_proxy_count));
+    const notified = num(object(effects.notification).recipient_count);
+    if (notified > 0) rows.push(fresh('People notified', 'count', notified));
+    return { caption: caption(member.display_name), rows };
+  },
+  delete_task: (before, after) => {
+    const task = object(after.task);
+    const attachments = num(object(object(after.effects).attachments).attachment_count);
+    const rows: CardRow[] = [
+      fresh('Status', 'status', object(before.task).status ?? task.status),
+      fresh('Removal', 'summary', 'Hidden from task views'),
+    ];
+    if (attachments > 0) rows.push(fresh('Attachments', 'summary', `${plural(attachments, 'file')} stay in storage`));
+    return { caption: caption(task.title, task.container_name), rows };
+  },
+  delete_milestone: (before, after) => {
+    const milestone = object(after.milestone);
+    return {
+      caption: caption(milestone.title),
+      rows: [
+        fresh('Date', 'milestone_date', milestone.milestone_date),
+        fresh('Type', 'status', milestone.milestone_type),
+        fresh('Removal', 'summary', 'Hidden from the timeline and dashboard'),
+        fresh('Photos', 'summary', 'Left in place'),
+      ],
+    };
+  },
+  add_correction: (before, after) => ({
+    caption: caption(before.contributor_display_name, before.container_name),
+    rows: [
+      { label: 'Original contribution', after: money(before.original_amount, before.original_currency) },
+      { label: 'Correction', after: money(after.original_amount, after.original_currency) },
+      fresh('Note', 'note', after.note),
+      fresh('Payment method', 'payment_method', after.payment_method),
+      fresh('Status', 'status', after.status),
+    ],
+  }),
+  delete_ledger_entry: (before) => ({
+    caption: caption(before.contributor_display_name, before.container_name),
+    rows: [
+      { label: 'Amount', after: money(before.original_amount, before.original_currency) },
+      fresh('Status', 'status', before.status),
+      fresh('Note', 'note', before.note),
+      fresh('Proof records removed', 'count', objects(before.proofs).length),
+    ],
+  }),
+  delete_proof: (before, after) => ({
+    caption: caption(before.contributor_display_name, before.container_name),
+    rows: [
+      fresh('Proof file', 'name', object(after.removed_proof).name),
+      fresh('Proofs remaining', 'count', after.proofs_remaining),
+      { label: 'Contribution', after: money(before.original_amount, before.original_currency) },
+      fresh('Contribution status', 'status', after.status),
+    ],
+  }),
+  record_contribution_for_member: (before, after) => ({
+    caption: caption(before.contributor_display_name, before.container_name),
+    rows: [
+      { label: 'Amount', after: money(after.original_amount, after.original_currency) },
+      fresh('Payment method', 'payment_method', after.payment_method),
+      fresh('Note', 'note', after.note),
+      fresh('Status', 'status', after.status),
+    ],
+  }),
+  create_group: (before, after) => {
+    const names = new Map(objects(before.members).map((m) => [m.id, m.display_name]));
+    const ids = Array.isArray(after.member_ids) ? after.member_ids : [];
+    return {
+      rows: [
+        fresh('Name', 'name', after.name),
+        fresh('Description', 'description', after.description),
+        fresh('Members', 'summary', ids.length > 0 && ids.every((id) => names.has(id))
+          ? joinNames(ids.map((id) => names.get(id)))
+          : plural(after.initial_member_count, 'member')),
+      ],
+    };
+  },
+  update_group: (before, after) => {
+    const fields = Array.isArray(after.changed_fields) ? after.changed_fields.map(String) : [];
+    const next = object(after.after);
+    const labels: Record<string, string> = { name: 'Name', description: 'Description' };
+    return {
+      caption: caption(before.name),
+      rows: fields.filter((key) => labels[key]).map((key) => change(labels[key], key, before[key], next[key])),
+    };
+  },
+  add_group_members: (before, after) => {
+    const chosen = new Set(Array.isArray(after.member_ids) ? after.member_ids : []);
+    const members = objects(before.members).filter((m) => chosen.has(m.id));
+    const adding = members.filter((m) => !m.already_in_group).map((m) => m.display_name);
+    const already = members.filter((m) => m.already_in_group).map((m) => m.display_name);
+    const rows: CardRow[] = [fresh('Adding', 'summary', members.length > 0 ? joinNames(adding) : plural(after.to_add_count, 'member'))];
+    if (num(after.already_in_group_count) > 0) {
+      rows.push(fresh('Already in the group', 'summary', members.length > 0 ? joinNames(already) : plural(after.already_in_group_count, 'member')));
+    }
+    return { caption: caption(before.name), rows };
+  },
+  delete_group: (before, after) => ({
+    caption: caption(before.name),
+    rows: [
+      fresh('Memberships removed', 'count', after.memberships_at_review),
+      fresh('Members, containers and participants', 'summary', 'Not changed'),
+    ],
+  }),
+  create_invite: (_before, after) => ({
+    rows: [
+      fresh('Valid for', 'summary', plural(after.expires_in_days, 'day')),
+      fresh('Link', 'summary', 'Shown once, after you approve'),
+    ],
+  }),
+  revoke_invite: (before) => ({
+    caption: caption(before.created_by_name ? `Created by ${String(before.created_by_name)}` : undefined),
+    rows: [
+      change('Status', 'status', before.status, 'revoked'),
+      fresh('Created', 'created_at', before.created_at),
+      fresh('Expires', 'expires_at', before.expires_at),
+    ],
+  }),
 };
 
 export function presentProposal(proposal: Proposal): CardView {
@@ -256,11 +626,21 @@ export function presentProposal(proposal: Proposal): CardView {
   return build ? build(proposal.before, proposal.after) : { rows: genericRows(proposal) };
 }
 
+const MEMBER_TOOLS = new Set(['update_member', 'delete_member', 'add_group_members', 'create_group', 'delete_group', 'remove_participant']);
+const MONEY_TOOLS = new Set([
+  'add_correction', 'delete_ledger_entry', 'delete_proof', 'record_contribution_for_member',
+  'confirm_ledger_entry', 'create_ledger_entry', 'set_target', 'override_cycle', 'complete_container', 'delete_container',
+]);
+
 /** Queries to refresh once a card has executed, so other pages show the change. */
 export function invalidationKeys(tool: string, workspaceId: string): readonly (readonly unknown[])[] {
   if (tool === 'mark_notification_read' || tool === 'mark_all_notifications_read') return [KEYS.notifications()];
   if (tool === 'update_my_profile') return [KEYS.me(), KEYS.members(workspaceId)];
   if (tool === 'create_member') return [KEYS.members(workspaceId)];
+  if (MEMBER_TOOLS.has(tool)) return [KEYS.workspace(workspaceId), KEYS.members(workspaceId), KEYS.engagement(workspaceId), KEYS.notifications()];
+  if (MONEY_TOOLS.has(tool)) {
+    return [KEYS.workspace(workspaceId), KEYS.engagement(workspaceId), ['contribution', workspaceId], KEYS.notifications()];
+  }
   return [KEYS.workspace(workspaceId), KEYS.notifications()];
 }
 
