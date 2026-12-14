@@ -163,7 +163,7 @@ export default function SignupPage() {
           label="Password"
           placeholder="At least 8 characters"
           autoComplete="new-password"
-          showStrength
+          showRules
           value={pw}
           error={errors.password?.message}
           {...register('password')}

@@ -43,7 +43,7 @@ export default function ResetPasswordPage() {
     <div className="space-y-5">
       <h2 className="text-2xl font-bold text-text-primary">Set new password</h2>
       <form onSubmit={handleSubmit(d => mutate(d))} className="space-y-4">
-        <PasswordInput label="New password" placeholder="••••••••" showStrength value={pw} error={errors.password?.message} {...register('password')} />
+        <PasswordInput label="New password" placeholder="••••••••" showRules value={pw} error={errors.password?.message} {...register('password')} />
         <PasswordInput label="Confirm password" placeholder="••••••••" error={errors.confirm?.message} {...register('confirm')} />
         <Button type="submit" fullWidth loading={isPending}>Update password</Button>
       </form>

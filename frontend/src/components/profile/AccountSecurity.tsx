@@ -76,7 +76,7 @@ export function AccountSecurity() {
           <PasswordInput
             label="New Password"
             autoComplete="new-password"
-            showStrength
+            showRules
             value={watch('new_password')}
             error={errors.new_password?.message}
             {...register('new_password')}
