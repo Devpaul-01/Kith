@@ -1,0 +1,34 @@
+{
+  "defaultTimezone": "UTC",
+  "invalidStatus": 400,
+  "updateStatus": 200,
+  "dbTimezone": "Pacific/Kiritimati",
+  "convertStatus": 201,
+  "cycles": [
+    {
+      "cycle_number": 1,
+      "cycle_start": "2026-12-14",
+      "cycle_end": "2027-01-13",
+      "status": "open"
+    },
+    {
+      "cycle_number": 2,
+      "cycle_start": "2027-01-14",
+      "cycle_end": "2027-02-13",
+      "status": "upcoming"
+    },
+    {
+      "cycle_number": 3,
+      "cycle_start": "2027-02-14",
+      "cycle_end": "2027-03-13",
+      "status": "upcoming"
+    },
+    {
+      "cycle_number": 4,
+      "cycle_start": "2027-03-14",
+      "cycle_end": "2027-04-13",
+      "status": "upcoming"
+    }
+  ],
+  "dashboardStatus": 200
+}
