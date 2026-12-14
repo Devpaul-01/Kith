@@ -5,20 +5,20 @@ import { cn } from '@/utils/cn';
 const STORIES = [
   {
     name: 'Grace Adeyemi',
-    task: 'Order the cake',
-    detail: 'Your cousin volunteers to handle catering. Everyone immediately sees the assignment.',
+    task: 'Confirm the caterer',
+    detail: 'Grace owns it, with a due date. The committee can see it is under way without asking her.',
     status: 'in_progress' as const,
   },
   {
     name: 'Esther Adeyemi',
     task: 'Call relatives in Lagos',
-    detail: 'Your aunt agrees to call relatives. Once completed, everyone knows it\u2019s been taken care of.',
+    detail: 'Esther adds a completion note and an admin confirms it, so nobody makes the same calls twice.',
     status: 'completed' as const,
   },
   {
     name: 'Daniel Adeyemi',
-    task: 'Arrange decorations',
-    detail: 'Instead of being reminded repeatedly in the group chat, the task stays attached to the event until it\u2019s done.',
+    task: 'Book the canopies',
+    detail: 'It stays on the event list until it is done, and is marked overdue if the date passes.',
     status: 'pending' as const,
   },
 ];

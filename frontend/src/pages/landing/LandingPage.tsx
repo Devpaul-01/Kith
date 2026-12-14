@@ -271,7 +271,7 @@ export default function LandingPage() {
             <Reveal>
               <SectionEyebrow pillar="neutral">How it works</SectionEyebrow>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-                One shared home for everything your family coordinates.
+                One list for the work. One record for the money.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
                 A <strong className="text-text-primary">Workspace</strong> is your family. Inside it, a{' '}
@@ -293,8 +293,27 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ============ 6. TASKS ============ */}
+      <section id="features" className="px-4 py-20 sm:px-6 sm:py-28">
+        <div className="mx-auto max-w-5xl">
+          <Reveal className="mx-auto max-w-xl text-center">
+            <SectionEyebrow pillar="responsibility">Tasks</SectionEyebrow>
+            <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+              Paste your checklist. Give every task one owner.
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-text-secondary">
+              Add up to 50 tasks at once, assign them and set due dates. People attach a photo or PDF as
+              proof, an admin confirms the work is done, and overdue tasks are flagged every night.
+            </p>
+          </Reveal>
+          <Reveal delay={120} className="mt-14">
+            <TaskStoryCards />
+          </Reveal>
+        </div>
+      </section>
+
       {/* ============ 5. FINANCIAL COORDINATION ============ */}
-      <section id="features" className="bg-white px-4 py-20 sm:px-6 sm:py-28">
+      <section className="bg-white px-4 py-20 sm:px-6 sm:py-28">
         <div className="mx-auto max-w-5xl">
           <Reveal className="mx-auto max-w-xl text-center">
             <SectionEyebrow pillar="money">Coordinate family money together</SectionEyebrow>
@@ -325,25 +344,6 @@ export default function LandingPage() {
               </Reveal>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* ============ 6. RESPONSIBILITIES BEYOND MONEY ============ */}
-      <section className="px-4 py-20 sm:px-6 sm:py-28">
-        <div className="mx-auto max-w-5xl">
-          <Reveal className="mx-auto max-w-xl text-center">
-            <SectionEyebrow pillar="responsibility">Beyond money</SectionEyebrow>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-              Keep everyone aligned — even when money isn't involved.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-text-secondary">
-              Decorations, venues, phone calls, favors. Kith tracks those commitments alongside everything else
-              so nothing gets forgotten.
-            </p>
-          </Reveal>
-          <Reveal delay={120} className="mt-14">
-            <TaskStoryCards />
-          </Reveal>
         </div>
       </section>
 

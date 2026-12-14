@@ -1,4 +1,4 @@
-import { Check, Image as ImageIcon } from 'lucide-react';
+import { Check, Clock, Image as ImageIcon } from 'lucide-react';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { FamilyAvatar } from './FamilyAvatar';
 import { DEMO_CONTAINERS } from '@/constants/demoFamily';
@@ -9,9 +9,9 @@ import { DEMO_CONTAINERS } from '@/constants/demoFamily';
 // section brief.
 const CHAT_MESSAGES = [
   { from: 'Esther', text: 'Did you send that already?' },
-  { from: 'Daniel', text: 'send what 😅' },
+  { from: 'Daniel', text: 'who’s booking the canopies?' },
   { from: 'Esther', text: "Grandma's birthday money" },
-  { from: 'Grace', text: 'I thought Uncle Femi was tracking it' },
+  { from: 'Grace', text: 'I thought Uncle Femi was' },
   { from: 'Daniel', text: '[image.jpg]' },
   { from: 'Sarah', text: "That's not what I agreed to send" },
   { from: 'Esther', text: 'can someone just confirm who has paid 🙏' },
@@ -77,8 +77,8 @@ function KithMock() {
             <span className="text-text-secondary">2d ago</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 text-text-primary font-medium"><Check size={12} className="text-success" /> Sarah confirmed £300</span>
-            <span className="text-text-secondary">6d ago</span>
+            <span className="flex items-center gap-1.5 text-text-primary font-medium"><Clock size={12} className="text-warning" /> Daniel: book canopies</span>
+            <span className="text-text-secondary">In progress</span>
           </div>
         </div>
       </div>
