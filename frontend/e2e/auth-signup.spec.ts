@@ -22,7 +22,8 @@ test.describe('Signup', () => {
     await page.getByLabel('Password', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Create account' }).click();
 
-    await expect(page.getByText(/at least 8 characters/i)).toBeVisible();
+    // The live rules hint also says "At least 8 characters", so match the error itself.
+    await expect(page.getByText('Password must be at least 8 characters')).toBeVisible();
     // Should not have navigated away from signup
     await expect(page).toHaveURL(/\/signup/);
   });
