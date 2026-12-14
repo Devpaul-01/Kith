@@ -94,6 +94,7 @@ CREATE TABLE public.workspaces (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    timezone text DEFAULT 'UTC'::text NOT NULL,
     CONSTRAINT workspaces_family_type_check CHECK ((family_type = ANY (ARRAY['nuclear'::text, 'extended'::text, 'blended'::text, 'community'::text, 'association'::text, 'other'::text]))),
     CONSTRAINT workspaces_visibility_check CHECK ((visibility = ANY (ARRAY['private'::text, 'public'::text]))),
     CONSTRAINT workspaces_pkey PRIMARY KEY (id),
@@ -101,6 +102,8 @@ CREATE TABLE public.workspaces (
 );
 
 CREATE INDEX idx_workspaces_created_by ON public.workspaces USING btree (created_by);
+
+COMMENT ON COLUMN public.workspaces.timezone IS 'IANA timezone used to decide which calendar day it is for cycle open/close, payment-to-cycle linking and overdue checks. Validated by the API.';
 
 CREATE TRIGGER workspaces_updated_at BEFORE UPDATE ON public.workspaces FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
