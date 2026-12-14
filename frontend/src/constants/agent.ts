@@ -20,9 +20,17 @@ export const AGENT_LIMITS = {
 export const SELECTED_FIELDS = [
   'selected_notification_id', 'selected_contact_id', 'selected_container_id',
   'selected_task', 'selected_task_confirmation', 'selected_task_creation', 'selected_task_reassignment',
-  'selected_participant_addition', 'selected_ledger_entry',
+  'selected_task_bulk_creation', 'selected_task_status_override', 'selected_task_deletion',
+  'selected_participant_addition', 'selected_participant_additions', 'selected_participant_update',
+  'selected_participant_target', 'selected_participant_removal',
+  'selected_ledger_entry', 'selected_ledger_correction', 'selected_ledger_deletion',
+  'selected_ledger_proof', 'selected_ledger_on_behalf',
   'selected_dispute_entry', 'selected_dispute_resolution', 'selected_dispute_note',
-  'selected_container_archive',
+  'selected_container_archive', 'selected_container_update', 'selected_container_completion',
+  'selected_container_deletion', 'selected_cycle_id', 'selected_cycle_override',
+  'selected_member_update', 'selected_member_deletion', 'selected_milestone_deletion',
+  'selected_group', 'selected_group_creation', 'selected_group_members', 'selected_group_deletion',
+  'selected_invite', 'selected_invite_creation',
 ] as const;
 
 export const isSelectedField = (field: string): boolean =>

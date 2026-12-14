@@ -76,7 +76,7 @@ describe('chat request', () => {
     for (const field of ['viewed_container_id', 'selected_unknown']) {
       expect(buildChatRequest({ ...base, selection: { field, payload: 'x', title: 'x', subtitle: null } })).not.toHaveProperty(field);
     }
-    expect(SELECTED_FIELDS).toHaveLength(13);
+    expect(SELECTED_FIELDS).toHaveLength(38);
   });
 });
 
