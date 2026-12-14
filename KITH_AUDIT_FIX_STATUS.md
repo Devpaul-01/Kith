@@ -39,19 +39,19 @@ Companion to [KITH_PRODUCTION_READINESS_AUDIT.md](KITH_PRODUCTION_READINESS_AUDI
 | SEC-004 | Fixed | Peers see a whitelisted view of each other; contribution totals are self-or-admin. S3d |
 | SEC-005 | Fixed | Public invite preview returns only pool name and type. |
 | SEC-006 | Fixed (needs a deploy setting) | Stricter limits on refresh and per-account login; set `TRUST_PROXY_HOPS` to match the real proxy depth. |
-| SEC-007 | Not changed | Token still lives in `localStorage`. Moving to httpOnly cookies is a larger change. Mitigated by SEC-002 and the XSS test (script payloads render as text). |
+| SEC-007 | Fixed | The access token is now held in memory only. The browser stores just a non-secret `hasSession` flag; on load the app gets a fresh token from the httpOnly `refresh_token` cookie. Old stored tokens are dropped on first load. Cross-tab logout still works. Checked by unit tests, the PWA suite (offline keeps the session) and an e2e check that no JWT appears in web storage. |
 | SEC-008 | Fixed | 500s return a generic message and a request id. |
 | SEC-009 | Fixed | CORS allows `X-Idempotency-Key`; the ledger form sends one per attempt. S11 |
 | RISK-001 | Fixed | Admin cannot confirm their own entry when another admin exists. F10 |
 | RISK-002 | Fixed | Confirm is conditional on status; the loser gets a conflict. F9 |
 | RISK-003 | Mitigated | Limits are per account where possible; see SEC-006. |
-| RISK-004 | Not changed | Cycle boundaries still computed in UTC. Needs a workspace timezone setting. |
+| RISK-004 | Fixed (cycles, payments, dashboard) | New `workspaces.timezone` (IANA, default `UTC`, set on create from the browser, editable in settings). Cycle generation, open/close, payment-to-cycle linking and the dashboard's overdue/deadline dates use the workspace's local date. The cycle job now runs hourly so each zone flips at its own midnight. Reminder and task-overdue scans still use UTC dates. |
 | A11Y-001 | Fixed | Labels tied to Select/Input/Textarea, named icon buttons and close buttons, darker active-nav and placeholder text, keyboard-focusable scrolling region. axe: critical/serious violations 0 on dashboard, ledger, summary and the payment form (before: 2 critical + 1–3 serious on each). |
 | UX-001 | Fixed | First-run checklist; a lone admin is no longer flagged "inactive". |
 | UX-002 | Fixed (main flows) | `userMessage()` shows the server's sentence for 4xx and a friendly line for 5xx/network errors. Used on the ledger, disputes and workspace creation; other screens still use their old toasts. |
 | UX-003 | Fixed | Correction modal rewritten. |
 | UX-004 | Fixed | Reject action for pending entries; dispute outcomes. |
-| UX-005 | Not changed | Password rules still appear only on error. |
+| UX-005 | Fixed | Signup, reset-password and change-password show the three rules up front and tick them as you type. Unit tests + UI spec 06. |
 | UX-006 | Fixed | Currency explained at workspace creation and in settings. |
 | UX-007 | Fixed | Dispute list and detail show amount. |
 | UX-008, UX-009, UX-010 | Not changed | Copy-only suggestions left for a product pass. |
@@ -66,16 +66,18 @@ Also found and fixed while verifying: add-participant sent targets in a shape th
 1. `kith_lock_down_public_schema` (`migrations/002`): RLS on every table; anon/authenticated revoked; service_role granted.
 2. `kith_resolve_dispute_with_outcome` (`migrations/003`): one **new** function, `resolve_dispute_with_outcome_atomic`, `SECURITY DEFINER`, executable by `service_role` only. No existing function or table was altered.
 
-Deploy order: the DB changes are already live and additive, so the current backend keeps working; deploy this branch's backend, then the frontend. The backend needs the new function (003) for dispute resolution.
+Deploy order: the DB changes are already live and additive, so the current backend keeps working; deploy this branch's backend, then the frontend. The backend needs the new function (003) for dispute resolution and the new column (004) for workspace timezones.
 
-Advisors after the changes: only `rls_enabled_no_policy` (INFO, expected because all access goes through the service role), `function_search_path_mutable` (12 older functions, not touched), and `auth_leaked_password_protection` (a dashboard setting).
+3. `kith_workspace_timezone` (`migrations/004`): adds `workspaces.timezone text not null default 'UTC'`. Additive; existing workspaces keep UTC behaviour until an admin changes it.
+
+Advisors after migrations 002 and 003: only `rls_enabled_no_policy` (INFO, expected because all access goes through the service role), `function_search_path_mutable` (12 older functions, not touched), and `auth_leaked_password_protection` (a dashboard setting).
 
 ## Verification
 
-- Backend unit tests: 993 pass; lint clean.
-- Frontend: 371 unit tests pass; typecheck clean.
+- Backend unit tests: 1006 pass; lint clean.
+- Frontend: 382 unit tests pass; typecheck clean.
 - API probes against the running stack (before/after in `audit-evidence/api` and `audit-evidence/after-fixes/api`): security probes all OK; financial probes all OK except F7c; recurring probe all true.
-- Browser: `e2e-audit/06-regression.spec.ts` (7 checks driving the real UI and reading the database back) passes; onboarding, invites/roles, adversarial and axe specs pass. The original `02-money.spec.ts` reproduces the *old* forms and is kept as "before" evidence; it no longer applies to the current UI.
+- Browser: `e2e-audit/06-regression.spec.ts` (8 checks driving the real UI and reading the database back) passes; onboarding, invites/roles, adversarial and axe specs pass. The original `02-money.spec.ts` reproduces the *old* forms and is kept as "before" evidence; it no longer applies to the current UI.
 - Screenshots of the new behaviour: `audit-evidence/after-fixes/screenshots`.
 
 ## Not done
@@ -83,4 +85,5 @@ Advisors after the changes: only `rls_enabled_no_policy` (INFO, expected because
 - Hosted `function_search_path_mutable` hardening (12 functions).
 - Turn on leaked-password protection in the Supabase dashboard (Authentication settings).
 - The hosted schema has 26 tables vs 23 in `migrations/`; the repo migrations should be reconciled with what is live.
-- Remaining screens still using generic error toasts, password-rule hints, cycle timezone.
+- Reminder and task-overdue scans (daily, 07:00 UTC) still compare UTC dates; switch them to the workspace timezone if reminders must land at local times.
+- Remaining screens still using generic error toasts.
