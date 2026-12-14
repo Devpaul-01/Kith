@@ -150,4 +150,16 @@ test.describe('After the fixes (UI + DB)', () => {
     await expect(page.getByRole('button', { name: /Log out/ })).toBeVisible();
     await ctx.close();
   });
+  test('signup shows the password rules before anything is typed and ticks them live (UX-005)', async ({ page }) => {
+    await page.goto('/signup');
+    const rules = page.getByRole('list', { name: /password requirements/i });
+    await expect(rules).toBeVisible();
+    await expect(rules.getByRole('listitem')).toHaveCount(3);
+    await expect(rules.locator('[data-met="true"]')).toHaveCount(0);
+    await shot(page, 'AFTER-signup-password-rules-visible');
+    await page.getByLabel('Password', { exact: true }).fill('abcdefgh');
+    await expect(rules.locator('[data-met="true"]')).toHaveCount(1);
+    await page.getByLabel('Password', { exact: true }).fill('Abcdefg1');
+    await expect(rules.locator('[data-met="true"]')).toHaveCount(3);
+  });
 });
