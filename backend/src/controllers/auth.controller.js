@@ -9,7 +9,7 @@
 const { success } = require('../utils/response');
 const { sendTestPush } = require('../services/push_test.service');
 const {
-  signupSchema, loginSchema, registerSchema, forgotPasswordSchema,
+  signupSchema, loginSchema, registerSchema, forgotPasswordSchema, resendVerificationSchema,
   resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
   notificationPrefsSchema,
 } = require('../validators/auth.validator');
@@ -103,6 +103,18 @@ async function forgotPassword(req, res, next) {
     await authService.forgotPassword({ email: data.email });
     success(res, {
       message: 'If an account exists with this email, a password reset link has been sent.',
+    });
+  } catch (err) { next(err); }
+}
+
+// ── Resend verification email ─────────────────────────────────────
+
+async function resendVerification(req, res, next) {
+  try {
+    const data = resendVerificationSchema.parse(req.body);
+    await authService.resendVerification({ email: data.email });
+    success(res, {
+      message: 'If an unverified account exists with this email, a new verification link has been sent.',
     });
   } catch (err) { next(err); }
 }
@@ -306,6 +318,7 @@ module.exports = {
   logoutAllDevices,
   refreshToken,
   forgotPassword,
+  resendVerification,
   resetPassword,
   changePassword,
   getGoogleAuthUrl,

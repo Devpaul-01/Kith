@@ -258,6 +258,34 @@ describe('services/auth.service', () => {
     });
   });
 
+  describe('resendVerification', () => {
+    it('re-sends the SIGNUP confirmation email, never a password reset', async () => {
+      // Regression: the "Resend verification email" button used to call
+      // forgotPassword, so people who had just signed up received a password
+      // reset email instead of the verification link.
+      await expect(authService.resendVerification({ email: 'new@example.com' })).resolves.toBeUndefined();
+
+      expect(mockSupabaseInstance.client.auth.resend).toHaveBeenCalledWith({
+        type: 'signup',
+        email: 'new@example.com',
+        options: { emailRedirectTo: 'https://app.test.local/auth/callback' },
+      });
+      expect(mockSupabaseInstance.client.auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not reveal whether the account exists (other errors are swallowed)', async () => {
+      mockSupabaseInstance.client.auth.resend.mockResolvedValueOnce({ data: {}, error: { code: 'user_not_found', message: 'User not found', status: 400 } });
+
+      await expect(authService.resendVerification({ email: 'ghost@example.com' })).resolves.toBeUndefined();
+    });
+
+    it('surfaces the email send rate limit as a 429 so the person knows to wait', async () => {
+      mockSupabaseInstance.client.auth.resend.mockResolvedValueOnce({ data: {}, error: { code: 'over_email_send_rate_limit', message: 'rate limited', status: 429 } });
+
+      await expect(authService.resendVerification({ email: 'new@example.com' })).rejects.toMatchObject({ statusCode: 429, code: 'RATE_LIMITED' });
+    });
+  });
+
   describe('isRecoverySession / resetPassword', () => {
     it('isRecoverySession: true for a JWT with amr containing recovery', () => {
       const token = mintTestJWT('user-1', { amr: [{ method: 'recovery', timestamp: 123 }] });

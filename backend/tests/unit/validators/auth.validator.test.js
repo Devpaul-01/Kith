@@ -4,6 +4,7 @@ const {
   loginSchema,
   registerSchema,
   forgotPasswordSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
   changePasswordSchema,
   updateProfileSchema,
@@ -109,6 +110,17 @@ describe('validators/auth.validator', () => {
 
     it('rejects a malformed email', () => {
       expect(() => forgotPasswordSchema.parse({ email: 'nope' })).toThrow(ZodError);
+    });
+  });
+
+  describe('resendVerificationSchema', () => {
+    it('accepts a valid email', () => {
+      expect(() => resendVerificationSchema.parse({ email: 'a@b.com' })).not.toThrow();
+    });
+
+    it('rejects a malformed or missing email', () => {
+      expect(() => resendVerificationSchema.parse({ email: 'nope' })).toThrow(ZodError);
+      expect(() => resendVerificationSchema.parse({})).toThrow(ZodError);
     });
   });
 

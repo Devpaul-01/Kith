@@ -264,6 +264,31 @@ describe('auth.routes.js — /v1/auth', () => {
     });
   });
 
+  // ── POST /v1/auth/resend-verification ───────────────────────────
+  describe('POST /v1/auth/resend-verification', () => {
+    it('re-sends the signup verification email (not a password reset) and returns a generic 200', async () => {
+      installAuthSpy(supabaseAdmin);
+      const resendSpy = jest.spyOn(supabaseAuth.auth, 'resend').mockResolvedValue({ data: {}, error: null });
+      const resetSpy = jest.spyOn(supabaseAuth.auth, 'resetPasswordForEmail');
+
+      const res = await request(app).post('/v1/auth/resend-verification').send({ email: 'new-user@example.test' });
+
+      expect(res.status).toBe(200);
+      expect(resendSpy).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email: 'new-user@example.test' }));
+      expect(resetSpy).not.toHaveBeenCalled();
+    });
+
+    it('malformed email -> 400 before any Supabase Auth call', async () => {
+      installAuthSpy(supabaseAdmin);
+      const resendSpy = jest.spyOn(supabaseAuth.auth, 'resend');
+
+      const res = await request(app).post('/v1/auth/resend-verification').send({ email: 'not-an-email' });
+
+      expect(res.status).toBe(400);
+      expect(resendSpy).not.toHaveBeenCalled();
+    });
+  });
+
   // ── POST /v1/auth/forgot-password ───────────────────────────────
   describe('POST /v1/auth/forgot-password', () => {
     it('always returns the same generic 200 message, for both a real and a nonexistent email (anti user-enumeration)', async () => {

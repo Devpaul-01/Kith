@@ -10,6 +10,7 @@ router.post('/signup', authLimiter, ctrl.signup);
 router.post('/login', authLimiter, accountLimiter, ctrl.login);
 router.post('/refresh', refreshLimiter, ctrl.refreshToken);
 router.post('/forgot-password', authLimiter, accountLimiter, ctrl.forgotPassword);
+router.post('/resend-verification', authLimiter, accountLimiter, ctrl.resendVerification);
 router.get('/google/url', ctrl.getGoogleAuthUrl);
 router.post('/google/callback', authLimiter, ctrl.googleCallback);
 router.post('/verify-email', authLimiter, ctrl.verifyEmail);

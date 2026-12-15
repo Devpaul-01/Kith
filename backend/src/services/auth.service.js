@@ -261,6 +261,34 @@ async function forgotPassword({ email }) {
   });
 }
 
+// ── Resend verification email ─────────────────────────────────────
+//
+// Sends the signup confirmation email again. This is deliberately separate
+// from forgotPassword: that one sends a password-reset email, which is the
+// wrong message for someone who has not confirmed their address yet.
+//
+// Like forgotPassword it never reveals whether an account exists, so every
+// outcome looks the same to the caller. The one exception is Supabase's own
+// send rate limit, which is surfaced as a 429 so the person knows to wait
+// instead of waiting for an email that will not arrive.
+
+async function resendVerification({ email }) {
+  const client = getAuthClient();
+
+  const { error } = await client.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: `${process.env.FRONTEND_URL}/auth/callback` },
+  });
+
+  if (!error) return;
+
+  const mapped = mapSupabaseAuthError(error);
+  if (mapped.statusCode === 429) throw mapped;
+
+  logger.warn('Resend verification email did not send', { code: error.code, status: error.status });
+}
+
 // ── Reset password (recovery-link flow only) ────────────────────────
 //
 // Checks the JWT's `amr` (Authentication Methods Reference) claim for a
@@ -701,6 +729,7 @@ module.exports = {
   logout,
   logoutAllDevices,
   forgotPassword,
+  resendVerification,
   resetPassword,
   changePassword,
   getGoogleAuthUrl,

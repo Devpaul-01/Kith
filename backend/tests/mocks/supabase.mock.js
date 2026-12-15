@@ -147,6 +147,7 @@ function mockSupabase() {
       signUp: jest.fn(() => Promise.resolve({ data: {}, error: null })),
       refreshSession: jest.fn(() => Promise.resolve({ data: {}, error: null })),
       resetPasswordForEmail: jest.fn(() => Promise.resolve({ data: {}, error: null })),
+      resend: jest.fn(() => Promise.resolve({ data: {}, error: null })),
       verifyOtp: jest.fn(() => Promise.resolve({ data: {}, error: null })),
       exchangeCodeForSession: jest.fn(() => Promise.resolve({ data: {}, error: null })),
       admin: {

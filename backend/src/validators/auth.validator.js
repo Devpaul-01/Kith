@@ -38,6 +38,11 @@ const forgotPasswordSchema = z.object({
   email: z.string().email('Invalid email address'),
 });
 
+// ── Resend signup verification email ──────────────────────────────
+const resendVerificationSchema = z.object({
+  email: z.string().email('Invalid email address'),
+});
+
 // ── Reset password (requires auth — recovery JWT) ─────────────────
 const resetPasswordSchema = z.object({
   password: z
@@ -114,6 +119,7 @@ module.exports = {
   loginSchema,
   registerSchema,
   forgotPasswordSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
   changePasswordSchema,
   updateProfileSchema,
