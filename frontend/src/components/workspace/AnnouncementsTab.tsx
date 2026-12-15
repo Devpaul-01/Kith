@@ -59,7 +59,11 @@ export function AnnouncementsTab({ onSend, isSending }: AnnouncementsTabProps) {
           <label className="text-xs font-medium text-text-secondary">Send to (optional)</label>
           <select
             className="text-sm border border-border rounded-xl px-3 py-2 focus:outline-none bg-white w-full"
-            {...register('target_role')}
+            // "Everyone" is the empty option. The schema only accepts 'admin' | 'member'
+            // or undefined, so an empty string must be turned into undefined here —
+            // otherwise validation fails on a field with no error message and the
+            // form silently refuses to submit.
+            {...register('target_role', { setValueAs: (v: string) => (v === '' ? undefined : v) })}
           >
             <option value="">Everyone</option>
             <option value="admin">Admins only</option>
