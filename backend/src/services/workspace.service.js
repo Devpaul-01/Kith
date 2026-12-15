@@ -250,8 +250,13 @@ async function announceToWorkspace({ workspaceId, title, body, target_role, acto
     type:          'admin_announcement',
     workspaceId,
     recipientIds,
-    referenceType: 'workspace',
-    referenceId:   workspaceId,
+    // notifications.reference_type only allows container, ledger_entry, dispute,
+    // task, milestone and member. 'workspace' is not one of them, so passing it
+    // made every insert fail (and be swallowed per recipient) while this
+    // endpoint still reported success. The workspace is already stored in
+    // notifications.workspace_id, so no reference is needed.
+    referenceType: null,
+    referenceId:   null,
     variables:     { title, body },
   });
 

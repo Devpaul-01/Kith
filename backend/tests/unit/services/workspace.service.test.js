@@ -340,6 +340,26 @@ describe('services/workspace.service', () => {
       ).rejects.toBeInstanceOf(ValidationError);
     });
 
+    it('only uses a reference_type the notifications table accepts (regression: "workspace" failed the CHECK constraint, so no recipient was ever notified)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1' }], error: null });
+
+      await workspaceService.announceToWorkspace({
+        workspaceId: WORKSPACE_ID, title: 'Hi', body: 'Body', target_role: undefined, actorCtx: ACTOR_CTX,
+      });
+
+      // Read the allowed values straight from the schema so this fails if the
+      // service and the database ever disagree again.
+      const schema = require('fs').readFileSync(require('path').join(__dirname, '../../../../migrations/001_schema.sql'), 'utf8');
+      const check = schema.match(/notifications_reference_type_check CHECK \(\(reference_type = ANY \(ARRAY\[([^\]]*)\]/);
+      expect(check).not.toBeNull();
+      const allowed = [...check[1].matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+      expect(allowed.length).toBeGreaterThan(0);
+
+      const { referenceType, referenceId } = notification.send.mock.calls[0][0];
+      if (referenceType !== null) expect(allowed).toContain(referenceType);
+      expect(referenceType === null).toBe(referenceId === null);
+    });
+
     it('zero matching recipients -> { sent_count: 0 }, notification.send NOT called', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
