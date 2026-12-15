@@ -10,6 +10,7 @@
 // the CSV export from drifting out of sync.
 
 const { supabaseAdmin } = require('../config/supabase');
+const { describeAuditDetails } = require('../constants/audit-actions');
 
 function applyAuditLogFilters(query, { action, actor_member_id, from, to }) {
   if (action)          query = query.eq('action', action);
@@ -20,13 +21,14 @@ function applyAuditLogFilters(query, { action, actor_member_id, from, to }) {
 }
 
 /**
- * Paginated audit log for a workspace, with actor display names resolved.
+ * Paginated audit log for a workspace, with actor display names resolved and
+ * metadata rendered as readable `details` (no raw ids, IPs or user agents).
  * @returns {Promise<{entries: Array, count: number, page: number, perPage: number}>}
  */
 async function getAuditLog({ workspaceId, filters, page, perPage, offset }) {
   let query = supabaseAdmin
     .from('audit_log')
-    .select('*, actor_member:workspace_members!actor_member_id(display_name)', { count: 'exact' })
+    .select('id, action, target_type, metadata, created_at, actor_member:workspace_members!actor_member_id(display_name)', { count: 'exact' })
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: false })
     .range(offset, offset + perPage - 1);
@@ -36,10 +38,17 @@ async function getAuditLog({ workspaceId, filters, page, perPage, offset }) {
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
 
+  // Explicit allowlist of response fields. The row also holds ip_address,
+  // user_agent, actor ids and raw target ids; none of those belong in the
+  // Activities page payload, and metadata is turned into readable details
+  // instead of being sent as raw JSON.
   const entries = (data || []).map((e) => ({
-    ...e,
-    actor_name:   e.actor_member?.display_name || 'System',
-    actor_member: undefined,
+    id:          e.id,
+    action:      e.action,
+    target_type: e.target_type,
+    actor_name:  e.actor_member?.display_name || 'System',
+    details:     describeAuditDetails(e.metadata),
+    created_at:  e.created_at,
   }));
 
   return { entries, count: count || 0, page, perPage };

@@ -38,6 +38,44 @@ describe('services/audit_log.service', () => {
       expect(result.entries[0].actor_member).toBeUndefined();
     });
 
+    it('selects explicit columns (no select-star) so ip_address, user_agent and actor ids are never fetched', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null, count: 0 });
+
+      await getAuditLog({ workspaceId: WORKSPACE_ID, filters: {}, page: 1, perPage: 20, offset: 0 });
+
+      const selectCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'select');
+      expect(selectCall.args[0]).not.toContain('*');
+      expect(selectCall.args[0]).not.toMatch(/ip_address|user_agent|actor_user_id|target_id/);
+    });
+
+    it('returns readable details instead of raw metadata, and strips ids / ip / user agent from each entry', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [{
+          id: 'a1', action: 'ledger.corrected', target_type: 'ledger_entry',
+          target_id: 't1', actor_user_id: 'u1', actor_member_id: 'm1',
+          ip_address: '1.2.3.4', user_agent: 'UA', created_at: '2026-01-01',
+          metadata: { correction_entry_id: 'abc', previous_amount: 5000, corrected_amount: 7000 },
+          actor_member: { display_name: 'Bob' },
+        }],
+        error: null,
+        count: 1,
+      });
+
+      const { entries } = await getAuditLog({ workspaceId: WORKSPACE_ID, filters: {}, page: 1, perPage: 20, offset: 0 });
+
+      expect(entries[0]).toEqual({
+        id: 'a1',
+        action: 'ledger.corrected',
+        target_type: 'ledger_entry',
+        actor_name: 'Bob',
+        details: [
+          { label: 'Previous amount', value: '5000' },
+          { label: 'Corrected amount', value: '7000' },
+        ],
+        created_at: '2026-01-01',
+      });
+    });
+
     it('applies action/actor_member_id/from/to filters when provided', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null, count: 0 });
 
