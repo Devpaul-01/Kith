@@ -49,11 +49,18 @@ function fail(stage, code, message, extra = {}) {
   return { ok: false, stage, code, message, ...extra };
 }
 
+const MAX_DELAY_SECONDS = 30;
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
- * @param {{ userId: string }} args
+ * @param {{ userId: string, delaySeconds?: number, sleep?: (ms: number) => Promise<void> }} args
+ *   delaySeconds: wait this long (after the checks, before sending) so the
+ *   tester can switch away from Kith. An open, visible Kith window gets an
+ *   in-app alert instead of a system notification, so a test sent while you
+ *   are looking at the app doesn't show what a real background push does.
  * @returns {Promise<{ ok: true, platform: string } | { ok: false, stage: string, code: string, message: string }>}
  */
-async function sendTestPush({ userId }) {
+async function sendTestPush({ userId, delaySeconds = 0, sleep = defaultSleep }) {
   const messaging = getMessaging();
   if (!messaging) {
     return fail(
@@ -75,6 +82,9 @@ async function sendTestPush({ userId }) {
   if (!user.push_token) {
     return fail('registration', 'no-device-token', 'No device is registered for push. Turn push off and on again in your profile on the device you want to use.');
   }
+
+  const wait = Math.min(Math.max(Math.trunc(Number(delaySeconds)) || 0, 0), MAX_DELAY_SECONDS);
+  if (wait > 0) await sleep(wait * 1000);
 
   try {
     const messageId = await messaging.send({
@@ -102,4 +112,4 @@ async function sendTestPush({ userId }) {
   }
 }
 
-module.exports = { sendTestPush };
+module.exports = { sendTestPush, MAX_DELAY_SECONDS };

@@ -66,6 +66,33 @@ describe('services/push_test.service — sendTestPush', () => {
       notification: expect.objectContaining({ title: 'Kith test notification' }),
       webpush: { notification: { icon: '/icons/icon-192.png' } },
     }));
+    // The message must carry a body, or the device shows an empty notification.
+    expect(send.mock.calls[0][0].notification.body).toBeTruthy();
+  });
+
+  it('delay: checks first, waits, then sends (so you can leave the app in between)', async () => {
+    const order = [];
+    const sleep = jest.fn(async () => { order.push('sleep'); });
+    db.mockNextResponse(userRow());
+    send.mockImplementation(async () => { order.push('send'); return 'id'; });
+
+    await sendTestPush({ userId: 'u1', delaySeconds: 10, sleep });
+
+    expect(sleep).toHaveBeenCalledWith(10_000);
+    expect(order).toEqual(['sleep', 'send']);
+  });
+
+  it('delay: does not wait when the setup is broken, and is capped at 30 seconds', async () => {
+    const sleep = jest.fn(async () => {});
+    getMessaging.mockReturnValue(null);
+    await sendTestPush({ userId: 'u1', delaySeconds: 10, sleep });
+    expect(sleep).not.toHaveBeenCalled();
+
+    getMessaging.mockReturnValue({ send });
+    send.mockResolvedValue('id');
+    db.mockNextResponse(userRow());
+    await sendTestPush({ userId: 'u1', delaySeconds: 9999, sleep });
+    expect(sleep).toHaveBeenCalledWith(30_000);
   });
 
   it('dead token -> stage fcm, token cleared for that user and that exact token', async () => {

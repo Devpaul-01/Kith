@@ -266,7 +266,7 @@ async function registerPushToken(req, res, next) {
 // Always 200: a failed test is the *answer* (ok:false + stage/code/message), not an API error.
 async function sendTestPushNotification(req, res, next) {
   try {
-    success(res, await sendTestPush({ userId: req.user.id }));
+    success(res, await sendTestPush({ userId: req.user.id, delaySeconds: req.body?.delay_seconds }));
   } catch (err) { next(err); }
 }
 
