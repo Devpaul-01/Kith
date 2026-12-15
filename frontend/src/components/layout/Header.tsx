@@ -11,6 +11,7 @@ import { InviteModal } from '@/components/workspace/InviteModal';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 
 export function Header() {
   const { toggleSidebar, toggleNotificationDrawer } = useUIStore();
@@ -34,6 +35,9 @@ export function Header() {
         </div>
         
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {/* Shown only while Kith isn't installed */}
+          <InstallAppButton compact variant="ghost" className="px-2 sm:px-3" />
+
           {/* Search Button */}
           <button
             onClick={() => setShowSearchModal(true)}

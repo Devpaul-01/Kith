@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { RootLayout } from '@/components/layout/RootLayout';
 
 const Load = () => (
   <div className="flex h-screen items-center justify-center">
@@ -83,8 +84,10 @@ const LandingPage = lazy(() => import('@/pages/landing/LandingPage'));
 
 export const router = createBrowserRouter([
   // One pathless wrapper so every route shares a friendly error screen (offline / outdated
-  // chunk / unexpected error) instead of React Router's default stack-trace page.
+  // chunk / unexpected error) instead of React Router's default stack-trace page, and the
+  // app-wide PWA notices (RootLayout).
   {
+    element: <RootLayout />,
     errorElement: <RouteError />,
     children: [
   // ── 1. LANDING PAGE (public, no layout) ──

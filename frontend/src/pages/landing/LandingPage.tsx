@@ -28,6 +28,7 @@ import { CycleAnimation } from '@/components/landing/CycleAnimation';
 import { ActivityTimeline } from '@/components/landing/ActivityTimeline';
 import { TaskStoryCards } from '@/components/landing/TaskStoryCards';
 import { ScreenshotFrame } from '@/components/landing/ScreenshotFrame';
+import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 
 const SCREENSHOTS = {
   dashboard: '/assets/landing/kith-dashboard-overview.png',
@@ -90,6 +91,7 @@ function NavBar({ mobileOpen, setMobileOpen }: { mobileOpen: boolean; setMobileO
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
+          <InstallAppButton />
           <Link to="/login" className="text-sm font-semibold text-text-secondary hover:text-text-primary transition-colors px-3 py-2">
             Log in
           </Link>
@@ -124,6 +126,7 @@ function NavBar({ mobileOpen, setMobileOpen }: { mobileOpen: boolean; setMobileO
             ))}
           </nav>
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
+            <InstallAppButton fullWidth />
             <Link to="/login" className="rounded-xl px-3 py-2.5 text-center text-sm font-semibold text-text-primary hover:bg-surface-page">
               Log in
             </Link>
