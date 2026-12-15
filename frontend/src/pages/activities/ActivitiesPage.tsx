@@ -21,13 +21,16 @@ import {
 } from 'lucide-react';
 import showToast from '@/lib/toast';
 
+interface AuditDetail {
+  label: string;
+  value: string;
+}
+
 interface AuditEntry {
   id: string;
   action: string;
   actor_name: string;
-  target_type: string;
-  target_id: string;
-  metadata: Record<string, unknown>;
+  details: AuditDetail[];
   created_at: string;
 }
 
@@ -274,15 +277,15 @@ export default function ActivitiesPage() {
                   <p className="text-sm text-text-secondary mt-1">
                     by <span className="font-medium text-text-primary">{entry.actor_name}</span>
                   </p>
-                  {entry.metadata && Object.keys(entry.metadata).length > 0 && (
-                    <div className="mt-2 text-xs text-text-secondary bg-surface-alt rounded-lg p-2">
-                      <details>
-                        <summary className="cursor-pointer">Details</summary>
-                        <pre className="mt-2 text-xs overflow-x-auto">
-                          {JSON.stringify(entry.metadata, null, 2)}
-                        </pre>
-                      </details>
-                    </div>
+                  {entry.details?.length > 0 && (
+                    <dl className="mt-2 text-xs bg-surface-alt rounded-lg p-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                      {entry.details.map((d) => (
+                        <div key={d.label} className="contents">
+                          <dt className="text-text-secondary">{d.label}</dt>
+                          <dd className="text-text-primary break-words">{d.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   )}
                   <p className="text-xs text-text-secondary mt-2">
                     {formatDate(entry.created_at)}

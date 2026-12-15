@@ -269,9 +269,6 @@ export interface AuditEntry {
   actor_name: string;
   description: string;
   created_at: string;
-  target_type?: string;
-  target_id?: string;
-  metadata?: Record<string, unknown>;
 }
 
 export interface RecurringPool{
