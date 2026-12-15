@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   resolvePushTarget, toPushUrl, isPushNavigateMessage, PUSH_NAVIGATE_MESSAGE, NOTIFICATIONS_PATH,
 } from './pushRoute';
+import { resolveNotificationLink } from '@/utils/notificationLink';
 
 const UUID = '3f9c1c0e-8a55-4d7e-9b5c-0d1f2a3b4c5d';
 const WS = '7a1b2c3d-1111-4222-8333-444455556666';
@@ -10,6 +11,34 @@ describe('pwa/pushRoute — resolvePushTarget', () => {
   it('routes container notifications to the container', () => {
     expect(resolvePushTarget({ reference_type: 'container', reference_id: UUID, workspace_id: WS }))
       .toEqual({ path: `/app/containers/${UUID}`, workspaceId: WS });
+  });
+
+  it('opens the tasks page for task notifications, like the in-app list', () => {
+    for (const type of ['task_assigned', 'task_overdue', 'task_completed', 'task_confirmed']) {
+      expect(resolvePushTarget({ type, reference_type: 'container', reference_id: UUID, workspace_id: WS }))
+        .toEqual({ path: `/app/containers/${UUID}/tasks`, workspaceId: WS });
+    }
+  });
+
+  it('opens the ledger for contribution notifications, like the in-app list', () => {
+    for (const type of ['contribution_submitted', 'contribution_confirmed', 'contribution_rejected', 'contribution_disputed']) {
+      expect(resolvePushTarget({ type, reference_type: 'container', reference_id: UUID }).path)
+        .toBe(`/app/containers/${UUID}/ledger`);
+    }
+  });
+
+  it('keeps the container page for other types, and for pushes sent before type existed', () => {
+    expect(resolvePushTarget({ type: 'container_completed', reference_type: 'container', reference_id: UUID }).path)
+      .toBe(`/app/containers/${UUID}`);
+    expect(resolvePushTarget({ type: '', reference_type: 'container', reference_id: UUID }).path).toBe(`/app/containers/${UUID}`);
+    expect(resolvePushTarget({ reference_type: 'container', reference_id: UUID }).path).toBe(`/app/containers/${UUID}`);
+  });
+
+  it('push and in-app links agree for every container notification type', () => {
+    for (const type of ['task_assigned', 'task_overdue', 'contribution_confirmed', 'payment_reminder', 'cycle_closing_soon', 'container_completed']) {
+      expect(resolvePushTarget({ type, reference_type: 'container', reference_id: UUID }).path)
+        .toBe(resolveNotificationLink({ type, reference_type: 'container', reference_id: UUID } as never));
+    }
   });
 
   it('routes dispute and member notifications', () => {

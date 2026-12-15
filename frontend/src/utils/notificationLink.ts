@@ -1,4 +1,5 @@
 import type { Notification } from '@/types/models';
+import { containerPath } from '@/pwa/pushRoute';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -23,9 +24,7 @@ export function resolveNotificationLink(n: Pick<Notification, 'type' | 'referenc
   switch (n.reference_type) {
     case 'container': {
       if (!id) return DASHBOARD_PATH;
-      if (n.type.startsWith('task_')) return `/app/containers/${id}/tasks`;
-      if (n.type.startsWith('contribution_')) return `/app/containers/${id}/ledger`;
-      return `/app/containers/${id}`;
+      return containerPath(id, n.type);
     }
     case 'dispute':
       return id ? `/app/disputes/${id}` : DASHBOARD_PATH;
