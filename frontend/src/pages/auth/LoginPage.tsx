@@ -15,6 +15,7 @@ import { useState } from 'react';
 import type { ApiError } from '@/types/api';
 import type { User, Membership } from '@/types/models';
 import { authService } from '@/services/auth.service';
+import { takePendingInvitePath } from '@/utils/pendingInvite';
 
 const schema = z.object({ email: z.string().email('Invalid email'), password: z.string().min(1, 'Required') });
 type Form = z.infer<typeof schema>;
@@ -41,18 +42,18 @@ export default function LoginPage() {
       setSession(d.access_token, d.expires_in);
       setDbUser(d.user, d.memberships);
 
-      const pendingInviteToken = localStorage.getItem('pendingInviteToken');
-      if (pendingInviteToken) {
-        localStorage.removeItem('pendingInviteToken');
-        nav(`/invite/${pendingInviteToken}`);
-      }
-
       if (!d.user) {
         // This happens when email confirmation is ON and user hasn't verified email
         // Or when there's an issue with the user profile
         showToast.error('Unable to load profile. Please contact support.');
         return;
       }
+
+      // Resume the invite they opened before signing in. Without the return the
+      // workspace redirects below would run as well, and the last navigation wins.
+      const pendingInvite = takePendingInvitePath();
+      if (pendingInvite) { nav(pendingInvite); return; }
+
       if (d.memberships.length === 0) { nav('/workspace/create'); return; }
       if (d.memberships.length === 1) { setActive(d.memberships[0].workspace_id); nav('/app/dashboard'); return; }
       nav('/workspace/select');
