@@ -18,7 +18,9 @@ const schema = z.object({
 type Form = z.infer<typeof schema>;
 
 interface AnnouncementsTabProps {
-  onSend: (payload: Form) => void;
+  // `onSuccess` must run only once the announcement was actually sent, so a
+  // failed send leaves the admin's text in place to retry.
+  onSend: (payload: Form, options: { onSuccess: () => void }) => void;
   isSending: boolean;
 }
 
@@ -39,7 +41,7 @@ export function AnnouncementsTab({ onSend, isSending }: AnnouncementsTabProps) {
       </p>
 
       <form
-        onSubmit={handleSubmit((d) => { onSend(d); reset(); })}
+        onSubmit={handleSubmit((d) => onSend(d, { onSuccess: () => reset() }))}
         className="space-y-4"
       >
         <Input

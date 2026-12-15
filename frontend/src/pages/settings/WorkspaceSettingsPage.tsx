@@ -163,7 +163,7 @@ export default function WorkspaceSettingsPage() {
 
       {activeTab === 'announcements' && isAdmin && (
         <AnnouncementsTab
-          onSend={(payload) => announceMutation.mutate(payload)}
+          onSend={(payload, options) => announceMutation.mutate(payload, options)}
           isSending={announceMutation.isPending}
         />
       )}

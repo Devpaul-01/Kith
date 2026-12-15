@@ -39,3 +39,22 @@ describe('<AnnouncementsTab />', () => {
     expect(onSend.mock.calls[0][0].target_role).toBe('admin');
   });
 });
+
+describe('<AnnouncementsTab /> clearing the form', () => {
+  it('keeps what was typed until the send succeeds', async () => {
+    let succeed: () => void = () => {};
+    const onSend = vi.fn((_payload, options: { onSuccess: () => void }) => { succeed = options.onSuccess; });
+    render(<AnnouncementsTab onSend={onSend} isSending={false} />);
+
+    await fillAndSend();
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+
+    // Request not confirmed yet (or it failed): the text must still be there.
+    expect(screen.getByLabelText(/title/i)).toHaveValue('Rent due this Friday');
+    expect(screen.getByLabelText(/message/i)).toHaveValue('Please pay before Friday.');
+
+    succeed();
+    await waitFor(() => expect(screen.getByLabelText(/title/i)).toHaveValue(''));
+    expect(screen.getByLabelText(/message/i)).toHaveValue('');
+  });
+});
