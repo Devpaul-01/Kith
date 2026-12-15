@@ -203,6 +203,26 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
       x-rate-limit: "5 requests / minute / IP"
 
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Re-send the signup verification email
+      security: []
+      description: Sends the signup confirmation email again (not a password reset). Returns 200 with the same message whether or not the email exists or is already verified (prevents account enumeration). The email provider's own send rate limit is returned as 429.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgotPasswordRequest' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: '#/components/schemas/MessageResponse' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+      x-rate-limit: "5 requests / minute / IP, 10 / 15 minutes / email"
+
   /auth/google/url:
     get:
       tags: [Auth]

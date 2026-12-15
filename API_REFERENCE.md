@@ -163,7 +163,7 @@ returns a different, non-standard validation error shape
 
 | Limiter | Scope | Limit | Applies to |
 |---|---|---|---|
-| `authLimiter` | per IP | 5 / minute | signup, login, refresh, forgot-password, google/callback, verify-email |
+| `authLimiter` | per IP | 5 / minute | signup, login, refresh, forgot-password, resend-verification, google/callback, verify-email |
 | `inviteLimiter` | per user | 10 / hour | invite acceptance (both current and legacy paths) |
 | `uploadLimiter` | per user | 20 / hour | every `.../upload-url` endpoint |
 | `publicLookupLimiter` | per IP | 30 / minute | invite preview, public container view |
@@ -217,6 +217,7 @@ account.
 | POST | `/auth/login` | Public | Log in |
 | POST | `/auth/refresh` | Cookie | Rotate access token via refresh cookie |
 | POST | `/auth/forgot-password` | Public | Send password-reset email |
+| POST | `/auth/resend-verification` | Public | Re-send the signup verification email |
 | GET | `/auth/google/url` | Public | Get Google OAuth redirect URL |
 | POST | `/auth/google/callback` | Public | Exchange OAuth code for a session |
 | POST | `/auth/verify-email` | Public | Verify email via OTP token |
