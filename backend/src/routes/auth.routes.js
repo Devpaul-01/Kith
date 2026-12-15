@@ -2,7 +2,7 @@
 const router = require('express').Router();
 const ctrl   = require('../controllers/auth.controller');
 const { requireAuth, loadDbUser } = require('../middleware/auth');
-const { authLimiter, refreshLimiter, accountLimiter, uploadLimiter } = require('../middleware/rateLimiter');
+const { authLimiter, refreshLimiter, accountLimiter, uploadLimiter, pushTestLimiter } = require('../middleware/rateLimiter');
 
 // ── Public (no JWT required) ──────────────────────────────────────
 
@@ -30,6 +30,7 @@ router.post('/contacts',                 requireAuth, loadDbUser, ctrl.upsertCon
 router.delete('/contacts/:contactId',    requireAuth, loadDbUser, ctrl.deleteContact);
 router.post('/push-token', requireAuth, loadDbUser, ctrl.registerPushToken);
 router.delete('/push-token', requireAuth, loadDbUser, ctrl.unregisterPushToken);
+router.post('/push-test', requireAuth, loadDbUser, pushTestLimiter, ctrl.sendTestPushNotification);
 router.patch('/notification-preferences', requireAuth, loadDbUser, ctrl.updateNotificationPrefs);
 router.post('/data-export', requireAuth, loadDbUser, ctrl.requestDataExport);
 

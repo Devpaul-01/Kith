@@ -16,7 +16,7 @@ jest.mock('../../../src/utils/logger', () => ({
 }));
 
 const { deliverNotification } = require('../../../src/services/notification_delivery.service');
-const { __mockMessagingSend } = require('../../mocks/firebase.mock');
+const { __mockMessagingSend, __setMessaging } = require('../../mocks/firebase.mock');
 const { __mockEmailsSend } = require('../../mocks/resend.mock');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
@@ -54,6 +54,7 @@ describe('services/notification_delivery.service — deliverNotification', () =>
 
       const skipUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.status === 'skipped');
       expect(skipUpdate).toBeDefined();
+      expect(skipUpdate.args[0].error_message).toMatch(/^push-disabled/); // the reason is recorded, not silent
       expect(__mockMessagingSend).not.toHaveBeenCalled();
     });
 
@@ -67,6 +68,24 @@ describe('services/notification_delivery.service — deliverNotification', () =>
 
       const skipUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.status === 'skipped');
       expect(skipUpdate).toBeDefined();
+    });
+
+    it('Firebase not configured on the worker -> skipped WITH the reason recorded and logged', async () => {
+      __setMessaging(null);
+      try {
+        mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
+        mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });
+        mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+        mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+        await deliverNotification(baseJob);
+
+        const skipUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.status === 'skipped');
+        expect(skipUpdate.args[0].error_message).toMatch(/^firebase-not-configured.*FIREBASE_SERVICE_ACCOUNT/);
+        expect(require('../../../src/utils/logger').warn).toHaveBeenCalledWith('Push skipped', expect.objectContaining({ reason: expect.stringContaining('firebase-not-configured') }));
+      } finally {
+        __setMessaging(undefined);
+      }
     });
 
     it('PUSH TOKEN ROTATION: job\'s push_token no longer matches user\'s current token -> "skipped"', async () => {

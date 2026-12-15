@@ -7,6 +7,7 @@
 // here since cookie transport is an HTTP concern, not a business rule.
 
 const { success } = require('../utils/response');
+const { sendTestPush } = require('../services/push_test.service');
 const {
   signupSchema, loginSchema, registerSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
@@ -262,6 +263,13 @@ async function registerPushToken(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// Always 200: a failed test is the *answer* (ok:false + stage/code/message), not an API error.
+async function sendTestPushNotification(req, res, next) {
+  try {
+    success(res, await sendTestPush({ userId: req.user.id }));
+  } catch (err) { next(err); }
+}
+
 async function unregisterPushToken(req, res, next) {
   try {
     const data = unregisterPushTokenSchema.parse(req.body);
@@ -310,6 +318,7 @@ module.exports = {
   updateContacts,
   registerPushToken,
   unregisterPushToken,
+  sendTestPushNotification,
   updateNotificationPrefs,
   requestDataExport,
   getUserContacts,

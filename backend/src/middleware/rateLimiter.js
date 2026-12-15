@@ -148,6 +148,15 @@ const userGeneralLimiter = createLimiter(
   { keyGenerator: perUserKey }
 );
 
+// Test-notification button: it makes a real FCM call, so keep it to a handful per minute per user.
+const pushTestLimiter = createLimiter(
+  'rl:push-test:',
+  60 * 1000,
+  5,
+  'Too many test notifications. Wait a minute and try again.',
+  { keyGenerator: perUserKey }
+);
+
 module.exports = {
   authLimiter,
   refreshLimiter,
@@ -157,4 +166,5 @@ module.exports = {
   publicLookupLimiter,
   generalLimiter,
   userGeneralLimiter,
+  pushTestLimiter,
 };

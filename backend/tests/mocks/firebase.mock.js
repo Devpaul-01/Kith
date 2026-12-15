@@ -23,8 +23,11 @@ function getFirebaseApp() {
   return { name: 'mock-firebase-app' };
 }
 
+// Lets a test simulate a backend with no Firebase credentials (getMessaging() -> null).
+let messagingOverride;
+
 function getMessaging() {
-  return mockMessaging;
+  return messagingOverride === undefined ? mockMessaging : messagingOverride;
 }
 
 module.exports = {
@@ -32,5 +35,6 @@ module.exports = {
   getMessaging,
   // Exposed for test assertions / resetting.
   __mockMessagingSend: mockMessagingSend,
-  __resetFirebaseMock: () => mockMessagingSend.mockClear(),
+  __setMessaging: (value) => { messagingOverride = value; },
+  __resetFirebaseMock: () => { mockMessagingSend.mockClear(); messagingOverride = undefined; },
 };

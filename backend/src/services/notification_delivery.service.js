@@ -66,7 +66,14 @@ async function deliverNotification(jobData) {
     if (channel === 'push') {
       const messaging = getMessaging();
       if (!messaging || !push_token || !push_enabled) {
-        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped' }).eq('id', delivery_id);
+        // Say why. A bare 'skipped' is indistinguishable from "working as
+        // intended", which is how a missing FIREBASE_SERVICE_ACCOUNT on the
+        // worker can hide for weeks.
+        const reason = !messaging ? 'firebase-not-configured: FIREBASE_SERVICE_ACCOUNT missing or invalid on the worker'
+          : !push_enabled ? 'push-disabled: user has push turned off'
+          : 'no-device-token: user has no registered device';
+        logger.warn('Push skipped', { delivery_id, notification_id, reason });
+        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: reason }).eq('id', delivery_id);
         return;
       }
 
@@ -74,7 +81,7 @@ async function deliverNotification(jobData) {
       if (recipient_user_id) {
         const { data: user } = await supabaseAdmin.from('users').select('push_token').eq('id', recipient_user_id).single();
         if (user?.push_token !== push_token) {
-          await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped' }).eq('id', delivery_id);
+          await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: 'token-rotated: device token changed after this was queued' }).eq('id', delivery_id);
           return;
         }
       }
