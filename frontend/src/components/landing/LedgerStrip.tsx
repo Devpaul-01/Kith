@@ -31,7 +31,7 @@ const ROWS: Row[] = [
   { name: 'Aunt Grace', initials: 'AG', colorClass: 'bg-purple-100 text-purple-700', container: "Mom's 60th Birthday", amount: 150, currency: 'GBP', status: 'confirmed' },
   { name: 'Kwame O.', initials: 'KO', colorClass: 'bg-blue-100 text-blue-700', container: 'Monthly Family Support Fund', amount: 200, currency: 'GHS', status: 'confirmed' },
   { name: 'Uncle Femi', initials: 'UF', colorClass: 'bg-orange-100 text-orange-700', container: "Dad's Care Fund", amount: 75, currency: 'USD', status: 'proof_uploaded' },
-  { name: 'Wanjiru M.', initials: 'WM', colorClass: 'bg-green-100 text-green-700', container: 'Susu Rotation — July', amount: 12000, currency: 'KES', status: 'pending' },
+  { name: 'Wanjiru M.', initials: 'WM', colorClass: 'bg-green-100 text-green-700', container: 'Year-end Dues', amount: 12000, currency: 'KES', status: 'pending' },
   { name: 'Chidi A.', initials: 'CA', colorClass: 'bg-pink-100 text-pink-700', container: 'Wedding Fund — Ada & Tobi', amount: 300, currency: 'NGN', status: 'confirmed' },
   { name: 'Grandma Ngozi', initials: 'GN', colorClass: 'bg-blue-100 text-blue-700', container: "Mom's 60th Birthday", amount: 50, currency: 'GBP', status: 'confirmed' },
   { name: 'Esi B.', initials: 'EB', colorClass: 'bg-purple-100 text-purple-700', container: 'Monthly Family Support Fund', amount: 200, currency: 'GHS', status: 'proof_uploaded' },

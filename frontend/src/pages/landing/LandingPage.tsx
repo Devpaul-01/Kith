@@ -54,21 +54,21 @@ const USE_CASES = [
 
 const TOOL_COMPARISON = [
   { title: 'Messaging apps', desc: 'Great for conversations. Not great for tracking commitments over time.' },
-  { title: 'Spreadsheets', desc: 'Great for calculations. Not great for involving an entire family.' },
+  { title: 'Spreadsheets', desc: 'Great for calculations. Not great for involving a whole family or committee.' },
   { title: 'Notes', desc: 'Great for personal reminders. Not great for shared coordination.' },
-  { title: 'Kith', desc: 'Designed specifically for families working together, not teams or businesses.', highlight: true },
+  { title: 'Kith', desc: 'For a chair, secretary or eldest sibling: tasks and money together, for committees with no paid staff.', highlight: true },
 ];
 
 const MONEY_CARDS = [
-  { title: 'Shared contribution progress', desc: 'Everyone sees how close the family is to reaching the goal.' },
-  { title: 'Transparent history', desc: "Every contribution becomes part of the family's shared record." },
-  { title: 'Payment confirmation', desc: 'Members submit proof of payment so everyone stays informed.' },
+  { title: 'Shared contribution progress', desc: 'See how close the group is to reaching the goal.' },
+  { title: 'Transparent history', desc: "Every contribution becomes part of a shared record." },
+  { title: 'Payment confirmation', desc: 'Members attach proof of payment and an admin confirms it.' },
   { title: 'A page you can share outside the family', desc: 'Generate a public link for an event or fund so extended relatives and friends can see progress toward the goal — you choose whether contributor names are shown.' },
 ];
 
 const TRUST_POINTS = [
   { icon: History, title: 'Contribution History', description: "Every contribution becomes part of a running record — who gave, when, and what it was for. Nobody has to ask, and nobody has to remember." },
-  { icon: Users, title: 'Shared Activity', description: "Everyone in the family sees the same updates as they happen, so no one is left wondering what they missed." },
+  { icon: Users, title: 'Shared Activity', description: "Admins and members work from the same live record, each seeing what their role allows." },
   { icon: ClipboardCheck, title: 'Clear Responsibilities', description: "Every task has an owner and a status, so it's always obvious what's done and what still needs attention." },
   { icon: Archive, title: 'Organized Records', description: "Receipts, notes, and updates stay attached to the event they belong to, instead of buried in a chat thread from months ago. Admins can review — and export — a full audit log of every change." },
 ];
@@ -217,11 +217,11 @@ export default function LandingPage() {
           <Reveal className="mx-auto max-w-xl text-center">
             <SectionEyebrow pillar="neutral">The Problem</SectionEyebrow>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-              Family coordination shouldn't depend on memory and group chats.
+              Running an event shouldn’t depend on memory and group chats.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-text-secondary">
               Someone reminds relatives about contributions. Someone tracks who's paid. Someone answers the
-              same question twice. Not because families don't care — because they were never given the right tools.
+              same question twice. Not because people don’t care, but because they were never given the right tools.
             </p>
           </Reveal>
           <Reveal delay={120} className="mt-14">
@@ -236,10 +236,10 @@ export default function LandingPage() {
           <Reveal className="mx-auto max-w-xl text-center">
             <SectionEyebrow pillar="neutral">A different kind of tool</SectionEyebrow>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-              The problem isn't your family. It's the tools.
+              The problem isn’t your people. It’s the tools.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-text-secondary">
-              Messaging apps are great for conversations. Spreadsheets are great for calculations. But families
+              Messaging apps are great for conversations. Spreadsheets are great for calculations. But families and committees
               don't just communicate — they coordinate, and that takes structure.
             </p>
           </Reveal>
@@ -274,14 +274,14 @@ export default function LandingPage() {
                 One list for the work. One record for the money.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
-                A <strong className="text-text-primary">Workspace</strong> is your family. Inside it, a{' '}
+                A <strong className="text-text-primary">Workspace</strong> is your family or committee. Inside it, a{' '}
                 <strong className="text-text-primary">Container</strong> is whatever you're coordinating. Inside
                 that, the <strong className="text-text-primary">Ledger</strong> is the honest record of every
                 contribution. Nothing floats outside this structure.
               </p>
               <Link to="/signup" className="mt-7 inline-flex">
                 <Button className="group">
-                  Set up your family
+                  Set up your workspace
                   <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
                 </Button>
               </Link>
@@ -316,13 +316,13 @@ export default function LandingPage() {
       <section className="bg-white px-4 py-20 sm:px-6 sm:py-28">
         <div className="mx-auto max-w-5xl">
           <Reveal className="mx-auto max-w-xl text-center">
-            <SectionEyebrow pillar="money">Coordinate family money together</SectionEyebrow>
+            <SectionEyebrow pillar="money">Money, recorded together</SectionEyebrow>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-              Everyone always knows where things stand.
+              Know where the money stands.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-text-secondary">
-              Contribution progress, remaining balance, who's paid, upcoming deadlines — visible to everyone,
-              all the time. No more guessing. No more repeated questions.
+              Admins see who has paid, what is outstanding and what is due next. Members see their own
+              entries and the overall progress. Kith records the money and never touches it.
             </p>
           </Reveal>
           <Reveal delay={120} className="mt-14">
@@ -354,7 +354,7 @@ export default function LandingPage() {
             <Reveal>
               <SectionEyebrow pillar="money">Some commitments never end</SectionEyebrow>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-                Some family commitments happen every month. Kith remembers them for you.
+                Some commitments come round every month. Kith remembers them for you.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
                 Monthly healthcare support. Education funds. Community obligations. Instead of recreating
@@ -385,10 +385,10 @@ export default function LandingPage() {
             <Reveal>
               <SectionEyebrow pillar="responsibility">Inclusion</SectionEyebrow>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-                Because every family member deserves to be included.
+                Include people who never open the app.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
-                Not everyone in the family wants an account. Grandma Ruth has never opened the app once — but a
+                Not everyone wants an account. Grandma Ruth has never opened the app once — but a
                 trusted family member can act on her behalf, fully audited, so she's still part of every
                 celebration and every fund.
               </p>
@@ -413,11 +413,11 @@ export default function LandingPage() {
             <Reveal className="order-1 lg:order-2">
               <SectionEyebrow pillar="trust">Shared history</SectionEyebrow>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-                A shared history your family can always come back to.
+                A shared history you can always come back to.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
                 Birthdays become anniversaries. Healthcare support continues for years. Kith keeps everything
-                organized so your family always knows what happened, when, and who was involved.
+                organized so you always know what happened, when, and who was involved.
               </p>
             </Reveal>
           </div>
@@ -453,11 +453,11 @@ export default function LandingPage() {
             <Reveal>
               <SectionEyebrow pillar="money">Quiet automation</SectionEyebrow>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-                The little things happen automatically, so your family doesn't have to remember everything.
+                The little things happen automatically, so nobody has to remember everything.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-text-secondary">
                 Imagine your family contributes toward your parents' monthly healthcare. Nobody has to remember
-                to recreate the contribution every month — Kith keeps the process moving, and your family
+                to recreate the contribution every month — Kith keeps the process moving, and everyone
                 simply continues supporting each other.
               </p>
             </Reveal>
@@ -510,9 +510,9 @@ export default function LandingPage() {
                 When someone questions a contribution, it becomes a resolved record — not a WhatsApp argument.
               </h3>
               <p className="mt-4 text-base leading-relaxed text-slate-300">
-                Anyone can raise a dispute directly against a ledger entry. Every admin is notified immediately,
+                A contributor can raise a dispute on their own ledger entry. Every admin is notified immediately,
                 notes get added as the conversation develops, and a resolution — with a reason attached —
-                becomes part of the family's permanent record. Nothing is quietly deleted or edited away.
+                becomes part of the permanent record. Nothing is quietly deleted or edited away.
               </p>
             </Reveal>
             <Reveal delay={120}>
@@ -541,16 +541,16 @@ export default function LandingPage() {
       <section className="px-4 py-20 sm:px-6 sm:py-28">
         <Reveal className="mx-auto max-w-4xl overflow-hidden rounded-3xl bg-primary px-6 py-14 text-center shadow-card-hover sm:px-16">
           <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            Your family already works together.
+            Who’s doing what, and who has paid?
             <br className="hidden sm:block" />
-            Kith simply makes it easier.
+            Answer both from one place.
           </h2>
           <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-blue-100">
-            Stop relying on scattered messages, forgotten reminders, and outdated spreadsheets. Start organizing with confidence.
+            Bring your checklist and member list, and set up your next burial, wedding, reunion or project.
           </p>
           <Link to="/signup" className="mt-8 inline-flex">
             <Button size="lg" className="!bg-white !text-primary hover:!bg-blue-50 group">
-              Create Your Family Workspace
+              Create your workspace
               <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
             </Button>
           </Link>
@@ -573,7 +573,7 @@ export default function LandingPage() {
           </nav>
           <p className="text-xs text-text-secondary">Questions? kithnoreply@gmail.com</p>
         </div>
-        <p className="mt-6 text-center text-xs text-text-secondary">© {new Date().getFullYear()} Kith. Built for families.</p>
+        <p className="mt-6 text-center text-xs text-text-secondary">© {new Date().getFullYear()} Kith. Built for families and committees.</p>
       </footer>
     </div>
   );
