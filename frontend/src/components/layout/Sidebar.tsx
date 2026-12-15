@@ -12,16 +12,19 @@ import {
   X,
   Building2,
   Activity,  // ← Add this import for Activities
+  LogOut,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useUIStore } from '@/store/uiStore';
+import { useLogout } from '@/hooks/useLogout';
 
 export function Sidebar() {
   const isAdmin = useIsAdmin();
   const { workspace } = useWorkspace();
   const { sidebarOpen, setSidebarOpen } = useUIStore();
+  const { logout, isLoggingOut } = useLogout();
 
   const links = [
     { to: '/app/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
@@ -96,6 +99,18 @@ export function Sidebar() {
             </NavLink>
           ))}
         </nav>
+
+        <div className="border-t border-border p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          <button
+            type="button"
+            onClick={logout}
+            disabled={isLoggingOut}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-red-50 hover:text-danger disabled:opacity-50"
+          >
+            <LogOut size={18} />
+            {isLoggingOut ? 'Logging out…' : 'Log out'}
+          </button>
+        </div>
       </aside>
     </>
   );

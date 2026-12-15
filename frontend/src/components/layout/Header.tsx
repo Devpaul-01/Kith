@@ -1,5 +1,5 @@
 // components/layout/Header.tsx
-import { Menu, Bell, LogOut, UserPlus, Search } from 'lucide-react';
+import { Menu, Bell, UserPlus, Search } from 'lucide-react';
 import { useUIStore } from '@/store/uiStore';
 import { useNotificationCount } from '@/hooks/useNotifications';
 import { Avatar } from '@/components/ui/Avatar';
@@ -9,12 +9,8 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { InviteModal } from '@/components/workspace/InviteModal';
 import { GlobalSearchModal } from './GlobalSearchModal';
-import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
-import { authService } from '@/services/auth.service';
-import showToast from '@/lib/toast';
-import { useMutation } from '@tanstack/react-query';
 
 export function Header() {
   const { toggleSidebar, toggleNotificationDrawer } = useUIStore();
@@ -22,32 +18,10 @@ export function Header() {
   const user = useDbUser();
   const nav = useNavigate();
   const isAdmin = useIsAdmin();
-  const { clear: clearAuth } = useAuthStore();
-  const { clear: clearWorkspace } = useWorkspaceStore();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   
   const count = (data as { unread_count?: number })?.unread_count ?? 0;
-
-  // Logout mutation
-  const logoutMutation = useMutation({
-    mutationFn: () => authService.logout(),
-    onSuccess: () => {
-      clearAuth();
-      clearWorkspace();
-      nav('/login');
-    },
-    onError: () => {
-      // Even if logout fails, clear local state
-      clearAuth();
-      clearWorkspace();
-      nav('/login');
-    },
-  });
-
-  const handleLogout = () => {
-    logoutMutation.mutate();
-  };
 
   return (
     <>
@@ -106,18 +80,6 @@ export function Header() {
             <span className="hidden sm:block text-sm font-medium text-text-primary max-w-[120px] truncate">
               {user?.full_name}
             </span>
-          </button>
-
-          {/* Logout Button */}
-          <button
-            onClick={handleLogout}
-            disabled={logoutMutation.isPending}
-            // On phones the header is full; Log out is in Settings (profile button).
-            className="hidden sm:block p-2 rounded-xl hover:bg-red-50 text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
-            title="Logout"
-            aria-label="Log out"
-          >
-            <LogOut size={20} />
           </button>
         </div>
       </header>
