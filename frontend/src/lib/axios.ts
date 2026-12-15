@@ -12,7 +12,7 @@ function devLog(label: string, details: Record<string, unknown>): void {
 }
 
 /** Public auth endpoints where a 401 means "bad credentials", not "session expired". */
-const CREDENTIAL_ENDPOINT = /^\/v1\/auth\/(login|signup|refresh|forgot-password|verify-email|google\/)/;
+const CREDENTIAL_ENDPOINT = /^\/v1\/auth\/(login|signup|refresh|forgot-password|resend-verification|verify-email|google\/)/;
 const isCredentialEndpoint = (url?: string) => CREDENTIAL_ENDPOINT.test(url ?? '');
 
 const target = (c?: { baseURL?: string; url?: string }) => `${c?.baseURL ?? ''}${c?.url ?? ''}`;

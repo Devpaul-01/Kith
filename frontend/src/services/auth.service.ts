@@ -15,6 +15,7 @@ export const authService={
   logout: async () => { await releasePushToken(); return api.post('/v1/auth/logout').then(r => r.data); },
   logoutAllDevices: async () => { await releasePushToken(); return api.post('/v1/auth/logout-all-devices').then(r => r.data); },
   forgotPassword:(email:string)=>api.post('/v1/auth/forgot-password',{email}).then(r=>r.data),
+  resendVerification:(email:string)=>api.post('/v1/auth/resend-verification',{email}).then(r=>r.data),
   resetPassword:(password:string)=>api.post('/v1/auth/reset-password',{password}).then(r=>r.data),
   changePassword:(p:{current_password:string;new_password:string})=>api.post('/v1/auth/change-password',p).then(r=>r.data),
   getGoogleUrl:(redirectTo?:string)=>{const p=redirectTo?`?redirect_to=${encodeURIComponent(redirectTo)}`:'';return api.get(`/v1/auth/google/url${p}`).then(r=>r.data);},
