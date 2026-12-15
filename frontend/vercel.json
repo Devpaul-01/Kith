@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/v1/:path*",
+      "destination": "https://kith-production-a48ae8d8.up.railway.app/v1/:path*"
+    },
+    {
       "source": "/((?!assets/|icons/|splash/|sw\\.js|firebase-messaging-sw\\.js|manifest\\.webmanifest|offline\\.html|favicon\\.svg).*)",
       "destination": "/index.html"
     }
