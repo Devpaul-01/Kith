@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '@/store/workspaceStore';
 import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
 import type { User, Membership } from '@/types/models';
+import { takePendingInvitePath } from '@/utils/pendingInvite';
 
 export default function CallbackPage() {
   const nav = useNavigate();
@@ -52,6 +53,10 @@ export default function CallbackPage() {
         await authService.register();
         const { user, memberships } = await authService.getMe() as { user: User; memberships: Membership[] };
         setDbUser(user, memberships);
+        // An invite opened before signing in comes first, whatever workspaces they already have.
+        // This page is also where the email confirmation link lands.
+        const pendingInvite = takePendingInvitePath();
+        if (pendingInvite) { nav(pendingInvite); return; }
         if (!memberships || memberships.length === 0) { nav('/workspace/create'); return; }
         if (memberships.length === 1) { setActive(memberships[0].workspace_id); nav('/app/dashboard'); return; }
         nav('/workspace/select');
