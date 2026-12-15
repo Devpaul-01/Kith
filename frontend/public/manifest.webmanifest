@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Kith",
   "short_name": "Kith",
-  "description": "Track shared money and contributions for your family and community.",
+  "description": "Tasks and contributions for family and committee events, in one record.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/app/dashboard?source=pwa",
