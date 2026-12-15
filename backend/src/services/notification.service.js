@@ -133,6 +133,7 @@ async function _sendToRecipient({ type, workspaceId, recipientId, title, body, r
           notification_id:      notificationId,
           delivery_id:          deliveryId,
           channel,
+          type,
           recipient_user_id:    user?.id,
           push_token:           user?.push_token,
           push_token_platform:  user?.push_token_platform,

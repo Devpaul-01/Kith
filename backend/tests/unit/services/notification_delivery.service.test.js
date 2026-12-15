@@ -97,6 +97,34 @@ describe('services/notification_delivery.service — deliverNotification', () =>
       expect(deliveredUpdate).toBeDefined();
     });
 
+    it('includes the notification type in the push data so the client can open the right sub-page', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { push_token: 'tok-1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await deliverNotification({ ...baseJob, type: 'task_assigned', reference_type: 'container', reference_id: 'c1' });
+
+      expect(__mockMessagingSend).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ type: 'task_assigned', reference_type: 'container', reference_id: 'c1' }),
+      }));
+    });
+
+    it('sends an empty type for a job queued before type was added (all data values must be strings)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { push_token: 'tok-1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await deliverNotification(baseJob);
+
+      expect(__mockMessagingSend).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ type: '' }),
+      }));
+    });
+
     it('web platform includes webpush notification config', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { status: 'pending' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: { retry_count: 0 }, error: null });

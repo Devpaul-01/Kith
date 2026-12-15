@@ -41,7 +41,7 @@ function isDeadTokenError(err) {
 
 async function deliverNotification(jobData) {
   const {
-    notification_id, delivery_id, channel,
+    notification_id, delivery_id, channel, type,
     recipient_user_id, push_token, push_token_platform, push_enabled,
     email, email_digest_enabled, title, body, reference_type, reference_id, workspace_id,
   } = jobData;
@@ -83,6 +83,9 @@ async function deliverNotification(jobData) {
         token: push_token,
         notification: { title, body },
         data: {
+          // `type` lets the client pick the sub-page (tasks vs ledger) exactly as
+          // the in-app notification list does; see frontend utils/notificationLink.
+          type:           type           || '',
           reference_type: reference_type || '',
           reference_id:   reference_id   || '',
           workspace_id:   workspace_id   || '',

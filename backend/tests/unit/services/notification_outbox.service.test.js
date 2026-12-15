@@ -43,7 +43,7 @@ describe('services/notification_outbox.service — runNotificationOutboxScan', (
       data: [{
         id: 'delivery-1', channel: 'push', notification_id: 'notif-1',
         notifications: {
-          id: 'notif-1', title: 'Hi', body: 'Body', workspace_id: 'ws-1', reference_type: 'task', reference_id: 't1',
+          id: 'notif-1', type: 'task_assigned', title: 'Hi', body: 'Body', workspace_id: 'ws-1', reference_type: 'task', reference_id: 't1',
           workspace_members: { is_proxy: false, users: [{ id: 'user-1', push_token: 'tok', push_enabled: true }] },
         },
       }],
@@ -53,7 +53,7 @@ describe('services/notification_outbox.service — runNotificationOutboxScan', (
 
     await runNotificationOutboxScan();
 
-    expect(queueAddMock).toHaveBeenCalledWith('deliver-push', expect.objectContaining({ recipient_user_id: 'user-1', push_token: 'tok' }), expect.any(Object));
+    expect(queueAddMock).toHaveBeenCalledWith('deliver-push', expect.objectContaining({ recipient_user_id: 'user-1', push_token: 'tok', type: 'task_assigned' }), expect.any(Object));
   });
 
   it('re-enqueues a stale delivery with the BARE-OBJECT users shape', async () => {

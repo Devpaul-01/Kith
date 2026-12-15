@@ -133,6 +133,28 @@ describe('services/notification.service', () => {
       ).resolves.toBeUndefined();
     });
 
+    it('queues external deliveries with the notification type so push clicks can pick the sub-page', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: { id: 'm1', is_proxy: false, users: { id: 'u1', push_token: 'tok', push_token_platform: 'web', push_enabled: true, email: 'a@b.com', email_digest_enabled: true } },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'notif-1' }, error: null }); // notification upsert
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'delivery-1' }, error: null }); // in_app insert
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });                 // in_app -> delivered
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'delivery-2' }, error: null }); // push insert
+
+      await send({
+        type: 'task_assigned', workspaceId: 'ws-1', recipientIds: ['m1'],
+        referenceType: 'container', referenceId: 'c1', variables: { actor: 'Bob', task_title: 'X' },
+      });
+
+      expect(queueAddMock).toHaveBeenCalledWith(
+        'deliver-push',
+        expect.objectContaining({ type: 'task_assigned', reference_type: 'container', reference_id: 'c1' }),
+        expect.any(Object),
+      );
+    });
+
     it('dedup hit (upsert returns no row) -> no delivery rows created', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'm1', is_proxy: false, users: {} }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // upsert: dedup hit, ignoreDuplicates -> no row returned

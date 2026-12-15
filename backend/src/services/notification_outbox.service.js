@@ -22,7 +22,7 @@ async function runNotificationOutboxScan() {
       id, channel,
       notification_id,
       notifications(
-        id, title, body, workspace_id, reference_type, reference_id,
+        id, type, title, body, workspace_id, reference_type, reference_id,
         recipient_id,
         workspace_members!recipient_id(
           is_proxy,
@@ -58,6 +58,7 @@ async function runNotificationOutboxScan() {
           notification_id:      delivery.notification_id,
           delivery_id:          delivery.id,
           channel:              delivery.channel,
+          type:                 notif.type,
           recipient_user_id:    user?.id,
           push_token:           user?.push_token,
           push_token_platform:  user?.push_token_platform,
