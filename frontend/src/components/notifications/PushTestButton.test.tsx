@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { api } = vi.hoisted(() => ({ api: { sendTestPush: vi.fn() } }));
-vi.mock('@/services/auth.service', () => ({ authService: { sendTestPush: () => api.sendTestPush() } }));
+vi.mock('@/services/auth.service', () => ({ authService: { sendTestPush: (...args: unknown[]) => api.sendTestPush(...args) } }));
 
 import { PushTestButton } from './PushTestButton';
 
@@ -34,6 +34,28 @@ describe('<PushTestButton />', () => {
     const status = await screen.findByRole('status');
     expect(status).toHaveTextContent(/no Firebase credentials/);
     expect(status).toHaveTextContent('server_config: server-not-configured');
+  });
+
+  it('"Send in 10 seconds" asks the server to delay, and tells you to leave the app', async () => {
+    let resolve!: (v: unknown) => void;
+    api.sendTestPush.mockReturnValue(new Promise((r) => { resolve = r; }));
+    render(<PushTestButton />);
+
+    await userEvent.click(screen.getByRole('button', { name: /send in 10 seconds/i }));
+
+    expect(api.sendTestPush).toHaveBeenCalledWith(10);
+    expect(screen.getByText(/switch to your home screen/i)).toBeInTheDocument();
+
+    resolve({ ok: true, platform: 'web' });
+    expect(await screen.findByText(/sent\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/switch to your home screen/i)).toBeNull();
+  });
+
+  it('the immediate test sends no delay', async () => {
+    api.sendTestPush.mockResolvedValue({ ok: true, platform: 'web' });
+    render(<PushTestButton />);
+    await click();
+    expect(api.sendTestPush).toHaveBeenCalledWith(0);
   });
 
   it('network failure: says so plainly instead of staying silent', async () => {
