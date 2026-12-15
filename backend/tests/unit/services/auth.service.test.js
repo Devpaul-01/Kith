@@ -340,6 +340,12 @@ describe('services/auth.service', () => {
 
       expect(result.url).toContain(encodeURIComponent('https://app.test.local/custom'));
     });
+
+    it('getGoogleAuthUrl always asks Google to show the account chooser', async () => {
+      const result = await authService.getGoogleAuthUrl({ requestedRedirect: undefined, requestIp: '1.2.3.4' });
+
+      expect(new URL(result.url).searchParams.get('prompt')).toBe('select_account');
+    });
   });
 
   describe('googleCallback', () => {

@@ -348,6 +348,10 @@ async function getGoogleAuthUrl({ requestedRedirect, requestIp }) {
   const url = new URL(`${process.env.SUPABASE_URL}/auth/v1/authorize`);
   url.searchParams.set('provider', 'google');
   url.searchParams.set('redirect_to', redirectTo);
+  // Without this, Google silently reuses whichever account the browser is
+  // already signed into, so after logging out the user is signed straight back
+  // in and never gets to choose (or switch) accounts.
+  url.searchParams.set('prompt', 'select_account');
 
   return { url: url.toString(), provider: 'google' };
 }
