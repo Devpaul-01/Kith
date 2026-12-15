@@ -13,7 +13,7 @@ import showToast from '@/lib/toast';
 import { getErrorMessage } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
 import type { User, Membership } from '@/types/models';
-import { invitePath, takePendingInvitePath } from '@/utils/pendingInvite';
+import { invitePath, savePendingInvite, takePendingInvitePath } from '@/utils/pendingInvite';
 
 // Mirrors the backend signupSchema exactly
 const schema = z.object({
@@ -79,6 +79,10 @@ export default function SignupPage() {
         }
         return;
       }
+
+      // Email confirmation is on: the link in their email opens /auth/callback, which
+      // resumes the invite from this saved token. Keep one that came in on the signup link.
+      if (inviteToken) savePendingInvite(inviteToken);
 
       nav('/signup/verify-email', { state: { email: variables.email } });
     },
