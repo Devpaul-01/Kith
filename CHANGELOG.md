@@ -8,6 +8,17 @@ does not follow a dated release cadence.
 
 ## Security
 
+- **The admin Activities page no longer receives raw database ids, IP
+  addresses or user agents.** `getAuditLog` selects explicit columns
+  instead of `*` and returns readable `details` label/value pairs
+  (identifier-shaped keys and UUID values are dropped) in place of raw
+  `metadata` JSON. The CSV export is unchanged and remains the full
+  forensic record.
+- **The dashboard's Recent Activity is limited for non-admin members** to
+  a short allowlist of actions (`MEMBER_VISIBLE_ACTIONS`), and no longer
+  sends target ids, actor ids or raw metadata to anyone. Admins still see
+  every action. New audit actions are admin-only until added to the
+  allowlist.
 - **Bull Board admin dashboard IP allowlisting uses exact-match or real
   (IPv4-only) CIDR matching** rather than substring matching, so an
   allowlisted `1.2.3.4` cannot inadvertently match an unrelated IP like

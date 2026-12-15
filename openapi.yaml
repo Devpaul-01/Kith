@@ -3565,18 +3565,27 @@ components:
         created_at: { type: string, format: date-time }
     AuditLogEntry:
       type: object
+      description: "One row of the admin audit log. Raw ids, IP addresses and user agents are not returned (they remain in the CSV export)."
       properties:
         id: { type: string, format: uuid }
-        workspace_id: { type: string, format: uuid }
-        actor_user_id: { type: string, format: uuid, nullable: true }
-        actor_member_id: { type: string, format: uuid, nullable: true }
-        actor_name: { type: string, description: "Resolved display name, or 'System' for automated actions" }
         action: { type: string, example: container.created }
         target_type: { type: string, nullable: true }
-        target_id: { type: string, format: uuid, nullable: true }
-        metadata: { type: object, nullable: true }
-        ip_address: { type: string, nullable: true }
-        user_agent: { type: string, nullable: true }
+        actor_name: { type: string, description: "Resolved display name, or 'System' for automated actions" }
+        details:
+          type: array
+          description: "Readable label/value pairs derived from the entry's metadata. Identifier-shaped keys and UUID values are omitted."
+          items:
+            type: object
+            properties:
+              label: { type: string, example: Previous amount }
+              value: { type: string, example: "5000" }
+        created_at: { type: string, format: date-time }
+    DashboardActivityEntry:
+      type: object
+      properties:
+        action: { type: string, example: container.created }
+        actor_name: { type: string, description: "Resolved display name, or 'System' for automated actions" }
+        description: { type: string, description: "Human-readable summary, e.g. 'created a container'" }
         created_at: { type: string, format: date-time }
     SearchResult:
       type: object
@@ -4173,12 +4182,8 @@ components:
                   recorded_by_name: { type: string, nullable: true }
         recent_activity:
           type: array
-          items:
-            allOf:
-              - $ref: '#/components/schemas/AuditLogEntry'
-              - type: object
-                properties:
-                  description: { type: string, description: "Human-readable summary, e.g. 'created a container'" }
+          description: "Ten most recent entries. Admins see every action; members only see a short allowlist (container created/completed, contribution confirmed, announcement sent, member joined, task completed)."
+          items: { $ref: '#/components/schemas/DashboardActivityEntry' }
         unread_notification_count: { type: integer }
         unread_activity_count: { type: integer }
     OverdueSummaryResponse:

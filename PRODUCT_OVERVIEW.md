@@ -746,7 +746,7 @@ An admin running a family's shared finances shouldn't need a spreadsheet on the 
 - **Recurring pools**: every active recurring container with its current open/upcoming cycle.
 - **Upcoming deadlines**: every contribution target due within the next 14 days, resolved down to the contributor's actual name and the container's actual name (not just raw IDs).
 - **Pending confirmations** *(admin only)*: the ten oldest ledger entries still awaiting admin confirmation, across the whole workspace — this is the actionable "things waiting on you" queue.
-- **Recent activity**: the ten most recent audit log entries, rendered as human-readable descriptions ("Aunt Grace confirmed a contribution") rather than raw action codes.
+- **Recent activity**: the ten most recent audit log entries, rendered as human-readable descriptions ("Aunt Grace confirmed a contribution") rather than raw action codes. Admins see every action; members see only a short list of non-sensitive ones (events created or completed, contributions confirmed, announcements, new members joining, tasks completed), so who paid, corrections, disputes and admin changes stay admin-only.
 - **Unread notification count**: for the calling member specifically.
 
 ### Overdue summary
@@ -848,7 +848,7 @@ Raw action codes (`container.settings_changed`) are rendered into readable sente
 Admins get a paginated, filterable (by action type, by actor, by date range) view of the full audit log, plus a CSV export using the identical filter logic — implemented as one shared filter-building function specifically so the paginated view and the CSV export can never silently drift out of sync and show different results for what should be the same query.
 
 ![Full activity/audit log with filters by action, actor, and date range, showing fifteen distinct logged action types from a contribution confirmation down to a container being archived a month earlier](./media/kith-activities-audit-log-full-history.png)
-*The complete, filterable audit trail behind the dashboard's recent-activity widget — every consequential action in the workspace, human-readable, timestamped, and attributed to a specific member, with an expandable "Details" row per entry for the full metadata payload.*
+*The complete, filterable audit trail behind the dashboard's recent-activity widget — every consequential action in the workspace, human-readable, timestamped, and attributed to a specific member, with a readable list of details (for example the previous and corrected amount) per entry.*
 
 ### Permissions
 Audit log viewing and export are admin-only — this is workspace-wide accountability information, not something every member needs visibility into.
