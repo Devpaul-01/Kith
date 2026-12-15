@@ -107,3 +107,30 @@ describe('<LoginPage /> after a successful sign-in', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent('/workspace/create');
   });
 });
+
+describe('<LoginPage /> when the email is not verified yet', () => {
+  it('passes the typed email to the resend page so it does not have to be retyped', async () => {
+    auth.login.mockRejectedValue({ status: 422, message: 'Please verify your email address before logging in.' });
+
+    function VerifyEmailStub() {
+      const email = (useLocation().state as { email?: string } | null)?.email;
+      return <p data-testid="resend-email">{email ?? 'none'}</p>;
+    }
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/login']}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup/verify-email" element={<VerifyEmailStub />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await signIn();
+    await userEvent.click(await screen.findByRole('link', { name: /resend link/i }));
+
+    expect(await screen.findByTestId('resend-email')).toHaveTextContent('chi@example.com');
+  });
+});

@@ -24,6 +24,8 @@ export default function LoginPage() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [showVerifyBanner, setShowVerifyBanner] = useState(false);
+  // The address that was just rejected as unverified, so the resend page can use it.
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | undefined>();
   const { setSession, setDbUser } = useAuthStore();
   const { setActive } = useWorkspaceStore();
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({ resolver: zodResolver(schema) });
@@ -58,9 +60,9 @@ export default function LoginPage() {
       if (d.memberships.length === 1) { setActive(d.memberships[0].workspace_id); nav('/app/dashboard'); return; }
       nav('/workspace/select');
     },
-    onError: (e: unknown) => {
+    onError: (e: unknown, variables: Form) => {
       const err = e as ApiError;
-      if (err.status === 422 && err.message.toLowerCase().includes('verify')) { setShowVerifyBanner(true); return; }
+      if (err.status === 422 && err.message.toLowerCase().includes('verify')) { setUnverifiedEmail(variables.email); setShowVerifyBanner(true); return; }
       showToast.error(getErrorMessage(e));
     },
   });
@@ -83,7 +85,7 @@ export default function LoginPage() {
       {showVerifyBanner && (
         <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 text-sm text-yellow-800">
           Please verify your email before logging in.{' '}
-          <Link to="/signup/verify-email" className="font-semibold underline">Resend link</Link>
+          <Link to="/signup/verify-email" state={{ email: unverifiedEmail }} className="font-semibold underline">Resend link</Link>
         </div>
       )}
       <form onSubmit={handleSubmit(d => mutate(d))} className="space-y-4">
