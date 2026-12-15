@@ -106,4 +106,86 @@ function describeAuditAction(action, metadata) {
   return AUDIT_ACTION_DESCRIPTIONS[action] || action.replace(/\./g, ' ');
 }
 
-module.exports = { AUDIT_ACTIONS, AUDIT_ACTION_DESCRIPTIONS, describeAuditAction };
+// Actions that ordinary (non-admin) members may see in the dashboard's
+// Recent Activity feed. Deliberately a short allowlist rather than "everything
+// except X", so any action added to AUDIT_ACTIONS later stays admin-only until
+// someone decides it is safe to show. Left out on purpose: who submitted or
+// corrected a payment, rejections and deletions, disputes, settings changes,
+// and member invites/removals. Admins still see everything on the Activities
+// page.
+const MEMBER_VISIBLE_ACTIONS = Object.freeze([
+  AUDIT_ACTIONS.CONTAINER_CREATED,
+  AUDIT_ACTIONS.CONTAINER_COMPLETED,
+  AUDIT_ACTIONS.LEDGER_CONFIRMED,
+  AUDIT_ACTIONS.WORKSPACE_ANNOUNCEMENT_SENT,
+  AUDIT_ACTIONS.MEMBER_ACCEPTED,
+  AUDIT_ACTIONS.TASK_COMPLETED,
+]);
+
+// Labels for metadata keys we know about. Anything else is humanised from the
+// key name. Keys that look like identifiers are never shown (see below).
+const DETAIL_LABELS = Object.freeze({
+  name:                 'Name',
+  title:                'Title',
+  display_name:         'Member',
+  container_type:       'Type',
+  is_proxy:             'Proxy member',
+  reason:               'Reason',
+  previous_amount:      'Previous amount',
+  corrected_amount:     'Corrected amount',
+  fields:               'Changed',
+  keys:                 'Updated',
+  added_count:          'Added',
+  initial_member_count: 'Members',
+  recipient_count:      'Recipients',
+  target_role:          'Sent to',
+  override_type:        'Override',
+});
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID_KEY_RE = /(^id$|_ids?$)/i;
+
+function humanizeKey(key) {
+  const spaced = key.replace(/_/g, ' ').trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function formatDetailValue(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number')  return String(value);
+  if (typeof value === 'string')  return UUID_RE.test(value) ? null : value;
+  if (Array.isArray(value)) {
+    const parts = value.map(formatDetailValue).filter((v) => v !== null);
+    return parts.length ? parts.join(', ') : null;
+  }
+  return null; // nested objects are not shown
+}
+
+/**
+ * Readable label/value pairs for an audit entry's metadata, for the admin
+ * Activities page. Never returns raw ids: identifier-shaped keys
+ * (`id`, `*_id`, `*_ids`) and UUID-shaped values are dropped, so the page
+ * never has to render a JSON blob of database ids.
+ * @returns {{label: string, value: string}[]}
+ */
+function describeAuditDetails(metadata) {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
+
+  const details = [];
+  for (const [key, raw] of Object.entries(metadata)) {
+    if (ID_KEY_RE.test(key)) continue;
+    const value = formatDetailValue(raw);
+    if (value === null) continue;
+    details.push({ label: DETAIL_LABELS[key] || humanizeKey(key), value });
+  }
+  return details;
+}
+
+module.exports = {
+  AUDIT_ACTIONS,
+  AUDIT_ACTION_DESCRIPTIONS,
+  MEMBER_VISIBLE_ACTIONS,
+  describeAuditAction,
+  describeAuditDetails,
+};

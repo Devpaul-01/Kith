@@ -10,7 +10,9 @@
 const {
   AUDIT_ACTIONS,
   AUDIT_ACTION_DESCRIPTIONS,
+  MEMBER_VISIBLE_ACTIONS,
   describeAuditAction,
+  describeAuditDetails,
 } = require('../../../src/constants/audit-actions');
 
 describe('constants/audit-actions', () => {
@@ -86,6 +88,73 @@ describe('constants/audit-actions', () => {
     it('handles undefined metadata without throwing (optional chaining)', () => {
       expect(() => describeAuditAction(AUDIT_ACTIONS.TASK_CREATED, undefined)).not.toThrow();
       expect(describeAuditAction(AUDIT_ACTIONS.TASK_CREATED, undefined)).toBe('created a task');
+    });
+  });
+
+  describe('describeAuditDetails', () => {
+    it('returns [] for missing, null or non-object metadata', () => {
+      expect(describeAuditDetails(null)).toEqual([]);
+      expect(describeAuditDetails(undefined)).toEqual([]);
+      expect(describeAuditDetails('x')).toEqual([]);
+      expect(describeAuditDetails(['a'])).toEqual([]);
+    });
+
+    it('drops id-shaped keys so raw ids are never shown', () => {
+      const details = describeAuditDetails({
+        correction_entry_id: 'c0a8e1f2-1111-4222-8333-444455556666',
+        source_container_id: 'abc',
+        workspace_member_id: 'abc',
+        member_ids: ['abc'],
+        id: 'abc',
+        previous_amount: 5000,
+        corrected_amount: 7000,
+      });
+      expect(details).toEqual([
+        { label: 'Previous amount', value: '5000' },
+        { label: 'Corrected amount', value: '7000' },
+      ]);
+    });
+
+    it('drops UUID-shaped values even under an unrecognised key', () => {
+      const details = describeAuditDetails({
+        something: '0b9d6f5e-3c1a-4a9e-8f0e-1a2b3c4d5e6f',
+        note: 'kept',
+      });
+      expect(details).toEqual([{ label: 'Note', value: 'kept' }]);
+    });
+
+    it('formats booleans, arrays and humanises unknown keys; skips nested objects and empty values', () => {
+      const details = describeAuditDetails({
+        is_proxy: true,
+        fields: ['name', 'currency'],
+        some_new_key: 'v',
+        nested: { a: 1 },
+        reason: null,
+        empty: '',
+      });
+      expect(details).toEqual([
+        { label: 'Proxy member', value: 'Yes' },
+        { label: 'Changed', value: 'name, currency' },
+        { label: 'Some new key', value: 'v' },
+      ]);
+    });
+  });
+
+  describe('MEMBER_VISIBLE_ACTIONS', () => {
+    it('only contains real audit actions', () => {
+      const all = Object.values(AUDIT_ACTIONS);
+      for (const a of MEMBER_VISIBLE_ACTIONS) expect(all).toContain(a);
+    });
+
+    it('does not expose sensitive actions to members', () => {
+      const hidden = [
+        AUDIT_ACTIONS.LEDGER_SUBMITTED, AUDIT_ACTIONS.LEDGER_CORRECTED,
+        AUDIT_ACTIONS.LEDGER_REJECTED,  AUDIT_ACTIONS.LEDGER_DELETED,
+        AUDIT_ACTIONS.DISPUTE_RAISED,   AUDIT_ACTIONS.DISPUTE_RESOLVED,
+        AUDIT_ACTIONS.MEMBER_REMOVED,   AUDIT_ACTIONS.MEMBER_INVITED,
+        AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED, AUDIT_ACTIONS.WORKSPACE_DELETED,
+      ];
+      for (const a of hidden) expect(MEMBER_VISIBLE_ACTIONS).not.toContain(a);
     });
   });
 });
