@@ -247,6 +247,19 @@ does not follow a dated release cadence.
   one is never wiped), records the delivery as failed, and does not
   re-throw, rather than leaving the token in place and re-failing every
   notification.
+- **An invite opened while logged out is resumed after every way of
+  signing in.** The invite page saves the token in `localStorage`
+  (`pendingInviteToken`) and the page that finishes authentication takes it
+  and goes back to `/invite/:token`. This was broken for three of the four
+  routes: the email sign-in page redirected to the invite and then fell
+  through to the workspace redirects, which replaced it (and the token was
+  already cleared); the Google/email-confirmation callback never read it; and
+  a `/signup?invite=` token was dropped when email confirmation was required.
+  All now share `utils/pendingInvite.ts`, with page-level regression tests.
+  Limitation: the token lives in the browser that opened the invite, so a
+  confirmation link opened in a different browser or device (common for email
+  apps and the installed PWA) cannot resume it. The person is signed in but
+  must reopen the invite link, which stays valid until it is used or expires.
 
 ## Architecture
 
