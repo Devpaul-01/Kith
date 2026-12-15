@@ -9,9 +9,19 @@ interface FaqItem {
 
 const FAQS: FaqItem[] = [
   {
-    question: 'Is Kith a bank, or does it move money itself?',
+    question: 'Does Kith hold our money?',
     answer:
-      'No. Kith never touches or moves money — it’s a system of record. Family members still pay each other however they already do (bank transfer, mobile money, cash), and record it in Kith with proof of payment so everyone can see it was done.',
+      'No. Kith never touches or moves money — it’s a system of record. People still pay each other however they already do (bank transfer, mobile money, cash), and record it in Kith with proof of payment so everyone can see it was done.',
+  },
+  {
+    question: 'Do my members need to sign up?',
+    answer:
+      'Not all of them. An admin can add someone as a proxy member and record contributions and tasks for them. Anyone who wants to see their own entries or upload proof joins with an invite link and creates an account.',
+  },
+  {
+    question: 'Is Kith only for families?',
+    answer:
+      'No. It also suits alumni sets, town unions and event committees: groups that share tasks and contributions without paid staff.',
   },
   {
     question: 'What happens to someone who won’t use an app — a grandparent, or a baby being saved for?',
@@ -24,14 +34,23 @@ const FAQS: FaqItem[] = [
       'They raise a dispute directly on the entry. It’s flagged for every admin immediately, notes get added as the conversation develops, and an admin resolves it with a required explanation. Nothing is deleted — if a number needs to change, it’s posted as a correction, so the full history stays visible.',
   },
   {
-    question: 'Can our extended family see our finances, or is this public?',
+    question: 'Who can see what each person has given?',
     answer:
-      'Private by default. Money details are only visible to members you’ve added to your workspace, and even then, contributors mostly see their own standing — not everyone else’s. If you want to share a public fundraiser page, you can generate one for a specific event, and choose whether contributor names show at all.',
+      'Private by default. Admins see the full ledger and members see their own entries. You can generate a public progress page for an event. It never shows individual amounts, and you choose whether it lists names with paid or pending status.',
   },
   {
     question: 'What currencies does Kith support?',
     answer:
-      "All of them. USD, GBP, EUR, NGN, GHS, KES, ZAR, INR, and CAD are just a few examples — every family workspace can coordinate using whichever currency makes sense for them, so distance and different currencies never get in the way.",
+      "All of them. USD, GBP, EUR, NGN, GHS, KES, ZAR, INR, and CAD are just a few examples — each workspace can coordinate using whichever currency makes sense for them, so distance and different currencies never get in the way.",
+  },
+  {
+    question: 'Does Kith send WhatsApp reminders?',
+    answer:
+      'No. Reminders arrive in the app, by push notification or by email. You can share your invite or progress link in your WhatsApp group.',
+  },
+  {
+    question: 'Can we take our records out?',
+    answer: 'Yes. Admins can export the ledger and tasks as CSV files.',
   },
   {
     question: 'What happens if nobody opens the app for a month?',
