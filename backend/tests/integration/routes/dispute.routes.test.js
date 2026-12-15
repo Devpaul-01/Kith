@@ -155,13 +155,13 @@ describe('dispute.routes.js — /v1/workspaces/:workspaceId/disputes', () => {
       const firstResolve = await request(app)
         .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
         .set('Authorization', adminAuthHeader)
-        .send({ resolution_note: 'Resolved after review of receipts.' });
+        .send({ outcome: 'payment_valid', resolution_note: 'Resolved after review of receipts.' });
       expect(firstResolve.status).toBe(200);
 
       const secondResolve = await request(app)
         .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
         .set('Authorization', adminAuthHeader)
-        .send({ resolution_note: 'Trying to resolve again.' });
+        .send({ outcome: 'payment_valid', resolution_note: 'Trying to resolve again.' });
 
       expect(secondResolve.status).toBe(422);
     });
@@ -175,7 +175,7 @@ describe('dispute.routes.js — /v1/workspaces/:workspaceId/disputes', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
         .set('Authorization', raiserAuthHeader)
-        .send({ resolution_note: 'Trying to resolve my own dispute as a non-admin.' });
+        .send({ outcome: 'payment_valid', resolution_note: 'Trying to resolve my own dispute as a non-admin.' });
 
       expect(res.status).toBe(403);
     });
@@ -189,9 +189,23 @@ describe('dispute.routes.js — /v1/workspaces/:workspaceId/disputes', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
         .set('Authorization', adminAuthHeader)
-        .send({ resolution_note: 'short' });
+        .send({ outcome: 'payment_valid', resolution_note: 'short' });
 
       expect(res.status).toBe(400);
+    });
+
+    it('a missing or unknown outcome is rejected by validation (the admin must say if the payment was valid)', async () => {
+      const { workspace, adminMember, adminAuthHeader } = await seedTenant();
+      const { member: raiser, authHeader: raiserAuthHeader } = await seedNonAdmin(workspace.id);
+
+      const { dispute } = await seedConfirmedEntryAndDispute({ workspace, adminMember, raiserMember: raiser, raiserAuthHeader });
+      const resolve = (body) => request(app)
+        .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
+        .set('Authorization', adminAuthHeader)
+        .send(body);
+
+      expect((await resolve({ resolution_note: 'Verified with the bank statement.' })).status).toBe(400);
+      expect((await resolve({ outcome: 'maybe', resolution_note: 'Verified with the bank statement.' })).status).toBe(400);
     });
 
     it('successful resolution updates both the dispute and its ledger entry status', async () => {
@@ -203,7 +217,7 @@ describe('dispute.routes.js — /v1/workspaces/:workspaceId/disputes', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/disputes/${dispute.id}/resolve`)
         .set('Authorization', adminAuthHeader)
-        .send({ resolution_note: 'Verified with the bank statement.' });
+        .send({ outcome: 'payment_valid', resolution_note: 'Verified with the bank statement.' });
 
       expect(res.status).toBe(200);
       expect(res.body.data.dispute.status).toBe('resolved');

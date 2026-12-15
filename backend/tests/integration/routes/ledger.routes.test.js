@@ -515,7 +515,7 @@ describe('ledger.routes.js — .../containers/:containerId/ledger', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/containers/${container.id}/ledger/${pendingEntry.body.data.entry.id}/add-correction`)
         .set('Authorization', adminAuthHeader)
-        .send({ original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'Correcting a pending entry (invalid)' });
+        .send({ corrected_amount: 10, original_currency: 'USD', note: 'Correcting a pending entry (invalid)' });
 
       expect(res.status).toBe(422);
     });
@@ -541,7 +541,7 @@ describe('ledger.routes.js — .../containers/:containerId/ledger', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/containers/${container.id}/ledger/${confirmedEntry.body.data.entry.id}/add-correction`)
         .set('Authorization', adminAuthHeader)
-        .send({ original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'Correction after money disabled' });
+        .send({ corrected_amount: 10, original_currency: 'USD', note: 'Correction after money disabled' });
 
       expect(res.status).toBe(422);
     });
@@ -560,7 +560,7 @@ describe('ledger.routes.js — .../containers/:containerId/ledger', () => {
       const res = await request(app)
         .post(`/v1/workspaces/${workspace.id}/containers/${container.id}/ledger/${confirmedEntry.body.data.entry.id}/add-correction`)
         .set('Authorization', nonAdminAuthHeader)
-        .send({ original_amount: 10, original_currency: 'USD', base_amount: 10, note: 'Non-admin attempt' });
+        .send({ corrected_amount: 10, original_currency: 'USD', note: 'Non-admin attempt' });
 
       expect(res.status).toBe(403);
     });

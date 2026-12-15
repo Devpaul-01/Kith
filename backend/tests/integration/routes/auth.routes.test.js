@@ -259,7 +259,8 @@ describe('auth.routes.js — /v1/auth', () => {
         .set('Authorization', authHeader);
 
       expect(res.status).toBe(200);
-      expect(signOutSpy).toHaveBeenCalledWith(user.id, 'global');
+      // GoTrue's admin.signOut takes the caller's ACCESS TOKEN, not a user id (SEC-002).
+      expect(signOutSpy).toHaveBeenCalledWith(authHeader.replace(/^Bearer /, ''), 'global');
     });
   });
 
