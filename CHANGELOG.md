@@ -88,6 +88,19 @@ does not follow a dated release cadence.
 
 ## Reliability & Correctness
 
+- **Admin announcements were never delivered.** `announceToWorkspace`
+  tagged each notification with `reference_type = 'workspace'`, which the
+  `notifications_reference_type_check` constraint does not allow. Every
+  insert failed, the error was caught and logged per recipient, and the
+  endpoint still returned `{ sent_count: N }`. Announcements are now sent
+  without a reference (the workspace is already in `workspace_id`). The
+  Announcements form also failed validation silently for the default
+  "Everyone" audience, and now only clears after a successful send.
+- **The post-signup "Resend verification email" button sent a password
+  reset email.** It called `forgot-password`. A new
+  `POST /auth/resend-verification` re-sends the signup confirmation
+  instead, with the same anti-enumeration response and rate limits as
+  `forgot-password`.
 - **Every signup or login was broken in production.** `auth.service.js`'s
   `login()` and `getMe()` both embedded `workspaces!inner(...)` with no
   explicit foreign key; `workspace_id` is one of several paths PostgREST
