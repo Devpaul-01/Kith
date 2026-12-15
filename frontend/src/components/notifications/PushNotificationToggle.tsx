@@ -1,6 +1,7 @@
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { describePushState } from './pushToggleCopy';
 import { Spinner } from '@/components/ui/Spinner';
+import { PushTestButton } from './PushTestButton';
 import { cn } from '@/utils/cn';
 
 /**
@@ -40,6 +41,7 @@ export function PushNotificationToggle({ className }: { className?: string }) {
           </button>
         </div>
       </div>
+      {view.checked && <PushTestButton />}
       {view.note && (
         <p
           role={view.noteTone === 'warning' ? 'alert' : undefined}

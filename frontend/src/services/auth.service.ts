@@ -1,4 +1,7 @@
 import{api}from'@/lib/axios';import type{FileInfo,User,UserContact}from'@/types/models';
+export type PushTestResult =
+  | { ok: true; platform: string }
+  | { ok: false; stage: 'server_config' | 'preference' | 'registration' | 'fcm'; code: string; message: string };
 // Loaded lazily: pushDevice imports this module, and most sign-outs have no push to release.
 const releasePushToken = () => import('@/services/pushDevice').then(m => m.releaseForLogout()).catch(() => undefined);
 export const authService={
@@ -22,6 +25,7 @@ export const authService={
   getAvatarUploadUrl:(f:FileInfo)=>api.post('/v1/auth/avatar/upload-url',f).then(r=>r.data),
   updateContacts:(contacts:Array<{type:string;value:string;label?:string;country_code?:string;is_primary?:boolean}>)=>api.patch('/v1/auth/contacts',{contacts}).then(r=>r.data),
   registerPushToken:(token:string,platform:'web'|'ios'|'android')=>api.post('/v1/auth/push-token',{token,platform}).then(r=>r.data),
+  sendTestPush:()=>api.post('/v1/auth/push-test').then(r=>(r.data?.data??r.data) as PushTestResult),
   unregisterPushToken:(token:string)=>api.delete('/v1/auth/push-token',{data:{token}}).then(r=>r.data as{removed:boolean}),
   updateNotificationPrefs:(p:{push_enabled?:boolean;email_digest_enabled?:boolean})=>api.patch('/v1/auth/notification-preferences',p).then(r=>r.data),
   requestDataExport:()=>api.post('/v1/auth/data-export').then(r=>r.data),
