@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import showToast from '@/lib/toast';
+import { savePendingInvite } from '@/utils/pendingInvite';
 import type { Workspace, WorkspaceMember } from '@/types/models';
 
 export default function InvitePage() {
@@ -43,12 +44,12 @@ export default function InvitePage() {
 
   // ✅ Store invite token for after login
   const handleRedirectToLogin = () => {
-    localStorage.setItem('pendingInviteToken', token!);
+    savePendingInvite(token!);
     nav('/login');
   };
 
   const handleRedirectToSignup = () => {
-    localStorage.setItem('pendingInviteToken', token!);
+    savePendingInvite(token!);
     nav('/signup');
   };
 

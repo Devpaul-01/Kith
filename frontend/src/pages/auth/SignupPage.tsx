@@ -13,6 +13,7 @@ import showToast from '@/lib/toast';
 import { getErrorMessage } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
 import type { User, Membership } from '@/types/models';
+import { invitePath, takePendingInvitePath } from '@/utils/pendingInvite';
 
 // Mirrors the backend signupSchema exactly
 const schema = z.object({
@@ -97,16 +98,15 @@ export default function SignupPage() {
   });
 
   function redirectAfterAuth(memberships: Membership[]) {
-    const pendingInviteToken = localStorage.getItem('pendingInviteToken');
-    
-    if (pendingInviteToken) {
-      localStorage.removeItem('pendingInviteToken');
-      nav(`/invite/${pendingInviteToken}`);
+    const pendingInvite = takePendingInvitePath();
+
+    if (pendingInvite) {
+      nav(pendingInvite);
       return;
     }
-    
+
     if (inviteToken) {
-      nav(`/invite/${inviteToken}`);
+      nav(invitePath(inviteToken));
       return;
     }
     
