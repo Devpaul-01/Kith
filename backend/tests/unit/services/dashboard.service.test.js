@@ -17,6 +17,7 @@ jest.mock('../../../src/services/dashboard-cache.service');
 
 const dashboardService = require('../../../src/services/dashboard.service');
 const dashboardCache = require('../../../src/services/dashboard-cache.service');
+const { MEMBER_VISIBLE_ACTIONS } = require('../../../src/constants/audit-actions');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 const WORKSPACE_ID = 'ws-1';
@@ -188,6 +189,51 @@ describe('services/dashboard.service', () => {
 
       expect(result.unread_activity_count).toBe(result.recent_activity.length);
       expect(result.unread_activity_count).toBe(2);
+    });
+
+    it('admins get the full activity feed (no action filter)', async () => {
+      queueDashboardResponses();
+
+      await dashboardService.getDashboardData({ workspaceId: WORKSPACE_ID, isAdmin: true, memberId: 'm1' });
+
+      const calls = mockSupabaseInstance.getCalls();
+      const auditFrom = calls.findIndex((c) => c.method === 'from' && c.args[0] === 'audit_log');
+      expect(auditFrom).toBeGreaterThanOrEqual(0);
+      expect(calls.some((c) => c.method === 'in' && c.args[0] === 'action')).toBe(false);
+    });
+
+    it('members only get the allowlisted actions (filtered in the query)', async () => {
+      queueDashboardResponses();
+
+      await dashboardService.getDashboardData({ workspaceId: WORKSPACE_ID, isAdmin: false, memberId: 'm1' });
+
+      const inCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'in' && c.args[0] === 'action');
+      expect(inCall).toBeDefined();
+      expect(inCall.args[1]).toEqual(MEMBER_VISIBLE_ACTIONS);
+      expect(inCall.args[1]).not.toContain('dispute.raised');
+      expect(inCall.args[1]).not.toContain('ledger.submitted');
+    });
+
+    it('activity entries expose only action, actor_name, description and created_at (no ids or raw metadata)', async () => {
+      queueDashboardResponses({
+        activity: {
+          data: [{
+            action: 'container.created', created_at: '2026-01-01',
+            target_id: 't1', actor_member_id: 'm1', metadata: { name: 'Party', source_container_id: 'x' },
+            actor_member: { display_name: 'Bob' },
+          }],
+          error: null,
+        },
+      });
+
+      const result = await dashboardService.getDashboardData({ workspaceId: WORKSPACE_ID, isAdmin: true, memberId: 'm1' });
+
+      expect(result.recent_activity[0]).toEqual({
+        action: 'container.created',
+        actor_name: 'Bob',
+        description: 'created a container',
+        created_at: '2026-01-01',
+      });
     });
 
     it('activity entries with no actor_member fall back to "System"', async () => {

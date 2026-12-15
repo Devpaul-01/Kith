@@ -13,7 +13,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
-const { describeAuditAction } = require('../constants/audit-actions');
+const { describeAuditAction, MEMBER_VISIBLE_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { addMoney, subtractMoney } = require('../utils/money');
 const { sumCredits, creditBase } = require('../utils/ledger-math');
@@ -124,12 +124,18 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
       .gte('due_date', todayStr)
       .lte('due_date', today14Str),
 
-    supabaseAdmin
-      .from('audit_log')
-      .select(`action, target_type, target_id, metadata, created_at, actor_member_id, actor_member:workspace_members!actor_member_id(display_name)`)
-      .eq('workspace_id', workspaceId)
-      .order('created_at', { ascending: false })
-      .limit(10),
+    // Admins see every action; members only see the MEMBER_VISIBLE_ACTIONS
+    // allowlist. Filtering in the query (not after the fact) keeps the
+    // "last 10" meaningful for members. The cache key is already split by
+    // isAdmin, so the two views never share a cached payload.
+    (() => {
+      let q = supabaseAdmin
+        .from('audit_log')
+        .select(`action, metadata, created_at, actor_member:workspace_members!actor_member_id(display_name)`)
+        .eq('workspace_id', workspaceId);
+      if (!isAdmin) q = q.in('action', MEMBER_VISIBLE_ACTIONS);
+      return q.order('created_at', { ascending: false }).limit(10);
+    })(),
 
     pendingConfirmationsQuery,
     openDisputesQuery,
@@ -233,11 +239,13 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
       }))
     : [];
 
+  // Only what the Recent Activity card renders. No target ids, raw metadata
+  // or actor ids are sent to the dashboard.
   const enrichedActivity = (activity || []).map((a) => ({
-    ...a,
-    actor_name:   a.actor_member?.display_name || 'System',
-    description:  describeAuditAction(a.action, a.metadata),
-    actor_member: undefined,
+    action:      a.action,
+    actor_name:  a.actor_member?.display_name || 'System',
+    description: describeAuditAction(a.action, a.metadata),
+    created_at:  a.created_at,
   }));
 
   // ── New: recent milestones, shaped ──
