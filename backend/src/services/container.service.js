@@ -18,6 +18,7 @@ const { PAID_STATUSES } = require('../constants/ledger-status');
 const { sumMoney, toMoney, subtractMoney, compareMoney } = require('../utils/money');
 const { resolveCurrency } = require('../utils/workspace-currency');
 const { sumCredits, sumSpend } = require('../utils/ledger-math');
+const { withCycleTotals } = require('./cycle_totals.service');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
@@ -479,7 +480,7 @@ async function listCycles({ containerId, statusFilter, perPage, offset }) {
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
 
-  return { cycles: data || [], count: count || 0 };
+  return { cycles: await withCycleTotals(data || []), count: count || 0 };
 }
 
 async function generateOutcomeFileUploadUrl({ workspaceId, containerId, filename, contentType, fileSize }) {

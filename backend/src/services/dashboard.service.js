@@ -18,6 +18,7 @@ const { PAID_STATUSES } = require('../constants/ledger-status');
 const { addMoney, subtractMoney } = require('../utils/money');
 const { sumCredits, creditBase } = require('../utils/ledger-math');
 const { computeEngagement } = require('./engagement.service');
+const { withCycleTotals } = require('./cycle_totals.service');
 const {
   getCachedDashboard, setCachedDashboard,
   getCachedOverdueSummary, setCachedOverdueSummary,
@@ -210,10 +211,10 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
     };
   });
 
-  const recurringPools = (pools || []).map((p) => {
-    const currentCycle = (p.container_cycles || []).find((cc) => ['open', 'upcoming'].includes(cc.status)) || null;
-    return { id: p.id, name: p.name, current_cycle: currentCycle };
-  });
+  const poolCycles   = (pools || []).map((p) => (p.container_cycles || []).find((cc) => ['open', 'upcoming'].includes(cc.status)) || null);
+  // total_expected / total_collected are never written to the DB; derive them (see cycle_totals.service.js).
+  const poolCyclesWithTotals = await withCycleTotals(poolCycles);
+  const recurringPools = (pools || []).map((p, i) => ({ id: p.id, name: p.name, current_cycle: poolCyclesWithTotals[i] }));
 
   const upcomingDeadlines = (targetsData || [])
     .filter((t) => t.container_id)
