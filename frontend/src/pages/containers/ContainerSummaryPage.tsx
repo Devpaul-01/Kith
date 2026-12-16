@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { containerService } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { useWorkspaceStore } from '@/store/workspaceStore';
 import { Spinner } from '@/components/ui/Spinner';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
@@ -49,6 +50,7 @@ interface SummaryApiResponse {
 export default function ContainerSummaryPage() {
   const { id: containerId } = useParams<{ id: string }>();
   const { workspaceId } = useWorkspace();
+  const workspaceCurrency = useWorkspaceStore(s => s.workspace?.base_currency);
   const isAdmin = useIsAdmin();
 
   const { data, isLoading, error } = useQuery({
@@ -84,7 +86,8 @@ export default function ContainerSummaryPage() {
   }
 
   const { container, participants = [] } = raw;
-  const currency = container.budget_currency ?? 'USD';
+  // Pools/events without a budget have no budget_currency; fall back to the workspace's single currency, not USD.
+  const currency = container.budget_currency ?? workspaceCurrency ?? 'USD';
   const hasMoneyTracking = container.enable_money;
 
   // Calculate participant status counts

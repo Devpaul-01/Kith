@@ -11,6 +11,7 @@ import { api } from '@/lib/axios';
 import type { UpdateContainerPayload } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
@@ -562,6 +563,7 @@ function CompleteContainerModal({
 export default function ContainerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { workspaceId } = useWorkspace();
+  const workspaceCurrency = useWorkspaceStore(s => s.workspace?.base_currency);
   const isAdmin  = useIsAdmin();
   const location = useLocation();
   const navigate = useNavigate();
@@ -637,7 +639,7 @@ export default function ContainerDetailPage() {
 
   const containerType = container.container_type;
   const isEvent       = containerType === 'event';
-  const currency      = container.budget_currency || 'USD';
+  const currency      = container.budget_currency || workspaceCurrency || 'USD';
   const isActive      = container.status === 'active';
   const isArchived    = container.status === 'archived';
 
