@@ -48,6 +48,7 @@ const { selectTargetSet, setTargetDefinition } = require('./participant-target-p
 const { selectCycleOverride, overrideCycleDefinition } = require('./cycle-override-proposal.service');
 const { createProposal, getProposalReceipts } = require('./proposal.service');
 const { resolveTarget } = require('./target-resolution.service');
+const { getDefinition } = require('./proposal-registry.service');
 const { extractProposalReferences } = require('./proposal-history.service');
 
 /** Compose the read loop with server-owned provider configuration per turn. */
@@ -295,8 +296,8 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         : name === overrideCycleDefinition.name ? cycleOverrideSelection
           : name === deleteContactDefinition.name ? contactSelection : selection,
         args, turnId, actorCtx, signal,
-      ...([raiseDisputeDefinition.name, resolveDisputeDefinition.name, setTargetDefinition.name, overrideCycleDefinition.name, overrideTaskStatusDefinition.name, completeContainerDefinition.name, deleteContainerDefinition.name, removeParticipantDefinition.name, deleteMemberDefinition.name, deleteTaskDefinition.name, deleteMilestoneDefinition.name].includes(name)
-          ? { conversationId: proposalConversationId } : {}),
+      // Every sensitive (tier 4) action records the conversation it came from in its audit trail.
+      ...(getDefinition(name)?.tier === 4 ? { conversationId: proposalConversationId } : {}),
       }),
     };
   }
