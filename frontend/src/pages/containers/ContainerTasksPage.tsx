@@ -209,7 +209,8 @@ export default function ContainerTasksPage() {
 
   const createMutation = useMutation({
     mutationFn: (d: CreateForm) =>
-      taskService.create(workspaceId, containerId!, { ...d, assigned_to: d.assigned_to || undefined }),
+      // Empty optional inputs arrive as '' — the API rejects due_date: '' ("Invalid date"), so omit blanks.
+      taskService.create(workspaceId, containerId!, { ...d, assigned_to: d.assigned_to || undefined, due_date: d.due_date || undefined, description: d.description || undefined }),
     onSuccess: () => { invalidateTasks(); showToast.success('Task created'); setShowAdd(false); createForm.reset(); },
     onError:   () => showToast.error('Failed to create task'),
   });
