@@ -74,6 +74,8 @@ function table() {
   const { selectContainerArchive } = require('./container-archive-proposal.service');
   const { selectContainerUpdate } = require('./container-update-proposal.service');
   const { selectMemberUpdate } = require('./member-update-proposal.service');
+  const { selectContainerDeletion } = require('./container-deletion-proposal.service');
+  const { selectContainerCompletion } = require('./container-completion-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -144,6 +146,13 @@ function table() {
     update_member: { tool: tool('update_member'), field: 'selected_member_update', key: 'memberUpdateSelection', autoBind: true,
       strong: ['exact'], search: memberSearch, select: (context, m) => selectMemberUpdate({ context, memberId: m.id }),
       payload: (m) => ({ member_id: m.id }), describe: describeMember },
+    // Tier 4 tools are never bound automatically: a match always becomes a picker and the user's tap is the selection.
+    delete_container: { tool: tool('delete_container'), field: 'selected_container_deletion', key: 'containerDeletionSelection', autoBind: false,
+      search: containerSearch, select: (context, c) => selectContainerDeletion({ context, containerId: c.id }),
+      payload: (c) => ({ container_id: c.id }), describe: describeContainer },
+    complete_container: { tool: tool('complete_container'), field: 'selected_container_completion', key: 'containerCompletionSelection', autoBind: false,
+      search: containerSearch, select: (context, c) => selectContainerCompletion({ context, containerId: c.id }),
+      payload: (c) => ({ container_id: c.id }), describe: describeContainer },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
