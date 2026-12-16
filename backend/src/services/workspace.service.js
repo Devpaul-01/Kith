@@ -30,7 +30,7 @@ async function listWorkspacesForUser({ userId }) {
     .from('workspace_members')
     .select(`
       id, role, display_name, workspace_id,
-      workspaces ( id, name, base_currency, avatar_url, visibility )
+      workspaces!workspace_members_workspace_id_fkey ( id, name, base_currency, avatar_url, visibility )
     `)
     .eq('user_id', userId)
     .eq('is_active', true)
