@@ -187,7 +187,12 @@ async function closeDueCycles(utcToday, now = new Date()) {
     .eq('status', 'open')
     .lt('cycle_end', addDays(utcToday, 1));
   // A cycle is over once its last day has ended in the workspace's timezone.
-  const toClose = (candidates || []).filter((c) => c.cycle_end < todayInZone(tzOf(c), now));
+  // Oldest first. After downtime several cycles of one pool can be due together; carry-forward
+  // targets "the earliest open/upcoming cycle", so closing Oct before Sep would push Oct's
+  // unpaid balance into the still-open Sep instead of Nov. The query returns no order.
+  const toClose = (candidates || [])
+    .filter((c) => c.cycle_end < todayInZone(tzOf(c), now))
+    .sort((a, b) => (a.cycle_end < b.cycle_end ? -1 : a.cycle_end > b.cycle_end ? 1 : 0));
 
   let closed = 0;
 

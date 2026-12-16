@@ -342,6 +342,17 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
       expect(reopen).toBeUndefined();
     });
 
+    it('REGRESSION: several overdue cycles are closed oldest-first, whatever order the query returns them', async () => {
+      const mk = (id, end) => ({ id, container_id: `c-${id}`, cycle_end: end, containers: { workspace_id: 'w1', name: 'Pool', carry_forward_unpaid: false, created_by: 'a' } });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // nothing to open
+      mockSupabaseInstance.mockNextResponse({ data: [mk('nov', '2026-06-30'), mk('sep', '2026-04-30'), mk('oct', '2026-05-31')], error: null });
+      for (let i = 0; i < 3; i++) mockSupabaseInstance.mockNextResponse({ data: { id: 'claimed' }, error: null });
+
+      await runCycleLifecycle();
+
+      expect(queueAddMock.mock.calls.map((c) => c[1].container_id)).toEqual(['c-sep', 'c-oct', 'c-nov']);
+    });
+
     it('re-enqueues generate-cycles for each closed cycle', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({
