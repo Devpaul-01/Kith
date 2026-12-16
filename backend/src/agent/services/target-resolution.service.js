@@ -35,6 +35,9 @@ function describeAssignment({ primary: container, secondary: member }) {
 function describeParticipant({ primary: container, secondary: member }) {
   return { title: clip(`Add ${member.display_name}`, 200), subtitle: join(`to ${container.name}`) };
 }
+function describeOnBehalf({ primary: container, secondary: member }) {
+  return { title: clip(`Record for ${member.display_name}`, 200), subtitle: join(`in ${container.name}`) };
+}
 function describeReassignment({ primary: task, secondary: member }) {
   return { title: clip(task.title, 200) || 'Untitled task', subtitle: join(`Reassign to ${member.display_name}`, task.status) };
 }
@@ -83,6 +86,7 @@ function table() {
   const { selectTaskStatusOverride } = require('./task-status-override-proposal.service');
   const { selectMemberDeletion } = require('./member-deletion-proposal.service');
   const { selectGroupDeletion } = require('./group-deletion-proposal.service');
+  const { selectOnBehalf } = require('./ledger-on-behalf-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -173,6 +177,10 @@ function table() {
       search: ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT }),
       select: (context, g) => selectGroupDeletion({ context, groupId: g.id }),
       payload: (g) => ({ group_id: g.id }), describe: describeGroup },
+    record_contribution_for_member: { tool: tool('record_contribution_for_member'), field: 'selected_ledger_on_behalf', key: 'onBehalfSelection', autoBind: false,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
+      select: (context, container, member) => selectOnBehalf({ context, containerId: container.id, contributorId: member.id }),
+      payload: (container, member) => ({ container_id: container.id, contributor_id: member.id }), describe: describeOnBehalf },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
