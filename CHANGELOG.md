@@ -284,6 +284,15 @@ does not follow a dated release cadence.
   confirmation link opened in a different browser or device (common for email
   apps and the installed PWA) cannot resume it. The person is signed in but
   must reopen the invite link, which stays valid until it is used or expires.
+- **Sessions survive closing the app.** The refresh-token cookie is
+  `SameSite=Strict`, and a browser will not store a cookie like that from an
+  API on a different site than the app, so the in-memory session was lost on
+  close and the refresh on the next launch had no cookie. It worked in local
+  development (`localhost` ports share a site), which hid it. Production now
+  calls `/v1/*` on the app's own origin and `frontend/vercel.json` proxies it
+  to the backend; `VITE_API_BASE_URL` is left unset there. Trade-off: the
+  backend sees the proxy as the client address, so the per-IP rate limiters
+  are shared by all users.
 
 ## Architecture
 
