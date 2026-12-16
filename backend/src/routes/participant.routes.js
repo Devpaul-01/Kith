@@ -3,6 +3,8 @@
 // Mounted at /v1/workspaces/:workspaceId/containers/:containerId/participants
 // by container.routes.js. mergeParams:true so :containerId is available here.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['participantId']);
 const pCtrl = require('../controllers/participant.controller');
 const { requireAdmin } = require('../middleware/role');
 

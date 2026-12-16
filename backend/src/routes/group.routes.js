@@ -2,6 +2,8 @@
 //
 // Mounted at /v1/workspaces/:workspaceId/groups.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['groupId', 'memberId']);
 const gCtrl = require('../controllers/group.controller');
 const { requireAdmin } = require('../middleware/role');
 

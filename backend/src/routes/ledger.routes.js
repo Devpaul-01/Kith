@@ -10,6 +10,8 @@
 // Static sub-paths (/summary) are declared before the dynamic /:entryId
 // route below.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['entryId']);
 const lCtrl = require('../controllers/ledger.controller');
 const dCtrl = require('../controllers/dispute.controller');
 const { requireAdmin } = require('../middleware/role');

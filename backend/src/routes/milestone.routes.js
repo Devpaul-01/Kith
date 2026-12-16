@@ -4,6 +4,8 @@
 // these paths don't share a common resource prefix the way /members or
 // /groups do.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['milestoneId']);
 const msCtrl = require('../controllers/milestone.controller');
 const { requireAdmin } = require('../middleware/role');
 const { uploadLimiter } = require('../middleware/rateLimiter');

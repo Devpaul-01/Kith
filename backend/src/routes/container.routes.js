@@ -2,6 +2,8 @@
 //
 // Mounted at /v1/workspaces/:workspaceId/containers by workspace.routes.js.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['cycleId']);
 const cCtrl = require('../controllers/container.controller');
 const pCtrl = require('../controllers/participant.controller');
 const { requireAdmin } = require('../middleware/role');

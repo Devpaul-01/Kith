@@ -1,5 +1,7 @@
 // src/routes/notification.routes.js
 const router = require('express').Router();
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['notificationId']);
 const ctrl   = require('../controllers/notification.controller');
 const { requireAuth, loadDbUser } = require('../middleware/auth');
 const logger = require('../utils/logger');

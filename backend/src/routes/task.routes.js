@@ -5,6 +5,8 @@
 //
 // Static sub-paths (/bulk, /export) declared before /:taskId.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['taskId']);
 const tCtrl = require('../controllers/task.controller');
 const { requireAdmin } = require('../middleware/role');
 const { uploadLimiter } = require('../middleware/rateLimiter');

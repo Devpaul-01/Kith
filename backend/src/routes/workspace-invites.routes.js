@@ -5,6 +5,8 @@
 // /v1/invites/:token/accept endpoint.
 // Mounted at /v1/workspaces/:workspaceId/invites.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['inviteId']);
 const iCtrl = require('../controllers/invite.controller');
 const { requireAdmin } = require('../middleware/role');
 

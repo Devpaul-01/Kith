@@ -4,6 +4,8 @@
 // router — mergeParams:true so :workspaceId (and req.member/req.workspace
 // set by requireMembership upstream) remain available here.
 const router = require('express').Router({ mergeParams: true });
+const { uuidParams } = require('../middleware/uuidParams');
+uuidParams(router, ['memberId']);
 const mCtrl = require('../controllers/member.controller');
 const { requireAdmin, requireSelfOrAdmin } = require('../middleware/role');
 
