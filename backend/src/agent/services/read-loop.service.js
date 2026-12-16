@@ -800,6 +800,9 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
           if (!allowedNames.has(definition.name)) {
             available.push(definition);
             allowedNames.add(definition.name);
+            // The system prompt was built before this tool was offered, so
+            // refresh it: otherwise the tool runs without its guidance section.
+            messages[0] = { role: 'system', content: buildProposalPrompt(allowedNames) };
           }
           append(toolResultMessage(targetCall, { status: 'target_selected', tool: outcome.tool, target: outcome.label }));
         } else if (['needs_details', 'not_found', 'unavailable'].includes(outcome?.kind)) {
