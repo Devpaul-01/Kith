@@ -16,11 +16,18 @@ const found = (candidates) => ({ query: 'wedding', status: 'ok', candidates, has
 
 // One row per sensitive (tier 4) tool that can be reached by describing its target in chat.
 const container = () => ({ id: id(1), name: 'Wedding', container_type: 'event', status: 'active', match_type: 'exact', score: 1 });
+const task = () => ({ id: id(2), container_id: id(100), title: 'Tent setup', assigned_to: id(3), status: 'pending', due_date: '2026-12-03', match_type: 'exact', score: 1 });
+const taskArgs = (c) => ({ containerId: c.container_id, taskId: c.id });
+const taskPayload = (c) => ({ container_id: c.container_id, task_id: c.id });
 const CASES = [
   { purpose: 'delete_container', module: 'container-deletion-proposal', select: 'selectContainerDeletion', search: 'findContainers',
     field: 'selected_container_deletion', candidate: container, payload: (c) => ({ container_id: c.id }), args: (c) => ({ containerId: c.id }) },
   { purpose: 'complete_container', module: 'container-completion-proposal', select: 'selectContainerCompletion', search: 'findContainers',
     field: 'selected_container_completion', candidate: container, payload: (c) => ({ container_id: c.id }), args: (c) => ({ containerId: c.id }) },
+  { purpose: 'delete_task', module: 'task-deletion-proposal', select: 'selectTaskDeletion', search: 'findTasks',
+    field: 'selected_task_deletion', candidate: task, payload: taskPayload, args: taskArgs },
+  { purpose: 'override_task_status', module: 'task-status-override-proposal', select: 'selectTaskStatusOverride', search: 'findTasks',
+    field: 'selected_task_status_override', candidate: task, payload: taskPayload, args: taskArgs },
 ];
 
 beforeEach(() => {
