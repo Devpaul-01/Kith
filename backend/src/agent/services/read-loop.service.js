@@ -1074,4 +1074,4 @@ async function runReadTurn({ data, context, provider, onEvent, signal, proposalS
   return reply;
 }
 
-module.exports = { runReadTurn, runReadTurnWithHistory };
+module.exports = { runReadTurn, runReadTurnWithHistory, PROPOSAL_PROMPT_SECTIONS, buildProposalPrompt };
