@@ -7,7 +7,7 @@ const TARGET_PURPOSES = Object.freeze([
   'update_task', 'admin_confirm_task', 'delete_contact', 'add_dispute_note', 'resolve_dispute',
   'raise_dispute', 'add_correction', 'delete_ledger_entry', 'confirm_ledger_entry', 'create_ledger_entry', 'create_task', 'add_participants', 'archive_container', 'update_container', 'update_member', 'reassign_task',
   'delete_container', 'complete_container', 'delete_task', 'override_task_status',
-  'delete_member',
+  'delete_member', 'delete_group',
 ]);
 // These need a container and a member, so the model describes each in the user's words.
 const COMPOUND_PURPOSES = Object.freeze(['create_task', 'add_participants', 'reassign_task']);
