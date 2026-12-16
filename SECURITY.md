@@ -51,7 +51,7 @@ Since this project has no production deployment with real user data, the practic
 **Provider:** Supabase Auth (GoTrue) is the sole identity provider. This backend never stores or hashes passwords itself — `supabaseAuth.auth.signUp` / `signInWithPassword` / `admin.updateUserById` delegate all credential handling to Supabase (`services/auth.service.js`).
 
 ### Login flow
-- `POST /v1/auth/login` calls `supabaseAuth.auth.signInWithPassword`. On success, an `access_token` (JWT) and `refresh_token` are issued. The refresh token is set as an `httpOnly`, `secure` (in production), `sameSite=strict` cookie scoped to `/v1/auth/refresh`; the access token is returned in the JSON body for the client to hold in memory/short-lived storage (`auth.controller.js`, `REFRESH_COOKIE_OPTS`).
+- `POST /v1/auth/login` calls `supabaseAuth.auth.signInWithPassword`. On success, an `access_token` (JWT) and `refresh_token` are issued. The refresh token is set as an `httpOnly`, `secure` (in production), `sameSite=strict` cookie scoped to `/v1/auth/refresh`; the access token is returned in the JSON body for the client to hold in memory/short-lived storage (`auth.controller.js`, `REFRESH_COOKIE_OPTS`). Because the cookie is `sameSite=strict`, the browser only keeps it when the API is on the same site as the app, so production serves `/v1/*` through a same-origin proxy (see README, "Deploying the frontend").
 
 ### Token validation
 - Every authenticated request passes through `requireAuth` (`middleware/auth.js`), which calls `supabaseAdmin.auth.getUser(token)` to verify the JWT against Supabase on every request (not just signature-checked locally). A missing/malformed `Authorization: Bearer` header or an invalid/expired token yields `401 UNAUTHORIZED`.

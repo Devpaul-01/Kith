@@ -429,6 +429,12 @@ The `frontend/` app is a Vite + React 18 + TypeScript single-page app that talks
 
 Route access is layered through composed guards (`ProtectedRoute` → `ProfileGuard` → `WorkspaceGuard` → `AdminRoute`) that mirror the backend's own `requireAuth` → `requireMembership` → `requireAdmin` chain conceptually — though the frontend guard is a UX convenience, not a security boundary; the backend middleware remains the actual enforcement point. The frontend consumes the versioned backend API rather than embedding domain logic in the UI; see [ARCHITECTURE.md §24](ARCHITECTURE.md#24-frontend-architecture) for the full stack-level breakdown, including the project structure and boot-sequence details.
 
+### Deploying the frontend (same-origin API)
+
+The refresh-token cookie is `SameSite=Strict`, so a browser only stores it when the API answers from the same site as the app. On Vercel the app therefore calls `/v1/*` on its own origin, and `frontend/vercel.json` proxies those requests to the backend. That rewrite must stay ahead of the SPA catch-all (a test checks the order). In production leave `VITE_API_BASE_URL` unset; set it only for local development, where the API runs on another port. If the backend's address changes, update the rewrite destination in `vercel.json`.
+
+One trade-off: the backend now sees the proxy, not the user, as the client address (Railway replaces `X-Forwarded-For` and `X-Real-IP`), so the per-IP limiters (auth, refresh, public lookups, general) are shared by all users. The per-user limiters are unaffected.
+
 ### Installable app (PWA) and web push
 
 The frontend is an installable Progressive Web App with Firebase Cloud Messaging web push.
