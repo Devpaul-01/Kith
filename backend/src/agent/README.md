@@ -222,7 +222,9 @@ passes the same `select*` function a client selection uses), and returns one of:
   appears in the same turn. Contacts and containers to archive auto-bind only on
   an exact label, value or name.
 - A **selection request**: otherwise, or for any **Tier 4** tool
-  (`raise_dispute`, `resolve_dispute`), or for a weak or ambiguous match, the
+  (`raise_dispute`, `resolve_dispute`, `delete_container`, `complete_container`,
+  `delete_task`, `override_task_status`, `delete_member`, `delete_group`,
+  `record_contribution_for_member`), or for a weak or ambiguous match, the
   reply ends with `selection_request` and the fixed text "Choose the one you
   mean." The user's tap is the selection.
 - `needs_details`, `not_found` (with a count of matches the user cannot act on)
@@ -233,8 +235,8 @@ With no `query`, `update_task` lists the member's own open tasks (soonest due
 first) and `delete_contact` lists their contacts; other purposes ask for
 details.
 
-`create_task`, `add_participants` and `reassign_task` (admin only) take two
-parts, so the model also sets `member_query` to the user's words naming the assignee or
+`create_task`, `add_participants`, `reassign_task` and
+`record_contribution_for_member` (admin only) take two parts, so the model also sets `member_query` to the user's words naming the assignee or
 member (omit it for an unassigned task; `add_participants` and `reassign_task`
 require it; for `reassign_task`, `query` names the task). The
 server searches both, validates each container-and-member pair with the same
@@ -242,7 +244,9 @@ composed selector a client selection uses, and binds only when exactly one pair
 is eligible, both parts are top-ranked strong matches, and nothing was omitted.
 Otherwise the picker lists up to five pairs; its `selection` is
 `{ container_id, assignee_id }` (null for unassigned) or
-`{ container_id, member_id }` or `{ container_id, task_id, assignee_id }`. A
+`{ container_id, member_id }`, `{ container_id, task_id, assignee_id }` or, for
+`record_contribution_for_member` (`query` names the container, `member_query` the
+member, both required), `{ container_id, contributor_id }`. A
 missing part is reported as `not_found` with `missing: "container"`, `"task"` or
 `"member"`.
 
