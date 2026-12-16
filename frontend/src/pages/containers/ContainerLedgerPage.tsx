@@ -488,7 +488,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
           return (
             <div
               key={entry.id}
-              className="bg-white border border-border rounded-xl p-4 flex items-center justify-between gap-3"
+              className="bg-white border border-border rounded-xl p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
             >
               {/* Left */}
               <div className="flex-1 min-w-0">
@@ -514,7 +514,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
               </div>
 
               {/* Right: badge + actions */}
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap sm:flex-shrink-0">
                 <Badge status={entry.status} />
 
                 {canConfirm(entry) && (
