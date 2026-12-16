@@ -216,4 +216,16 @@ describe('chat composition', () => {
     await captured.support.create({ name: 'update_task', args: { status: 'completed' }, turnId: 't', selection: { id: TASK_ID } });
     expect(proposals.createProposal).toHaveBeenCalledWith(expect.objectContaining({ tool: 'update_task', selection: { id: TASK_ID } }));
   });
+
+  it('passes the conversation to every sensitive (tier 4) proposal and to no other', async () => {
+    const { definitions } = require('../../../src/agent/services/proposal-registry.service');
+    const { captured, proposals, chat } = mockChat();
+    await chat.runChatTurn({ data: { message: 'Hi' }, context: admin });
+    for (const { name, tier } of definitions) {
+      proposals.createProposal.mockClear();
+      await captured.support.create({ name, args: {}, turnId: 't', selection: {} });
+      const options = proposals.createProposal.mock.calls[0][0];
+      expect([name, Object.hasOwn(options, 'conversationId')]).toEqual([name, tier === 4]);
+    }
+  });
 });
