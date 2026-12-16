@@ -91,6 +91,17 @@ it('offers the write tool on the next step after a clear match, for this request
   expect(toolNames(next, 0)).not.toContain('update_task');
 });
 
+it('adds the bound tool\'s prompt section for the next model call only', async () => {
+  const provider = model({ toolCalls: [call({ purpose: 'update_task', query: 'tent' })] }, { text: 'Tell me what to change.' });
+  await run(provider, support(async () => bound()));
+  const systemOf = (index) => provider.chat.mock.calls[index][0].messages.filter((m) => m.role === 'system');
+  const section = 'call update_task with the requested status';
+  expect(systemOf(0)).toHaveLength(1);
+  expect(systemOf(0)[0].content).not.toContain(section);
+  expect(systemOf(1)).toHaveLength(1);
+  expect(systemOf(1)[0].content).toContain(section);
+});
+
 it('flows a server-resolved task through the existing proposal checks to an approval card in one turn', async () => {
   const snapshot = taskSnapshot();
   const card = { id: randomUUID(), tool: 'update_task', tier: 2, summary: 'Mark the selected task as completed.',
