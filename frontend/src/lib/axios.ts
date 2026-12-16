@@ -17,8 +17,14 @@ const isCredentialEndpoint = (url?: string) => CREDENTIAL_ENDPOINT.test(url ?? '
 
 const target = (c?: { baseURL?: string; url?: string }) => `${c?.baseURL ?? ''}${c?.url ?? ''}`;
 
+// Leave VITE_API_BASE_URL unset (or empty) in production to call /v1/* on the app's own
+// origin, which Vercel proxies to the backend (see vercel.json). The refresh-token cookie
+// is SameSite=Strict, so it is only stored when the API answers from the app's own site.
+// Set it for local development, where the API runs on another port.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || undefined;
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL as string,
+  baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
   timeout: 30_000,
