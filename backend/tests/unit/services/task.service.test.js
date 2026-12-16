@@ -20,6 +20,7 @@ jest.mock('../../../src/services/export.service');
 
 const taskService = require('../../../src/services/task.service');
 const notification = require('../../../src/services/notification.service');
+const storage = require('../../../src/services/storage.service');
 const audit = require('../../../src/services/audit.service');
 const exportService = require('../../../src/services/export.service');
 const { NotFoundError, BusinessRuleError, ForbiddenError } = require('../../../src/utils/errors');
@@ -36,6 +37,36 @@ describe('services/task.service', () => {
     jest.clearAllMocks();
     notification.send.mockResolvedValue();
     audit.log.mockResolvedValue();
+  });
+
+  describe('getTask — proof URLs are signed on read', () => {
+    const proof = { url: 'workspaces/ws-1/task-proofs/task-1/a.png', name: 'a.png', mime_type: 'image/png' };
+
+    it('replaces the stored storage path with a short-lived signed URL (stored value untouched)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: TASK_ID, assigned_to: 'm1', proofs: [proof] }, error: null });
+      storage.generateDownloadUrl.mockResolvedValue({ download_url: 'https://signed.example/a.png?token=x', expires_in: 900 });
+
+      const t = await taskService.getTask({ containerId: CONTAINER_ID, taskId: TASK_ID, isAdmin: true, callerId: 'admin-1' });
+
+      expect(storage.generateDownloadUrl).toHaveBeenCalledWith(proof.url);
+      expect(t.proofs[0].url).toBe('https://signed.example/a.png?token=x');
+      expect(t.proofs[0].path).toBe(proof.url);
+    });
+
+    it('fails soft: if signing fails the task still loads and the proof keeps its path', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: TASK_ID, assigned_to: 'm1', proofs: [proof] }, error: null });
+      storage.generateDownloadUrl.mockRejectedValue(new Error('Storage error'));
+
+      const t = await taskService.getTask({ containerId: CONTAINER_ID, taskId: TASK_ID, isAdmin: true, callerId: 'admin-1' });
+
+      expect(t.proofs[0].url).toBe(proof.url);
+    });
+
+    it('tasks without proofs do not call storage', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: TASK_ID, assigned_to: 'm1', proofs: [] }, error: null });
+      await taskService.getTask({ containerId: CONTAINER_ID, taskId: TASK_ID, isAdmin: true, callerId: 'admin-1' });
+      expect(storage.generateDownloadUrl).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateTask — two-layer authorization (schema allows more than service does)', () => {

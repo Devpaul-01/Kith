@@ -4,7 +4,7 @@
 
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ForbiddenError } = require('../utils/errors');
-const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
+const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification           = require('./notification.service');
 const { exportTasksCSV }     = require('./export.service');
 const audit                  = require('./audit.service');
@@ -34,6 +34,27 @@ function shapeTask(t) {
   };
 }
 
+/**
+ * Proofs are stored with the private storage *path* in `url`. A path is not
+ * loadable by a browser (the Confirm Task modal and task detail render it in
+ * <img src>/<a href>), so on read swap it for a short-lived signed URL. The
+ * stored value is untouched. Fails soft: a proof that cannot be signed keeps
+ * its path rather than failing the whole task list.
+ */
+async function withSignedProofs(tasks) {
+  return Promise.all(tasks.map(async (t) => {
+    if (!Array.isArray(t.proofs) || t.proofs.length === 0) return t;
+    const proofs = await Promise.all(t.proofs.map(async (p) => {
+      if (!p || typeof p.url !== 'string' || /^https?:\/\//i.test(p.url)) return p;
+      try {
+        const { download_url } = await generateDownloadUrl(p.url);
+        return { ...p, path: p.url, url: download_url };
+      } catch { return p; }
+    }));
+    return { ...t, proofs };
+  }));
+}
+
 async function listTasks({ containerId, isAdmin, callerId, assignedFilter, statusFilter, sortQuery }) {
   const { field: safeSort, ascending } = getSort(sortQuery, { allowed: ['sort_order', 'due_date', 'created_at', 'status'], defaultField: 'sort_order' });
 
@@ -57,7 +78,7 @@ async function listTasks({ containerId, isAdmin, callerId, assignedFilter, statu
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
-  return (data || []).map(shapeTask);
+  return withSignedProofs((data || []).map(shapeTask));
 }
 
 async function getTask({ containerId, taskId, isAdmin, callerId }) {
@@ -65,7 +86,7 @@ async function getTask({ containerId, taskId, isAdmin, callerId }) {
   if (!task) throw new NotFoundError('Task not found');
   if (!isAdmin && task.assigned_to !== callerId) throw new ForbiddenError('You can only view tasks assigned to you');
 
-  return shapeTask(task);
+  return (await withSignedProofs([shapeTask(task)]))[0];
 }
 
 async function createTask({ workspaceId, containerId, data, actorMemberId, actorDisplayName, actorCtx }) {
