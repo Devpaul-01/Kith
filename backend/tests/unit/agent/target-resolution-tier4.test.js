@@ -34,6 +34,10 @@ const CASES = [
     field: 'selected_member_deletion', candidate: member, payload: (m) => ({ member_id: m.id }), args: (m) => ({ memberId: m.id }) },
   { purpose: 'delete_group', module: 'group-deletion-proposal', select: 'selectGroupDeletion', search: 'findGroups',
     field: 'selected_group_deletion', candidate: group, payload: (g) => ({ group_id: g.id }), args: (g) => ({ groupId: g.id }) },
+  // Container plus member: both are searched, and every pair goes through the same selector a client selection uses.
+  { purpose: 'record_contribution_for_member', module: 'ledger-on-behalf-proposal', select: 'selectOnBehalf', search: 'findContainers',
+    secondary: { search: 'findMembers', candidate: member }, memberQuery: 'ada', field: 'selected_ledger_on_behalf', candidate: container,
+    payload: (c, m) => ({ container_id: c.id, contributor_id: m.id }), args: (c, m) => ({ containerId: c.id, contributorId: m.id }) },
 ];
 
 beforeEach(() => {
@@ -42,6 +46,10 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+const mockSearches = (spec, candidate) => {
+  search[spec.search].mockResolvedValue(found([candidate]));
+  if (spec.secondary) search[spec.secondary.search].mockResolvedValue(found([spec.secondary.candidate()]));
+};
 const spyOnSelector = (spec) => jest.spyOn(require(`../../../src/agent/services/${spec.module}.service`), spec.select)
   .mockImplementation(async () => ({ picked: true }));
 
@@ -52,16 +60,17 @@ describe.each(CASES)('select_target for $purpose', (spec) => {
 
   it('never binds automatically, even for one exact match, and shows a picker the client can send back verbatim', async () => {
     const candidate = spec.candidate();
-    search[spec.search].mockResolvedValue(found([candidate]));
+    mockSearches(spec, candidate);
     const selector = spyOnSelector(spec);
     const result = await resolveTarget({ context: admin, purpose: spec.purpose, query: 'wedding', ...(spec.memberQuery ? { memberQuery: spec.memberQuery } : {}) });
     expect(result.kind).toBe('choose');
     expect(result.request).toMatchObject({ purpose: spec.purpose, selected_field: spec.field, status: 'single_match' });
     const [shown] = result.request.candidates;
-    expect(shown.selection).toEqual(spec.payload(candidate));
+    const other = spec.secondary?.candidate();
+    expect(shown.selection).toEqual(spec.payload(candidate, other));
     // The very value the picker returns must be accepted by the chat endpoint as this field.
     expect(chatInputSchema.safeParse({ message: 'That one.', [spec.field]: shown.selection }).success).toBe(true);
-    expect(selector).toHaveBeenCalledWith(expect.objectContaining({ context: admin, ...spec.args(candidate) }));
+    expect(selector).toHaveBeenCalledWith(expect.objectContaining({ context: admin, ...spec.args(candidate, other) }));
   });
 
   it('is unavailable to a member and never searches', async () => {
@@ -71,14 +80,20 @@ describe.each(CASES)('select_target for $purpose', (spec) => {
   });
 
   it('reports not_found when the target is not eligible', async () => {
-    search[spec.search].mockResolvedValue(found([spec.candidate()]));
+    mockSearches(spec, spec.candidate());
     jest.spyOn(require(`../../../src/agent/services/${spec.module}.service`), spec.select)
       .mockRejectedValue(new BusinessRuleError('Not eligible'));
-    const result = await resolveTarget({ context: admin, purpose: spec.purpose, query: 'wedding' });
+    const result = await resolveTarget({ context: admin, purpose: spec.purpose, query: 'wedding', ...(spec.memberQuery ? { memberQuery: spec.memberQuery } : {}) });
     expect(result).toMatchObject({ kind: 'not_found', ineligible_matches: 1 });
   });
 
   it('needs details when the user gave nothing to search for', async () => {
     expect(await resolveTarget({ context: admin, purpose: spec.purpose })).toEqual({ kind: 'needs_details' });
   });
+
+  if (spec.memberQuery) {
+    it('needs details when the member is not named', async () => {
+      expect(await resolveTarget({ context: admin, purpose: spec.purpose, query: 'wedding' })).toEqual({ kind: 'needs_details' });
+    });
+  }
 });
