@@ -78,6 +78,7 @@ function table() {
   const { selectContainerCompletion } = require('./container-completion-proposal.service');
   const { selectTaskDeletion } = require('./task-deletion-proposal.service');
   const { selectTaskStatusOverride } = require('./task-status-override-proposal.service');
+  const { selectMemberDeletion } = require('./member-deletion-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -161,6 +162,9 @@ function table() {
     override_task_status: { tool: tool('override_task_status'), field: 'selected_task_status_override', key: 'taskStatusOverrideSelection', autoBind: false,
       search: tasks, select: (context, c) => selectTaskStatusOverride({ context, containerId: c.container_id, taskId: c.id }),
       payload: taskPayload, describe: describeTask },
+    delete_member: { tool: tool('delete_member'), field: 'selected_member_deletion', key: 'memberDeletionSelection', autoBind: false,
+      search: memberSearch, select: (context, m) => selectMemberDeletion({ context, memberId: m.id }),
+      payload: (m) => ({ member_id: m.id }), describe: describeMember },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
