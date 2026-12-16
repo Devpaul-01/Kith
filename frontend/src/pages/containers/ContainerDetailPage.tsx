@@ -673,9 +673,9 @@ export default function ContainerDetailPage() {
       )}
 
       {/* ── Header — title + action buttons only, no cover photo inside ───── */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-bold text-text-primary truncate">{container.name}</h1>
+          <h1 className="text-xl font-bold text-text-primary break-words sm:truncate">{container.name}</h1>
           {container.subtitle && (
             <p className="text-sm text-text-secondary mt-0.5">{container.subtitle}</p>
           )}
