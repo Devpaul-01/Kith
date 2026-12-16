@@ -20,6 +20,7 @@ const task = () => ({ id: id(2), container_id: id(100), title: 'Tent setup', ass
 const taskArgs = (c) => ({ containerId: c.container_id, taskId: c.id });
 const taskPayload = (c) => ({ container_id: c.container_id, task_id: c.id });
 const member = () => ({ id: id(4), display_name: 'Ada Obi', role: 'member', is_proxy: false, match_type: 'exact', score: 1 });
+const group = () => ({ id: id(5), name: 'Cousins', description: 'Family cousins', created_at: '2026-01-01T00:00:00Z', match_type: 'exact', score: 1 });
 const CASES = [
   { purpose: 'delete_container', module: 'container-deletion-proposal', select: 'selectContainerDeletion', search: 'findContainers',
     field: 'selected_container_deletion', candidate: container, payload: (c) => ({ container_id: c.id }), args: (c) => ({ containerId: c.id }) },
@@ -31,6 +32,8 @@ const CASES = [
     field: 'selected_task_status_override', candidate: task, payload: taskPayload, args: taskArgs },
   { purpose: 'delete_member', module: 'member-deletion-proposal', select: 'selectMemberDeletion', search: 'findMembers',
     field: 'selected_member_deletion', candidate: member, payload: (m) => ({ member_id: m.id }), args: (m) => ({ memberId: m.id }) },
+  { purpose: 'delete_group', module: 'group-deletion-proposal', select: 'selectGroupDeletion', search: 'findGroups',
+    field: 'selected_group_deletion', candidate: group, payload: (g) => ({ group_id: g.id }), args: (g) => ({ groupId: g.id }) },
 ];
 
 beforeEach(() => {
