@@ -76,6 +76,8 @@ function table() {
   const { selectMemberUpdate } = require('./member-update-proposal.service');
   const { selectContainerDeletion } = require('./container-deletion-proposal.service');
   const { selectContainerCompletion } = require('./container-completion-proposal.service');
+  const { selectTaskDeletion } = require('./task-deletion-proposal.service');
+  const { selectTaskStatusOverride } = require('./task-status-override-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -153,6 +155,12 @@ function table() {
     complete_container: { tool: tool('complete_container'), field: 'selected_container_completion', key: 'containerCompletionSelection', autoBind: false,
       search: containerSearch, select: (context, c) => selectContainerCompletion({ context, containerId: c.id }),
       payload: (c) => ({ container_id: c.id }), describe: describeContainer },
+    delete_task: { tool: tool('delete_task'), field: 'selected_task_deletion', key: 'taskDeletionSelection', autoBind: false,
+      search: tasks, select: (context, c) => selectTaskDeletion({ context, containerId: c.container_id, taskId: c.id }),
+      payload: taskPayload, describe: describeTask },
+    override_task_status: { tool: tool('override_task_status'), field: 'selected_task_status_override', key: 'taskStatusOverrideSelection', autoBind: false,
+      search: tasks, select: (context, c) => selectTaskStatusOverride({ context, containerId: c.container_id, taskId: c.id }),
+      payload: taskPayload, describe: describeTask },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
