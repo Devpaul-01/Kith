@@ -112,3 +112,25 @@ describe('delete_milestone', () => {
     expect(await resolveTarget({ context: admin, purpose: 'delete_milestone', query: 'wedding' })).toMatchObject({ kind: 'not_found' });
   });
 });
+
+describe('create_invite', () => {
+  beforeEach(() => spy('invite-creation-proposal.service', 'selectInviteCreation', async () => ({ ok: true })));
+
+  it('is unavailable to a member', async () => {
+    expect(await resolveTarget({ context: actor, purpose: 'create_invite' })).toEqual({ kind: 'unavailable', reason: 'admin_required' });
+  });
+
+  it('offers one candidate, the empty selection, and never binds on its own', async () => {
+    const result = await resolveTarget({ context: admin, purpose: 'create_invite' });
+    expect(result.kind).toBe('choose');
+    expect(result.request).toMatchObject({ selected_field: 'selected_invite_creation', status: 'listing',
+      candidates: [{ selection: {}, title: 'Create a new invite link' }] });
+    expect(accepted('selected_invite_creation', result.request.candidates[0].selection)).toBe(true);
+    expect(executeReadTool).not.toHaveBeenCalled();
+  });
+
+  it('reports not_found when invites cannot be created', async () => {
+    spy('invite-creation-proposal.service', 'selectInviteCreation', async () => { throw new BusinessRuleError('Not allowed'); });
+    expect(await resolveTarget({ context: admin, purpose: 'create_invite' })).toMatchObject({ kind: 'not_found' });
+  });
+});
