@@ -34,6 +34,10 @@ const CASES = [
     field: 'selected_member_deletion', candidate: member, payload: (m) => ({ member_id: m.id }), args: (m) => ({ memberId: m.id }) },
   { purpose: 'delete_group', module: 'group-deletion-proposal', select: 'selectGroupDeletion', search: 'findGroups',
     field: 'selected_group_deletion', candidate: group, payload: (g) => ({ group_id: g.id }), args: (g) => ({ groupId: g.id }) },
+  { purpose: 'bulk_create_tasks', module: 'task-bulk-creation-proposal', select: 'selectTaskBulkCreation', search: 'findContainers',
+    field: 'selected_task_bulk_creation', candidate: container, payload: (c) => ({ container_id: c.id }), args: (c) => ({ containerId: c.id }) },
+  { purpose: 'update_group', module: 'group-proposal', select: 'selectGroup', search: 'findGroups',
+    field: 'selected_group', candidate: group, payload: (g) => ({ group_id: g.id }), args: (g) => ({ groupId: g.id }) },
   // Container plus member: both are searched, and every pair goes through the same selector a client selection uses.
   { purpose: 'record_contribution_for_member', module: 'ledger-on-behalf-proposal', select: 'selectOnBehalf', search: 'findContainers',
     secondary: { search: 'findMembers', candidate: member }, memberQuery: 'ada', field: 'selected_ledger_on_behalf', candidate: container,
