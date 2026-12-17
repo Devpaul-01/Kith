@@ -136,6 +136,12 @@ it.each([
   [{ kind: 'needs_details' }, { status: 'needs_details' }],
   [{ kind: 'not_found', ineligible_matches: 2 }, { status: 'not_found', ineligible_matches: 2 }],
   [{ kind: 'unavailable', reason: 'admin_required' }, { status: 'unavailable', reason: 'admin_required' }],
+  [{ kind: 'not_found', ineligible_matches: 0, missing: 'container' }, { status: 'not_found', ineligible_matches: 0, missing: 'container' }],
+  [{ kind: 'needs_details', ambiguous_member: 'Bayo', options: ['Bayo Okafor', 'Bayo Jr'] },
+    { status: 'needs_details', ambiguous_member: 'Bayo', options: ['Bayo Okafor', 'Bayo Jr'] }],
+  // Only plain names and counts reach the model: an ID or any other field is dropped.
+  [{ kind: 'needs_details', ambiguous_member: 'Bayo', options: ['Bayo Okafor', 7], member_ids: ['x'], secret: 'y', max_members: 10 },
+    { status: 'needs_details', ambiguous_member: 'Bayo', options: ['Bayo Okafor'], max_members: 10 }],
 ])('returns %j to the model so it can ask the user, without ending the turn', async (outcome, expected) => {
   const provider = model({ toolCalls: [call({ purpose: 'update_task' })] }, { text: 'Which task do you mean?' });
   const { reply } = await run(provider, support(async () => outcome));
