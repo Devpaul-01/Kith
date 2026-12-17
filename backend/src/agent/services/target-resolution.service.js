@@ -44,6 +44,17 @@ function describeReassignment({ primary: task, secondary: member }) {
 function describeGroup(group) {
   return { title: clip(group.name, 200) || 'Untitled group', subtitle: join(group.description) };
 }
+function describeNotification(notification) {
+  return { title: clip(notification.title, 200) || 'Notification', subtitle: join(notification.body) };
+}
+function describeInvite(invite) {
+  const day = (value) => (value ? String(value).slice(0, 10) : null);
+  return { title: 'Invite link', subtitle: join(day(invite.created_at) && `created ${day(invite.created_at)}`,
+    invite.created_by_name && `by ${invite.created_by_name}`, day(invite.expires_at) && `expires ${day(invite.expires_at)}`) };
+}
+function describeMilestone(milestone) {
+  return { title: clip(milestone.title, 200) || 'Milestone', subtitle: join(milestone.date && String(milestone.date).slice(0, 10)) };
+}
 function describeContact(contact) {
   return { title: clip(contact.label || contact.value, 200), subtitle: join(contact.type, contact.label && contact.value) };
 }
@@ -89,6 +100,10 @@ function table() {
   const { selectOnBehalf } = require('./ledger-on-behalf-proposal.service');
   const { selectTaskBulkCreation } = require('./task-bulk-creation-proposal.service');
   const groupProposals = require('./group-proposal.service');
+  const { selectNotification } = require('./notification-proposal.service');
+  const { selectInviteRevocation } = require('./invite-proposal.service');
+  const { selectMilestoneDeletion } = require('./milestone-deletion-proposal.service');
+  const sources = require('./target-sources.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -189,6 +204,15 @@ function table() {
     update_group: { tool: tool('update_group'), field: 'selected_group', key: 'groupSelections', autoBind: false,
       search: groupSearch, select: (context, g) => groupProposals.selectGroup({ context, groupId: g.id }),
       payload: (g) => ({ group_id: g.id }), describe: describeGroup },
+    mark_notification_read: { tool: tool('mark_notification_read'), field: 'selected_notification_id', key: 'selection', autoBind: false, list: true,
+      search: sources.searchNotifications, select: (context, n) => selectNotification({ context, notificationId: n.id }),
+      payload: (n) => n.id, describe: describeNotification },
+    revoke_invite: { tool: tool('revoke_invite'), field: 'selected_invite', key: 'inviteSelection', autoBind: false, list: true,
+      search: sources.searchInvites, select: (context, i) => selectInviteRevocation({ context, inviteId: i.id }),
+      payload: (i) => ({ invite_id: i.id }), describe: describeInvite },
+    delete_milestone: { tool: tool('delete_milestone'), field: 'selected_milestone_deletion', key: 'milestoneDeletionSelection', autoBind: false,
+      search: sources.searchMilestones, select: (context, m) => selectMilestoneDeletion({ context, milestoneId: m.id }),
+      payload: (m) => ({ milestone_id: m.id }), describe: describeMilestone },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
