@@ -101,6 +101,7 @@ function table() {
   const { selectTaskBulkCreation } = require('./task-bulk-creation-proposal.service');
   const groupProposals = require('./group-proposal.service');
   const { selectNotification } = require('./notification-proposal.service');
+  const { selectInviteCreation } = require('./invite-creation-proposal.service');
   const { selectInviteRevocation } = require('./invite-proposal.service');
   const { selectMilestoneDeletion } = require('./milestone-deletion-proposal.service');
   const sources = require('./target-sources.service');
@@ -213,6 +214,11 @@ function table() {
     delete_milestone: { tool: tool('delete_milestone'), field: 'selected_milestone_deletion', key: 'milestoneDeletionSelection', autoBind: false,
       search: sources.searchMilestones, select: (context, m) => selectMilestoneDeletion({ context, milestoneId: m.id }),
       payload: (m) => ({ milestone_id: m.id }), describe: describeMilestone },
+    // Nothing to search for: the one candidate is the action itself, so the user's tap is still the selection.
+    create_invite: { tool: tool('create_invite'), field: 'selected_invite_creation', key: 'inviteCreationSelection', autoBind: false, list: true,
+      search: async () => ({ candidates: [{ match_type: null }], has_more: false, listing: true }),
+      select: (context) => selectInviteCreation({ context, target: {} }),
+      payload: () => ({}), describe: () => ({ title: 'Create a new invite link', subtitle: null }) },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
