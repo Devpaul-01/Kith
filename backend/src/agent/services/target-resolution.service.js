@@ -87,6 +87,8 @@ function table() {
   const { selectMemberDeletion } = require('./member-deletion-proposal.service');
   const { selectGroupDeletion } = require('./group-deletion-proposal.service');
   const { selectOnBehalf } = require('./ledger-on-behalf-proposal.service');
+  const { selectTaskBulkCreation } = require('./task-bulk-creation-proposal.service');
+  const groupProposals = require('./group-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -100,6 +102,7 @@ function table() {
   const disputePayload = (dispute) => ({ dispute_id: dispute.id });
 
   const containerSearch = ({ context, query }) => search.findContainers({ ...caller(context), query });
+  const groupSearch = ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
   const memberSearch = ({ context, query }) => search.findMembers({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
 
   // autoBind is true only for Tier 2/3 tools. Tier 4 always needs an explicit tap.
@@ -157,7 +160,7 @@ function table() {
     update_member: { tool: tool('update_member'), field: 'selected_member_update', key: 'memberUpdateSelection', autoBind: true,
       strong: ['exact'], search: memberSearch, select: (context, m) => selectMemberUpdate({ context, memberId: m.id }),
       payload: (m) => ({ member_id: m.id }), describe: describeMember },
-    // Tier 4 tools are never bound automatically: a match always becomes a picker and the user's tap is the selection.
+    // Picker-only tools are never bound automatically: a match always becomes a picker and the user's tap is the selection.
     delete_container: { tool: tool('delete_container'), field: 'selected_container_deletion', key: 'containerDeletionSelection', autoBind: false,
       search: containerSearch, select: (context, c) => selectContainerDeletion({ context, containerId: c.id }),
       payload: (c) => ({ container_id: c.id }), describe: describeContainer },
@@ -174,13 +177,18 @@ function table() {
       search: memberSearch, select: (context, m) => selectMemberDeletion({ context, memberId: m.id }),
       payload: (m) => ({ member_id: m.id }), describe: describeMember },
     delete_group: { tool: tool('delete_group'), field: 'selected_group_deletion', key: 'groupDeletionSelection', autoBind: false,
-      search: ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT }),
-      select: (context, g) => selectGroupDeletion({ context, groupId: g.id }),
+      search: groupSearch, select: (context, g) => selectGroupDeletion({ context, groupId: g.id }),
       payload: (g) => ({ group_id: g.id }), describe: describeGroup },
     record_contribution_for_member: { tool: tool('record_contribution_for_member'), field: 'selected_ledger_on_behalf', key: 'onBehalfSelection', autoBind: false,
       primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
       select: (context, container, member) => selectOnBehalf({ context, containerId: container.id, contributorId: member.id }),
       payload: (container, member) => ({ container_id: container.id, contributor_id: member.id }), describe: describeOnBehalf },
+    bulk_create_tasks: { tool: tool('bulk_create_tasks'), field: 'selected_task_bulk_creation', key: 'taskBulkCreationSelection', autoBind: false,
+      search: containerSearch, select: (context, c) => selectTaskBulkCreation({ context, containerId: c.id, assigneeIds: [] }),
+      payload: (c) => ({ container_id: c.id }), describe: describeContainer },
+    update_group: { tool: tool('update_group'), field: 'selected_group', key: 'groupSelections', autoBind: false,
+      search: groupSearch, select: (context, g) => groupProposals.selectGroup({ context, groupId: g.id }),
+      payload: (g) => ({ group_id: g.id }), describe: describeGroup },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
