@@ -32,7 +32,12 @@ const selectTargetDefinition = Object.freeze({
 });
 
 // What the client sends back, verbatim, as the named selected_* field.
-const selectionPayloadSchema = z.union([z.string().uuid(), z.record(z.string().uuid().nullable())]);
+// Values are IDs, null, a small index (a proof position) or a short ID list (members chosen together).
+const SELECTION_LIST_MAX = 25;
+const selectionValueSchema = z.union([
+  z.string().uuid(), z.null(), z.number().int().min(0).max(99), z.array(z.string().uuid()).max(SELECTION_LIST_MAX),
+]);
+const selectionPayloadSchema = z.union([z.string().uuid(), z.record(selectionValueSchema)]);
 const selectionRequestSchema = z.object({
   purpose: z.enum(TARGET_PURPOSES),
   selected_field: z.string().regex(/^selected_[a-z_]+$/),
@@ -47,5 +52,5 @@ const selectionRequestSchema = z.object({
 }).strict();
 
 module.exports = {
-  TARGET_TOOL_NAME, TARGET_PURPOSES, COMPOUND_PURPOSES, selectTargetArgsSchema, selectTargetDefinition, selectionRequestSchema,
+  TARGET_TOOL_NAME, TARGET_PURPOSES, COMPOUND_PURPOSES, selectTargetArgsSchema, selectTargetDefinition, selectionRequestSchema, selectionPayloadSchema,
 };
