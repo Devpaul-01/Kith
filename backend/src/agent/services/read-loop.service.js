@@ -216,6 +216,21 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
+// Which part of a target was missing or unclear, as plain names the user said or sees (never IDs),
+// so the model can ask one precise question.
+const OUTCOME_DETAIL_TEXT = Object.freeze(['missing', 'name', 'ambiguous_member']);
+function targetOutcomeDetails(outcome) {
+  const details = {};
+  for (const key of OUTCOME_DETAIL_TEXT) {
+    if (typeof outcome[key] === 'string' && outcome[key]) details[key] = outcome[key].slice(0, 80);
+  }
+  if (Array.isArray(outcome.options)) {
+    details.options = outcome.options.filter((option) => typeof option === 'string').slice(0, 5).map((option) => option.slice(0, 80));
+  }
+  if (Number.isInteger(outcome.max_members)) details.max_members = outcome.max_members;
+  return details;
+}
+
 function buildProposalPrompt(offeredNames) {
   return PROPOSAL_PROMPT_SECTIONS
     .filter(([tool]) => tool === null || offeredNames.has(tool))
@@ -808,7 +823,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         } else if (['needs_details', 'not_found', 'unavailable'].includes(outcome?.kind)) {
           append(toolResultMessage(targetCall, { status: outcome.kind,
             ...(outcome.kind === 'not_found' ? { ineligible_matches: outcome.ineligible_matches } : {}),
-            ...(outcome.kind === 'unavailable' ? { reason: outcome.reason } : {}) }));
+            ...(outcome.kind === 'unavailable' ? { reason: outcome.reason } : {}),
+            ...targetOutcomeDetails(outcome) }));
         } else {
           throw new AppError('Workspace information could not be read. Please try again.', 503, 'AGENT_INVALID_TOOL_RESULT');
         }
