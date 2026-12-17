@@ -14,7 +14,9 @@ export const proposalSchema = z.object({
   secondary_confirmation: z.object({ method: z.literal('typed'), phrase: z.literal('confirm') }).optional(),
 });
 
-export const selectionPayloadSchema = z.union([z.string(), z.record(z.string().nullable())]);
+// IDs, null, a small index, or a list of IDs (members chosen together).
+const selectionValueSchema = z.union([z.string(), z.null(), z.number(), z.array(z.string())]);
+export const selectionPayloadSchema = z.union([z.string(), z.record(selectionValueSchema)]);
 
 export const candidateSchema = z.object({
   selection: selectionPayloadSchema,

@@ -3,7 +3,7 @@ import { SELECTED_FIELDS, describeTurnProblem } from '@/constants/agent';
 import { createSseParser, type SseFrame } from '@/lib/sse';
 import { buildChatRequest, parseAgentEvent } from '@/services/agentStream.service';
 import { savedRows, unsavedTurn } from '@/components/assistant/mergeTurn';
-import type { ConversationPage, DisplayMessage, LocalTurn } from '@/types/agent';
+import { selectionRequestSchema, type ConversationPage, type DisplayMessage, type LocalTurn } from '@/types/agent';
 import { done, failure, started, step } from '../fixtures/agent/events';
 import { frame } from '../helpers/sse';
 
@@ -77,6 +77,24 @@ describe('chat request', () => {
       expect(buildChatRequest({ ...base, selection: { field, payload: 'x', title: 'x', subtitle: null } })).not.toHaveProperty(field);
     }
     expect(SELECTED_FIELDS).toHaveLength(38);
+  });
+});
+
+describe('selection payloads', () => {
+  const base = { message: 'Hi', conversationId: null, clientTurnId: 'c1' };
+  const request = (selection: unknown) => ({
+    purpose: 'add_group_members', selected_field: 'selected_group_members', status: 'single_match', query: 'cousins',
+    candidates: [{ selection, title: 'Add Ada to Cousins', subtitle: null }], has_more: false,
+  });
+
+  it.each([
+    ['an id list', { group_id: 'g', member_ids: ['m1', 'm2'] }],
+    ['an index', { container_id: 'c', entry_id: 'e', proof_index: 1 }],
+    ['an empty record', {}],
+  ])('parses a picker with %s and sends it back verbatim', (_label, payload) => {
+    expect(selectionRequestSchema.safeParse(request(payload)).success).toBe(true);
+    const body = buildChatRequest({ ...base, selection: { field: 'selected_group_members', payload, title: 'x', subtitle: null } });
+    expect(body.selected_group_members).toBe(payload);
   });
 });
 
