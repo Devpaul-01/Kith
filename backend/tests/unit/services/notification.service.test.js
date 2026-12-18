@@ -98,6 +98,17 @@ describe('services/notification.service', () => {
       expect(mockSupabaseInstance.getCalls().length).toBe(0);
     });
 
+    it('scopes the recipient lookup to the sending workspace (EP-01b)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // member of ANOTHER workspace -> no row once scoped
+
+      await send({ type: 'task_completed', workspaceId: 'ws-1', recipientIds: ['member-of-ws-2'], variables: {} });
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'workspace_id' && c.args[1] === 'ws-1')).toBe(true);
+      // nothing is inserted for a recipient outside the workspace
+      expect(calls.some((c) => c.method === 'upsert' || c.method === 'insert')).toBe(false);
+    });
+
     it('recipient not found -> silently skipped, no error thrown', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });
 

@@ -79,6 +79,9 @@ async function _sendToRecipient({ type, workspaceId, recipientId, title, body, r
       )
     `)
     .eq('id', recipientId)
+    // EP-01b: a notification may only reach a member of the workspace it is sent from,
+    // whatever recipient ids the caller passed in.
+    .eq('workspace_id', workspaceId)
     .maybeSingle();
 
   if (recErr || !recipient) return;
