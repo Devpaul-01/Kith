@@ -88,8 +88,8 @@ async function setTarget(req, res, next) {
 
 async function getTargetHistory(req, res, next) {
   try {
-    const { participantId } = req.params;
-    const history = await participantService.getTargetHistory({ participantId });
+    const { containerId, participantId } = req.params;
+    const history = await participantService.getTargetHistory({ containerId, participantId });
     success(res, { history });
   } catch (err) { next(err); }
 }

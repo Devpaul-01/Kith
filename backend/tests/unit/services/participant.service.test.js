@@ -301,7 +301,7 @@ describe('services/participant.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'open', cycle_start: '2026-01-01' }, error: null });
 
       await expect(
-        participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'adjust_target' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+        participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'adjust_target', member_id: 'm1' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
       ).rejects.toThrow('new_target required for adjust_target override');
     });
 
@@ -321,6 +321,7 @@ describe('services/participant.service', () => {
 
     it('non-pause_pool override does NOT touch cycle status', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'open', cycle_start: '2026-01-01' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null }); // member is a participant of this container
       mockSupabaseInstance.mockNextResponse({ data: { id: 'override-1' }, error: null });
 
       await participantService.overrideCycle({
@@ -330,6 +331,104 @@ describe('services/participant.service', () => {
 
       const statusUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
       expect(statusUpdate).toBeUndefined();
+    });
+  });
+
+  // ── Tenancy regressions (audit EP-01, EP-02, EP-03) ───────────────────────
+  describe('addParticipantsFromGroup — workspace scoping (EP-01)', () => {
+    const activeContainer = { id: CONTAINER_ID, workspace_id: WORKSPACE_ID, status: 'active', enable_money: true };
+
+    it('rejects a group that belongs to another workspace with NotFoundError and imports nobody', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: activeContainer, error: null }); // container
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });            // group lookup scoped to workspace -> no row
+
+      await expect(
+        participantService.addParticipantsFromGroup({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, groupId: 'foreign-group', actorMemberId: 'admin-1' })
+      ).rejects.toBeInstanceOf(NotFoundError);
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'upsert')).toBe(false);
+      // the group lookup MUST be filtered by the caller's workspace
+      expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'workspace_id' && c.args[1] === WORKSPACE_ID)).toBe(true);
+    });
+
+    it('refuses to import into a completed or archived container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { ...activeContainer, status: 'archived' }, error: null });
+
+      await expect(
+        participantService.addParticipantsFromGroup({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, groupId: 'g1', actorMemberId: 'admin-1' })
+      ).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+
+    it('only imports members that are live members of this workspace (defence in depth)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: activeContainer, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'g1' }, error: null });                 // group is ours
+      mockSupabaseInstance.mockNextResponse({ data: [{ workspace_member_id: 'mine' }, { workspace_member_id: 'foreign-member' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'mine' }], error: null });             // workspace membership check
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'p1' }], error: null });               // upsert
+
+      const result = await participantService.addParticipantsFromGroup({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, groupId: 'g1', actorMemberId: 'admin-1' });
+
+      const upsert = mockSupabaseInstance.getCalls().find((c) => c.method === 'upsert');
+      expect(upsert.args[0].map((r) => r.workspace_member_id)).toEqual(['mine']);
+      expect(result).toEqual({ added: 1, skipped: 0 });
+    });
+  });
+
+  describe('getTargetHistory — container scoping (EP-02)', () => {
+    it('returns NotFoundError for a participant that is not in this container and reads no history', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // participant lookup scoped by container -> no row
+
+      await expect(
+        participantService.getTargetHistory({ containerId: CONTAINER_ID, participantId: 'participant-of-other-workspace' })
+      ).rejects.toBeInstanceOf(NotFoundError);
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'container_id' && c.args[1] === CONTAINER_ID)).toBe(true);
+      expect(calls.filter((c) => c.method === 'select' && String(c.args[0]).includes('set_by_member')).length).toBe(0);
+    });
+
+    it('returns the history for a participant of this container, scoped by container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', target_amount: 100, set_by_member: { display_name: 'Ada' } }], error: null });
+
+      const history = await participantService.getTargetHistory({ containerId: CONTAINER_ID, participantId: 'p1' });
+
+      expect(history).toEqual([{ id: 't1', target_amount: 100, set_by_name: 'Ada', set_by_member: undefined }]);
+    });
+  });
+
+  describe('overrideCycle — member scoping (EP-03)', () => {
+    const openCycle = { id: 'c1', status: 'open', cycle_start: '2026-01-01' };
+
+    it('rejects a skip_member override for a member who is not a participant of this container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: openCycle, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // no participant row for that member in this container
+
+      await expect(
+        participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'skip_member', member_id: 'foreign-member' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(NotFoundError);
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'insert')).toBe(false);
+    });
+
+    it('adjust_target now requires member_id (an override with no member could never apply)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: openCycle, error: null });
+
+      await expect(
+        participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'adjust_target', new_target: 50 }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toThrow('member_id required for adjust_target override');
+    });
+
+    it('pause_pool ignores any member_id sent with it', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: openCycle, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'o1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'pause_pool', member_id: 'foreign-member' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+
+      const insert = mockSupabaseInstance.getCalls().find((c) => c.method === 'insert');
+      expect(insert.args[0].member_id).toBeNull();
     });
   });
 });

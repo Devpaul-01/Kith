@@ -24,6 +24,38 @@ async function syncCycleTargets(containerId) {
   }
 }
 
+// Every participant-scoped endpoint must resolve the participant THROUGH its
+// container. The service-role client bypasses RLS, so a lookup by participant id
+// alone would let an admin of one workspace read another workspace's rows (EP-02).
+// (The container itself is already proven to belong to the URL's workspace by
+// middleware/containerScope.js.)
+async function loadParticipantInContainer(containerId, participantId, columns = '*') {
+  const { data, error } = await supabaseAdmin
+    .from('container_participants')
+    .select(columns)
+    .eq('id', participantId)
+    .eq('container_id', containerId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new NotFoundError('Participant not found');
+  return data;
+}
+
+// Returns the subset of `memberIds` that are live members of `workspaceId`.
+async function filterWorkspaceMembers(workspaceId, memberIds) {
+  if (!memberIds.length) return new Set();
+  const { data, error } = await supabaseAdmin
+    .from('workspace_members')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .in('id', memberIds)
+    .is('deleted_at', null);
+
+  if (error) throw new Error(error.message);
+  return new Set((data || []).map((m) => m.id));
+}
+
 async function listParticipants({ containerId }) {
   const { data, error } = await supabaseAdmin
     .from('container_participants')
@@ -80,15 +112,7 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
     throw new BusinessRuleError('Cannot add participants to a completed or archived container');
   }
 
-  const memberIds = participants.map(p => p.workspace_member_id);
-  const { data: validMembers } = await supabaseAdmin
-    .from('workspace_members')
-    .select('id')
-    .eq('workspace_id', workspaceId)
-    .in('id', memberIds)
-    .is('deleted_at', null);
-
-  const validMemberIds = new Set((validMembers || []).map(m => m.id));
+  const validMemberIds = await filterWorkspaceMembers(workspaceId, participants.map(p => p.workspace_member_id));
 
   const validParticipants = participants.filter((p) => validMemberIds.has(p.workspace_member_id));
   const skippedInvalidMember = participants.length - validParticipants.length;
@@ -169,19 +193,44 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
   const { data: container } = await supabaseAdmin.from('containers').select('*').eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
   if (!container) throw new NotFoundError('Container not found');
 
-  const { data: groupMembers } = await supabaseAdmin
-    .from('group_members')
-    .select('workspace_member_id, workspace_members!group_members_workspace_member_id_fkey(deleted_at)')
-    .eq('group_id', groupId)
-    .is('workspace_members.deleted_at', null);
+  if (container.status !== 'active') {
+    throw new BusinessRuleError('Cannot add participants to a completed or archived container');
+  }
 
-  const rows = (groupMembers || []).map((gm) => ({
-    container_id:        containerId,
-    workspace_member_id: gm.workspace_member_id,
-    money_enabled:       container.enable_money ? (moneyEnabled ?? false) : false,
-    tasks_enabled:       tasksEnabled ?? false,
-    added_by:            actorMemberId,
-  }));
+  // EP-01: the group must belong to THIS workspace. A group id is not a secret
+  // (it appears in URLs and responses), and the service-role client bypasses RLS,
+  // so ownership has to be proven here. A foreign group is a plain 404, the same
+  // answer as for a group that does not exist.
+  const { data: group, error: groupErr } = await supabaseAdmin
+    .from('groups')
+    .select('id')
+    .eq('id', groupId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  if (groupErr) throw new Error(groupErr.message);
+  if (!group) throw new NotFoundError('Group not found');
+
+  const { data: groupMembers, error: gmErr } = await supabaseAdmin
+    .from('group_members')
+    .select('workspace_member_id')
+    .eq('group_id', groupId);
+
+  if (gmErr) throw new Error(gmErr.message);
+
+  // Defence in depth: only live members of this workspace may be imported, even if
+  // a group_members row somehow points at a member of another workspace.
+  const liveMemberIds = await filterWorkspaceMembers(workspaceId, (groupMembers || []).map((gm) => gm.workspace_member_id));
+
+  const rows = (groupMembers || [])
+    .filter((gm) => liveMemberIds.has(gm.workspace_member_id))
+    .map((gm) => ({
+      container_id:        containerId,
+      workspace_member_id: gm.workspace_member_id,
+      money_enabled:       container.enable_money ? (moneyEnabled ?? false) : false,
+      tasks_enabled:       tasksEnabled ?? false,
+      added_by:            actorMemberId,
+    }));
 
   let added = 0, skipped = 0;
 
@@ -286,11 +335,15 @@ async function setTarget({ workspaceId, containerId, participantId, amount, curr
   return { target: rpcResult.new_target, previous_target: rpcResult.previous_target };
 }
 
-async function getTargetHistory({ participantId }) {
+async function getTargetHistory({ containerId, participantId }) {
+  // EP-02: prove the participant belongs to this container before reading its history.
+  await loadParticipantInContainer(containerId, participantId, 'id');
+
   const { data, error } = await supabaseAdmin
     .from('contributor_targets')
     .select('*, set_by_member:workspace_members!set_by(display_name)')
     .eq('container_participant_id', participantId)
+    .eq('container_id', containerId)
     .order('set_at', { ascending: false });
 
   if (error) throw new Error(error.message);
@@ -343,7 +396,25 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   if (!['upcoming','open'].includes(cycle.status)) throw new BusinessRuleError('Can only override upcoming or open cycles');
 
   if (data.override_type === 'skip_member'   && !data.member_id)  throw new BusinessRuleError('member_id required for skip_member override');
+  if (data.override_type === 'adjust_target' && !data.member_id)  throw new BusinessRuleError('member_id required for adjust_target override');
   if (data.override_type === 'adjust_target' && !data.new_target) throw new BusinessRuleError('new_target required for adjust_target override');
+
+  // EP-03: a member-level override may only reference a participant of THIS container
+  // (which also proves the member belongs to this workspace). A pool-wide pause
+  // carries no member, so any member_id sent with it is ignored.
+  if (data.override_type === 'pause_pool') {
+    data = { ...data, member_id: null };
+  } else {
+    const { data: participantRow, error: memberErr } = await supabaseAdmin
+      .from('container_participants')
+      .select('id')
+      .eq('container_id', containerId)
+      .eq('workspace_member_id', data.member_id)
+      .maybeSingle();
+
+    if (memberErr) throw new Error(memberErr.message);
+    if (!participantRow) throw new NotFoundError('Participant not found in this container');
+  }
 
   const { data: override, error } = await supabaseAdmin
     .from('pool_cycle_overrides')
