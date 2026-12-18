@@ -1,6 +1,6 @@
 const { ValidationError } = require('../../utils/errors');
 const { assertAgentContext } = require('./context.service');
-const { selectionRequestSchema, TARGET_PURPOSES, COMPOUND_PURPOSES } = require('../validators/target-resolution.validator');
+const { selectionRequestSchema, TARGET_PURPOSES, COMPOUND_PURPOSES, MEMBER_LIST_PURPOSES } = require('../validators/target-resolution.validator');
 
 const CANDIDATE_LIMIT = 10;
 const PICKER_MAX = 5;
@@ -55,6 +55,13 @@ function describeInvite(invite) {
 function describeMilestone(milestone) {
   return { title: clip(milestone.title, 200) || 'Milestone', subtitle: join(milestone.date && String(milestone.date).slice(0, 10)) };
 }
+const nameList = (members) => members.map((member) => member.display_name).join(', ');
+function describeNewGroup({ members }) {
+  return { title: clip(members.length ? `Create a group with ${nameList(members)}` : 'Create an empty group', 200), subtitle: null };
+}
+function describeGroupMembers({ primary: group, members }) {
+  return { title: clip(`Add ${nameList(members)} to ${group.name}`, 200), subtitle: null };
+}
 function describeContact(contact) {
   return { title: clip(contact.label || contact.value, 200), subtitle: join(contact.type, contact.label && contact.value) };
 }
@@ -105,6 +112,7 @@ function table() {
   const { selectInviteRevocation } = require('./invite-proposal.service');
   const { selectMilestoneDeletion } = require('./milestone-deletion-proposal.service');
   const sources = require('./target-sources.service');
+  const { selectParticipantBatch } = require('./participant-batch-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -219,6 +227,19 @@ function table() {
       search: async () => ({ candidates: [{ match_type: null }], has_more: false, listing: true }),
       select: (context) => selectInviteCreation({ context, target: {} }),
       payload: () => ({}), describe: () => ({ title: 'Create a new invite link', subtitle: null }) },
+    // Member lists: member_query holds the names, separated by commas.
+    create_group: { tool: tool('create_group'), field: 'selected_group_creation', key: 'groupSelections', autoBind: false,
+      members: { required: false, max: 25 }, memberSearch,
+      select: (context, _none, ids) => groupProposals.selectGroupCreation({ context, memberIds: ids }),
+      payload: (_none, ids) => ({ member_ids: ids }), describe: describeNewGroup },
+    add_group_members: { tool: tool('add_group_members'), field: 'selected_group_members', key: 'groupSelections', autoBind: false,
+      members: { required: true, max: 25 }, memberSearch, primary: groupSearch, primaryLabel: 'group',
+      select: (context, group, ids) => groupProposals.selectGroupMembers({ context, groupId: group.id, memberIds: ids }),
+      payload: (group, ids) => ({ group_id: group.id, member_ids: ids }), describe: describeGroupMembers },
+    add_participants_batch: { tool: tool('add_participants_batch'), field: 'selected_participant_additions', key: 'participantBatchSelection', autoBind: false,
+      members: { required: true, max: 10 }, memberSearch, primary: containerSearch, primaryLabel: 'container',
+      select: (context, container, ids) => selectParticipantBatch({ context, containerId: container.id, memberIds: ids }),
+      payload: (container, ids) => ({ container_id: container.id, member_ids: ids }), describe: describeGroupMembers },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
       search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
@@ -297,13 +318,72 @@ const isIneligible = (err) => Number.isInteger(err?.statusCode) && err.statusCod
  *  - not_found:     nothing the user may act on matched
  *  - unavailable:   the user's role cannot use the tool
  */
+const NAME_SPLIT = /\s*(?:,|;|&|\band\b)\s*/i;
+function parseNames(text) {
+  const seen = new Set();
+  const names = [];
+  for (const raw of String(text ?? '').split(NAME_SPLIT)) {
+    const name = raw.trim();
+    if (name.length >= 2 && !seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); names.push(name); }
+  }
+  return names;
+}
+
+/** One member per name: an exact match, or the only strong match. Anything else is a question for the user. */
+function pickMember(name, found) {
+  const { candidates } = found;
+  if (candidates.length === 0) return { problem: { kind: 'not_found', ineligible_matches: 0, missing: 'member', name } };
+  const exact = candidates.filter((candidate) => candidate.match_type === 'exact');
+  if (exact.length === 1) return { member: exact[0] };
+  if (exact.length === 0 && candidates.length === 1 && STRONG.includes(candidates[0].match_type)) return { member: candidates[0] };
+  return { problem: { kind: 'needs_details', ambiguous_member: name, options: candidates.slice(0, PICKER_MAX).map((candidate) => candidate.display_name) } };
+}
+
+async function resolveMemberList({ context, purpose, config, query, memberQuery }) {
+  const { required, max } = config.members;
+  if (config.primary && !query) return { kind: 'needs_details' };
+  const names = parseNames(memberQuery);
+  if (names.length === 0 && required) return { kind: 'needs_details' };
+  if (names.length > max) return { kind: 'needs_details', max_members: max };
+  const found = await Promise.all(names.map((name) => config.memberSearch({ context, query: name })));
+  const members = [];
+  for (const [index, result] of found.entries()) {
+    const picked = pickMember(names[index], result);
+    if (picked.problem) return picked.problem;
+    if (!members.some((member) => member.id === picked.member.id)) members.push(picked.member);
+  }
+  const ids = members.map((member) => member.id);
+  const primaries = config.primary ? await config.primary({ context, query }) : { candidates: [null], has_more: false };
+  const parts = primaries.candidates.slice(0, COMPOUND_PARTS);
+  const outcomes = await Promise.allSettled(parts.map((primary) => config.select(context, primary, ids)));
+  const eligible = [];
+  let ineligible = 0;
+  for (const [index, outcome] of outcomes.entries()) {
+    if (outcome.status === 'fulfilled') eligible.push({ primary: parts[index], members });
+    else if (isIneligible(outcome.reason)) ineligible += 1;
+    else throw outcome.reason;
+  }
+  if (eligible.length === 0) {
+    return { kind: 'not_found', ineligible_matches: ineligible, ...(primaries.candidates.length === 0 ? { missing: config.primaryLabel } : {}) };
+  }
+  const shown = eligible.slice(0, PICKER_MAX);
+  const request = selectionRequestSchema.parse({
+    purpose, selected_field: config.field, query: clip(query ?? memberQuery, 200) || null,
+    status: shown.length === 1 ? 'single_match' : 'ambiguous',
+    candidates: shown.map((pair) => ({ selection: config.payload(pair.primary, ids), ...config.describe(pair) })),
+    has_more: Boolean(primaries.has_more) || primaries.candidates.length > COMPOUND_PARTS || eligible.length > PICKER_MAX,
+  });
+  return { kind: 'choose', request };
+}
+
 async function resolveTarget({ context, purpose, query, memberQuery }) {
   assertAgentContext(context);
   const config = TARGET_PURPOSES.includes(purpose) ? table()[purpose] : undefined;
   if (!config?.tool) throw new ValidationError('Unsupported target purpose');
   if (config.tool.minRole === 'admin' && context.member.role !== 'admin') return { kind: 'unavailable', reason: 'admin_required' };
   if (COMPOUND_PURPOSES.includes(purpose)) return resolveCompound({ context, purpose, config, query, memberQuery });
-  if (memberQuery) throw new ValidationError('member_query only applies to compound purposes');
+  if (MEMBER_LIST_PURPOSES.includes(purpose)) return resolveMemberList({ context, purpose, config, query, memberQuery });
+  if (memberQuery) throw new ValidationError('member_query only applies to purposes that name members');
   if (!query && !config.list) return { kind: 'needs_details' };
 
   const found = await config.search({ context, query });
