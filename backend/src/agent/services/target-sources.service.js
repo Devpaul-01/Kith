@@ -1,4 +1,5 @@
 const { executeReadTool } = require('./tool-registry.service');
+const { BusinessRuleError } = require('../../utils/errors');
 
 const LIMIT = 10;
 const lower = (value) => String(value ?? '').trim().toLowerCase();
@@ -43,4 +44,16 @@ async function searchMilestones({ context, query }) {
   return { candidates: hits.slice(0, LIMIT), has_more: hits.length > LIMIT || Boolean(more), listing: false };
 }
 
-module.exports = { searchNotifications, searchInvites, searchMilestones, matchType, LIMIT };
+/** The participant record of one member in one container, or a refusal the resolver treats as "not eligible". */
+async function findParticipantId({ context, containerId, memberId }) {
+  for (let page = 1; page <= 10; page += 1) {
+    const { participants, pagination } = await executeReadTool({
+      name: 'list_participants', args: { container_id: containerId, page, per_page: 100 }, context });
+    const hit = participants.find((participant) => participant.workspace_member_id === memberId);
+    if (hit) return hit.id;
+    if (!pagination?.next_page) break;
+  }
+  throw new BusinessRuleError('That member is not a participant of this container');
+}
+
+module.exports = { searchNotifications, searchInvites, searchMilestones, findParticipantId, matchType, LIMIT };

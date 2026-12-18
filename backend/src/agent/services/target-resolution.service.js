@@ -56,6 +56,9 @@ function describeMilestone(milestone) {
   return { title: clip(milestone.title, 200) || 'Milestone', subtitle: join(milestone.date && String(milestone.date).slice(0, 10)) };
 }
 const nameList = (members) => members.map((member) => member.display_name).join(', ');
+function describeMembership({ primary: container, secondary: member }) {
+  return { title: clip(`${member.display_name} in ${container.name}`, 200), subtitle: null };
+}
 function describeNewGroup({ members }) {
   return { title: clip(members.length ? `Create a group with ${nameList(members)}` : 'Create an empty group', 200), subtitle: null };
 }
@@ -113,6 +116,9 @@ function table() {
   const { selectMilestoneDeletion } = require('./milestone-deletion-proposal.service');
   const sources = require('./target-sources.service');
   const { selectParticipantBatch } = require('./participant-batch-proposal.service');
+  const { selectParticipantUpdate } = require('./participant-update-proposal.service');
+  const { selectTargetSet } = require('./participant-target-proposal.service');
+  const { selectParticipantRemoval } = require('./participant-removal-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -127,6 +133,12 @@ function table() {
 
   const containerSearch = ({ context, query }) => search.findContainers({ ...caller(context), query });
   const groupSearch = ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
+  const participantPayload = (container, _member, result) => ({ container_id: container.id, participant_id: result.participantId });
+  const participantOf = async (context, container, member, selectOne) => {
+    const participantId = await sources.findParticipantId({ context, containerId: container.id, memberId: member.id });
+    await selectOne({ context, containerId: container.id, participantId });
+    return { participantId };
+  };
   const memberSearch = ({ context, query }) => search.findMembers({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
 
   // autoBind is true only for Tier 2/3 tools. Tier 4 always needs an explicit tap.
@@ -227,6 +239,19 @@ function table() {
       search: async () => ({ candidates: [{ match_type: null }], has_more: false, listing: true }),
       select: (context) => selectInviteCreation({ context, target: {} }),
       payload: () => ({}), describe: () => ({ title: 'Create a new invite link', subtitle: null }) },
+    // A member's participation in a container: the participant record is found from the container and the member.
+    update_participant: { tool: tool('update_participant'), field: 'selected_participant_update', key: 'participantUpdateSelection', autoBind: false,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
+      select: (context, container, member) => participantOf(context, container, member, selectParticipantUpdate),
+      payload: participantPayload, describe: describeMembership },
+    set_target: { tool: tool('set_target'), field: 'selected_participant_target', key: 'participantTargetSelection', autoBind: false,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
+      select: (context, container, member) => participantOf(context, container, member, selectTargetSet),
+      payload: participantPayload, describe: describeMembership },
+    remove_participant: { tool: tool('remove_participant'), field: 'selected_participant_removal', key: 'participantRemovalSelection', autoBind: false,
+      primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
+      select: (context, container, member) => participantOf(context, container, member, selectParticipantRemoval),
+      payload: participantPayload, describe: describeMembership },
     // Member lists: member_query holds the names, separated by commas.
     create_group: { tool: tool('create_group'), field: 'selected_group_creation', key: 'groupSelections', autoBind: false,
       members: { required: false, max: 25 }, memberSearch,
@@ -300,7 +325,7 @@ async function resolveCompound({ context, purpose, config, query, memberQuery })
   const shown = eligible.slice(0, PICKER_MAX);
   const request = selectionRequestSchema.parse({
     purpose, selected_field: config.field, query, status: shown.length === 1 ? 'single_match' : 'ambiguous',
-    candidates: shown.map((pair) => ({ selection: config.payload(pair.primary, pair.secondary), ...config.describe(pair) })),
+    candidates: shown.map((pair) => ({ selection: config.payload(pair.primary, pair.secondary, pair.selection), ...config.describe(pair) })),
     has_more: Boolean(containers.has_more || members.has_more) || truncated || eligible.length > PICKER_MAX,
   });
   return { kind: 'choose', request };
