@@ -1,6 +1,7 @@
 // src/services/storage.service.js
 const { supabase } = require('../config/supabase');
-const { BusinessRuleError } = require('../utils/errors');
+const { BusinessRuleError, ValidationError } = require('../utils/errors');
+const { MAX_SIZES, ALLOWED_TYPES } = require('../constants/file-types');
 const logger = require('../utils/logger');
 
 const BUCKET = process.env.STORAGE_BUCKET_NAME || 'kith-files';
@@ -94,25 +95,55 @@ function assertUploadPath(filePath, expectedPrefix) {
   }
 }
 
-const MAX_SIZES = {
-  proof:            10 * 1024 * 1024,  // 10 MB
-  task_proof:       10 * 1024 * 1024,  // 10 MB
-  cover_photo:      10 * 1024 * 1024,  // 10 MB
-  outcome_file:     50 * 1024 * 1024,  // 50 MB
-  milestone_photo:  10 * 1024 * 1024,  // 10 MB
-  avatar:            5 * 1024 * 1024,  //  5 MB
-  workspace_avatar:  5 * 1024 * 1024,  //  5 MB
-};
+/**
+ * Base of the public object URLs for this bucket, e.g.
+ *   https://<project>.supabase.co/storage/v1/object/public/kith-files
+ * Built from the backend's own SUPABASE_URL, never from client input.
+ */
+function publicObjectBase() {
+  const raw = process.env.SUPABASE_URL;
+  if (!raw) throw new Error('SUPABASE_URL is not configured');
+  return `${raw.replace(/\/+$/, '')}/storage/v1/object/public/${BUCKET}`;
+}
 
-const ALLOWED_TYPES = {
-  proof:            ['image/jpeg','image/png','image/webp','image/gif','application/pdf'],
-  task_proof:       ['image/jpeg','image/png','image/webp','image/gif','application/pdf'],
-  cover_photo:      ['image/jpeg','image/png','image/webp','image/gif'],
-  outcome_file:     ['image/jpeg','image/png','image/webp','image/gif','application/pdf'],
-  milestone_photo:  ['image/jpeg','image/png','image/webp','image/gif'],
-  avatar:           ['image/jpeg','image/png','image/webp'],
-  workspace_avatar: ['image/jpeg','image/png','image/webp'],
-};
+// One path segment as produced by generateUploadUrl: letters, digits, dot, dash, underscore.
+const FILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * Turns a client-supplied file reference into a TRUSTED { path, url }, or throws a 400.
+ *
+ * Why this exists: clients used to POST the final file URL, and the API stored whatever
+ * it was given (a `javascript:` URL, a tracking-pixel host, a path into another
+ * workspace's folder). Now only the storage PATH is believed, and only when it sits in
+ * the exact folder generateUploadUrl issues for this workspace and record. The stored
+ * URL is rebuilt server-side from that path, so a client can never choose the scheme or
+ * the host.
+ *
+ * Accepts either `path` (preferred) or, for older clients that only send `url`, a URL
+ * on this project's own public storage origin from which the path is extracted.
+ */
+function resolveStoredFile({ url, path }, { workspaceId, folder }) {
+  const prefix = `workspaces/${workspaceId}/${folder}/`;
+  let objectPath = path;
+
+  if (objectPath === undefined || objectPath === null || objectPath === '') {
+    if (typeof url !== 'string') throw new ValidationError('A file path is required', 'path');
+    const base = `${publicObjectBase()}/`;
+    if (!url.startsWith(base)) throw new ValidationError('File URL is not a URL of this app\'s storage', 'url');
+    objectPath = url.slice(base.length);
+  }
+
+  if (typeof objectPath !== 'string' || !objectPath.startsWith(prefix)) {
+    throw new ValidationError('File does not belong to this record', 'path');
+  }
+  const name = objectPath.slice(prefix.length);
+  // exactly one safe segment: no slashes, no "..", no encoded or odd characters
+  if (!FILE_NAME_RE.test(name) || name.includes('..')) {
+    throw new ValidationError('Invalid file path', 'path');
+  }
+
+  return { path: objectPath, url: `${publicObjectBase()}/${objectPath}` };
+}
 
 function validateUpload(fileType, contentType, fileSize) {
   const maxSize = MAX_SIZES[fileType];
@@ -154,7 +185,9 @@ async function generateUploadUrl({
 }) {
   validateUpload(fileType, contentType, fileSize);
 
-  const ext = filename.split('.').pop()?.toLowerCase() || 'bin';
+  // The extension ends up inside the object path, and file references are later
+  // validated against a strict path pattern, so keep it to plain alphanumerics.
+  const ext = (filename.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'bin';
   const safeFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
   // Determine base path
@@ -202,4 +235,4 @@ async function deleteFile(filePath) {
   if (error) throw new Error(`Storage delete error: ${error.message}`);
 }
 
-module.exports = { generateUploadUrl, generateDownloadUrl, deleteFile, validateUpload, verifyUploadedFile, assertUploadPath };
+module.exports = { generateUploadUrl, generateDownloadUrl, deleteFile, validateUpload, verifyUploadedFile, assertUploadPath, resolveStoredFile };

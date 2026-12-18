@@ -7,7 +7,7 @@
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError } = require('../utils/errors');
 const { generatePublicToken } = require('../utils/crypto');
-const { generateUploadUrl }   = require('./storage.service');
+const { generateUploadUrl, resolveStoredFile, verifyUploadedFile } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
 const { getQueue } = require('../queues');
@@ -193,6 +193,13 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx, baseC
   for (const field of CONTAINER_UPDATE_ALLOWED_FIELDS) {
     if (data[field] !== undefined) updates[field] = data[field];
   }
+  if (data.cover_photos !== undefined) {
+    // EP-25: never store a client-chosen URL; rebuild it from a path inside this container's folder.
+    updates.cover_photos = data.cover_photos.map((photo) => ({
+      ...resolveStoredFile(photo, { workspaceId, folder: `covers/${containerId}` }),
+      uploaded_at: photo.uploaded_at || new Date().toISOString(),
+    }));
+  }
   if (data.budget_currency !== undefined || data.budget_target) {
     const budgetTarget = data.budget_target !== undefined ? data.budget_target : current.budget_target;
     updates.budget_currency = budgetTarget
@@ -222,11 +229,22 @@ async function completeContainer({ workspaceId, containerId, data, actorMemberId
   if (!container) throw new NotFoundError('Container not found');
   if (container.status !== 'active') throw new BusinessRuleError('Only active containers can be completed');
 
+  // EP-24: outcome files are rendered as links in every member's Timeline, so a stored
+  // `javascript:` or off-site URL would run in their session. Rebuild each reference from
+  // a path inside this container's own outcome folder, and check the uploaded bytes.
+  const outcomeFiles = (data.outcome_files || []).map((file) => ({
+    ...resolveStoredFile(file, { workspaceId, folder: `outcome/${containerId}` }),
+    name:      file.name,
+    size:      file.size,
+    mime_type: file.mime_type,
+  }));
+  await Promise.all(outcomeFiles.map((file) => verifyUploadedFile(file.path, file.mime_type)));
+
   const now = new Date().toISOString();
 
   const { data: updated, error: updateErr } = await supabaseAdmin
     .from('containers')
-    .update({ status: 'completed', completed_at: now, outcome_details: data.outcome_details || null, outcome_files: data.outcome_files, updated_at: now })
+    .update({ status: 'completed', completed_at: now, outcome_details: data.outcome_details || null, outcome_files: outcomeFiles, updated_at: now })
     .eq('id', containerId)
     .select()
     .single();

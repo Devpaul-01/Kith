@@ -14,9 +14,9 @@ jest.mock('../../../src/utils/logger', () => ({
 }));
 
 const {
-  validateUpload, generateUploadUrl, generateDownloadUrl, verifyUploadedFile,
+  validateUpload, generateUploadUrl, generateDownloadUrl, verifyUploadedFile, resolveStoredFile,
 } = require('../../../src/services/storage.service');
-const { BusinessRuleError } = require('../../../src/utils/errors');
+const { BusinessRuleError, ValidationError } = require('../../../src/utils/errors');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 /** Helper: stubs verifyUploadedFile's internal download() to resolve the given bytes. */
@@ -232,6 +232,54 @@ describe('services/storage.service', () => {
 
       expect(caught).toBeInstanceOf(BusinessRuleError);
       expect(caught.message).not.toContain('storage backend down');
+    });
+  });
+
+  // ── EP-24 / EP-25: file references are rebuilt server-side from a validated path ──
+  describe('resolveStoredFile', () => {
+    const WS = '11111111-1111-1111-1111-111111111111';
+    const CT = '22222222-2222-2222-2222-222222222222';
+    const ctx = { workspaceId: WS, folder: `outcome/${CT}` };
+    const good = `workspaces/${WS}/outcome/${CT}/1700000000000-abc123.pdf`;
+    const base = 'https://test.supabase.local/storage/v1/object/public/kith-files-test';
+
+    it('accepts a path inside the record\'s folder and rebuilds the URL itself', () => {
+      expect(resolveStoredFile({ path: good }, ctx)).toEqual({ path: good, url: `${base}/${good}` });
+    });
+
+    it('ignores a client-supplied url when a path is present (cannot choose scheme or host)', () => {
+      const out = resolveStoredFile({ path: good, url: 'javascript:alert(document.domain)' }, ctx);
+      expect(out.url).toBe(`${base}/${good}`);
+    });
+
+    it('accepts a legacy url-only reference on this project\'s own storage', () => {
+      expect(resolveStoredFile({ url: `${base}/${good}` }, ctx).path).toBe(good);
+    });
+
+    it.each([
+      ['javascript: url',                  { url: 'javascript:alert(1)' }],
+      ['data: url',                        { url: 'data:text/html,<script>alert(1)</script>' }],
+      ['off-site https url (tracking)',    { url: 'https://tracker.example/pixel.gif' }],
+      ['url on a look-alike host',         { url: `https://test.supabase.local.evil.example/storage/v1/object/public/kith-files-test/${good}` }],
+      ['path in another workspace',        { path: good.replace(WS, '33333333-3333-3333-3333-333333333333') }],
+      ['path in another container',        { path: good.replace(CT, '44444444-4444-4444-4444-444444444444') }],
+      ['path traversal',                   { path: `workspaces/${WS}/outcome/${CT}/../../other/file.pdf` }],
+      ['path with an extra segment',       { path: `${good}/x` }],
+      ['percent-encoded traversal',        { path: `workspaces/${WS}/outcome/${CT}/%2e%2e%2fsecret.pdf` }],
+      ['backslash',                        { path: `workspaces/${WS}/outcome/${CT}/a\\b.pdf` }],
+      ['the folder itself (no file name)', { path: `workspaces/${WS}/outcome/${CT}/` }],
+      ['a cover-photo path used as outcome', { path: `workspaces/${WS}/covers/${CT}/x.png` }],
+      ['no path and no url',               {}],
+    ])('rejects %s with a 400', (_label, ref) => {
+      expect(() => resolveStoredFile(ref, ctx)).toThrow(ValidationError);
+    });
+  });
+
+  describe('generateUploadUrl — object names stay path-safe', () => {
+    it('strips every non-alphanumeric character from the file extension', async () => {
+      mockSupabaseInstance.mockNextStorageResponse({ data: { signedUrl: 'https://signed' }, error: null });
+      const out = await generateUploadUrl({ workspaceId: 'ws', folder: 'outcome/c', filename: 'evil.p/../df', contentType: 'application/pdf', fileSize: 10, fileType: 'outcome_file' });
+      expect(out.file_path).toMatch(/^workspaces\/ws\/outcome\/c\/[A-Za-z0-9._-]+$/);
     });
   });
 });

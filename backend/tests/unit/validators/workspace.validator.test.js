@@ -280,6 +280,17 @@ describe('validators/workspace.validator', () => {
       ).toThrow(ZodError);
     });
 
+    it('rejects a cover_photos entry without a path', () => {
+      expect(() =>
+        updateContainerSchema.parse({ cover_photos: [{ url: 'https://x.example/a.png' }] })
+      ).toThrow(ZodError);
+    });
+
+    it('rejects more than 10 cover_photos', () => {
+      const photos = Array.from({ length: 11 }, () => ({ url: 'https://x.example/a.png', path: 'p' }));
+      expect(() => updateContainerSchema.parse({ cover_photos: photos })).toThrow(ZodError);
+    });
+
     it('rejects a cover_photos entry with a non-URL url', () => {
       expect(() =>
         updateContainerSchema.parse({ cover_photos: [{ url: 'not-a-url', path: '/x' }] })
@@ -298,6 +309,27 @@ describe('validators/workspace.validator', () => {
         url: `f${i}`, name: `f${i}.png`, size: 10, mime_type: 'image/png',
       }));
       expect(() => completeContainerSchema.parse({ outcome_files: files })).toThrow(ZodError);
+    });
+
+    it('requires a path or a url on each outcome file', () => {
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ name: 'a.png', size: 1, mime_type: 'image/png' }] })).toThrow(ZodError);
+    });
+
+    it('accepts an outcome file that carries only a storage path', () => {
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ path: 'workspaces/w/outcome/c/f.png', name: 'a.png', size: 1, mime_type: 'image/png' }] })).not.toThrow();
+    });
+
+    it.each(['text/html', 'image/svg+xml', 'application/javascript', ''])('rejects outcome file mime_type %p', (mime) => {
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ path: 'p', name: 'a', size: 1, mime_type: mime }] })).toThrow(ZodError);
+    });
+
+    it('rejects a negative or over-limit outcome file size', () => {
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ path: 'p', name: 'a', size: -1, mime_type: 'image/png' }] })).toThrow(ZodError);
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ path: 'p', name: 'a', size: 50 * 1024 * 1024 + 1, mime_type: 'image/png' }] })).toThrow(ZodError);
+    });
+
+    it('rejects a blank outcome file name', () => {
+      expect(() => completeContainerSchema.parse({ outcome_files: [{ path: 'p', name: '   ', size: 1, mime_type: 'image/png' }] })).toThrow(ZodError);
     });
 
     it('accepts exactly 10 outcome_files (boundary)', () => {

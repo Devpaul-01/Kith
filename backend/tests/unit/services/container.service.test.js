@@ -23,6 +23,7 @@ const containerService = require('../../../src/services/container.service');
 const notification = require('../../../src/services/notification.service');
 const audit = require('../../../src/services/audit.service');
 const { getQueue } = require('../../../src/queues');
+const storage = require('../../../src/services/storage.service');
 const { NotFoundError, BusinessRuleError } = require('../../../src/utils/errors');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
@@ -38,6 +39,9 @@ describe('services/container.service', () => {
     jest.clearAllMocks();
     notification.send.mockResolvedValue();
     audit.log.mockResolvedValue();
+    // storage.service is auto-mocked above; the URL-trust logic is the thing under test here, so use the real one
+    storage.resolveStoredFile.mockImplementation(jest.requireActual('../../../src/services/storage.service').resolveStoredFile);
+    storage.verifyUploadedFile.mockResolvedValue(true);
     queueAddMock = jest.fn().mockResolvedValue({ id: 'job-1' });
     getQueue.mockReturnValue({ add: queueAddMock });
   });
@@ -238,6 +242,81 @@ describe('services/container.service', () => {
         type: 'container_completed',
         recipientIds: ['p1', 'p2'],
       }));
+    });
+  });
+
+  describe('file references are never stored as given (EP-24 / EP-25)', () => {
+    const WS = 'ws-1';
+    const CT = 'container-1';
+    const base = 'https://test.supabase.local/storage/v1/object/public/kith-files-test';
+
+    it('completeContainer rejects a javascript: outcome file URL and writes nothing', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, status: 'active', name: 'Party' }, error: null });
+
+      await expect(
+        containerService.completeContainer({
+          workspaceId: WS, containerId: CT, actorMemberId: 'm1', actorCtx: ACTOR_CTX,
+          data: { outcome_files: [{ url: 'javascript:alert(document.domain)', name: 'receipts.pdf', size: 10, mime_type: 'application/pdf' }] },
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+      expect(notification.send).not.toHaveBeenCalled();
+    });
+
+    it('completeContainer rejects an outcome file path from another workspace', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, status: 'active', name: 'Party' }, error: null });
+
+      await expect(
+        containerService.completeContainer({
+          workspaceId: WS, containerId: CT, actorMemberId: 'm1', actorCtx: ACTOR_CTX,
+          data: { outcome_files: [{ path: 'workspaces/other-ws/outcome/container-1/a.pdf', name: 'a.pdf', size: 1, mime_type: 'application/pdf' }] },
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it('completeContainer stores a server-built URL and the verified path', async () => {
+      const path = `workspaces/${WS}/outcome/${CT}/1700000000000-abc.pdf`;
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, status: 'active', name: 'Party' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, status: 'completed' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await containerService.completeContainer({
+        workspaceId: WS, containerId: CT, actorMemberId: 'm1', actorCtx: ACTOR_CTX,
+        data: { outcome_files: [{ path, url: 'https://tracker.example/x', name: 'receipts.pdf', size: 10, mime_type: 'application/pdf' }] },
+      });
+
+      const update = mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.status === 'completed');
+      expect(update.args[0].outcome_files).toEqual([{ path, url: `${base}/${path}`, name: 'receipts.pdf', size: 10, mime_type: 'application/pdf' }]);
+      expect(storage.verifyUploadedFile).toHaveBeenCalledWith(path, 'application/pdf');
+    });
+
+    it('updateContainer rejects a cover photo on an external host with a path into another workspace', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, enable_money: false }, error: null });
+
+      await expect(
+        containerService.updateContainer({
+          workspaceId: WS, containerId: CT, actorCtx: ACTOR_CTX,
+          data: { cover_photos: [{ url: 'https://tracker.example/pixel.gif', path: '../../other-workspace/file' }] },
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+    });
+
+    it('updateContainer stores a server-built cover photo URL', async () => {
+      const path = `workspaces/${WS}/covers/${CT}/1700000000000-abc.png`;
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT, enable_money: false }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: CT }, error: null });
+
+      await containerService.updateContainer({
+        workspaceId: WS, containerId: CT, actorCtx: ACTOR_CTX,
+        data: { cover_photos: [{ url: `${base}/${path}`, path, uploaded_at: '2026-01-01T00:00:00.000Z' }] },
+      });
+
+      const update = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
+      expect(update.args[0].cover_photos).toEqual([{ path, url: `${base}/${path}`, uploaded_at: '2026-01-01T00:00:00.000Z' }]);
     });
   });
 

@@ -1,6 +1,7 @@
 // src/validators/workspace.validator.js
 const { z } = require('zod');
 const { SUPPORTED_CURRENCIES } = require('./auth.validator');
+const { ALLOWED_TYPES, MAX_SIZES } = require('../constants/file-types');
 
 // ── Workspace ──────────────────────────────────────────────────────
 
@@ -165,24 +166,32 @@ const updateContainerSchema = z.object({
   recurrence_end:       z.string().date().optional().nullable(),
   enable_tasks:         z.boolean().optional(),
   enable_money:         z.boolean().optional(),
+  // Only the storage PATH is trusted; the service re-derives the URL from it and rejects
+  // paths outside this container's own folder (see storage.service#resolveStoredFile).
   cover_photos:         z.array(z.object({
-    url:         z.string().url(),
-    path:        z.string(),
+    url:         z.string().url().max(2048),
+    path:        z.string().min(1).max(512),
     uploaded_at: z.string().datetime().optional(),
-  })).optional(),
+  })).max(10).optional(),
 });
+
+// `path` is the storage object path returned by the upload-url endpoint. `url` is still
+// accepted so older clients keep working, but it is never stored as given: the service
+// resolves a trusted URL from the path (or from a url on this project's own storage).
+const outcomeFileSchema = z
+  .object({
+    url:       z.string().max(2048).optional(),
+    path:      z.string().max(512).optional(),
+    name:      z.string().trim().min(1).max(255),
+    size:      z.number().int().min(0).max(MAX_SIZES.outcome_file),
+    mime_type: z.enum(ALLOWED_TYPES.outcome_file),
+  })
+  .refine((f) => f.url !== undefined || f.path !== undefined, { message: 'A file path or url is required', path: ['path'] });
 
 const completeContainerSchema = z.object({
   outcome_details: z.string().max(5000).optional(),
   outcome_files: z
-    .array(
-      z.object({
-        url:      z.string(),
-        name:     z.string(),
-        size:     z.number().int(),
-        mime_type: z.string(),
-      })
-    )
+    .array(outcomeFileSchema)
     .max(10)
     .optional()
     .default([]),
