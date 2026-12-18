@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/Modal';
 import { formatDate } from '@/utils/date';
 import { Image as ImageIcon, FileText } from 'lucide-react';
 import type { TimelineItem } from '@/services/milestone.service';
+import { safeHttpUrl, openSafeUrl } from '@/utils/safeUrl';
 
 interface ContainerCompletedCardProps {
   item: TimelineItem;
@@ -54,27 +55,32 @@ export function ContainerCompletedCard({ item }: ContainerCompletedCardProps) {
       {/* Outcome Files Modal */}
       <Modal open={showFilesModal} onClose={() => setShowFilesModal(false)} title="Outcome Files">
         <div className="space-y-3 max-h-96 overflow-y-auto">
-          {photos.map((file, idx) => (
-            <div
-              key={idx}
-              className="border border-border rounded-lg overflow-hidden cursor-pointer hover:border-primary transition-colors"
-              onClick={() => window.open(file.url, '_blank')}
-            >
-              {isImage(file.mime_type) ? (
-                <img src={file.url} alt={file.name} className="w-full h-48 object-cover" />
-              ) : (
-                <div className="flex items-center gap-3 p-4 bg-surface-alt">
-                  <FileText size={24} className="text-text-secondary" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-text-primary">{file.name}</p>
-                    <p className="text-xs text-text-secondary">
-                      {(file.size / 1024).toFixed(1)} KB
-                    </p>
+          {photos.map((file, idx) => {
+            // Stored URLs are user-controlled data: only ever link or embed a safe https URL.
+            const safeUrl = safeHttpUrl(file.url);
+            return (
+              <div
+                key={idx}
+                className={`border border-border rounded-lg overflow-hidden transition-colors ${safeUrl ? 'cursor-pointer hover:border-primary' : 'opacity-60'}`}
+                onClick={safeUrl ? () => openSafeUrl(safeUrl) : undefined}
+                title={safeUrl ? undefined : 'This file link is not available'}
+              >
+                {safeUrl && isImage(file.mime_type) ? (
+                  <img src={safeUrl} alt={file.name} className="w-full h-48 object-cover" />
+                ) : (
+                  <div className="flex items-center gap-3 p-4 bg-surface-alt">
+                    <FileText size={24} className="text-text-secondary" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-text-primary">{file.name}</p>
+                      <p className="text-xs text-text-secondary">
+                        {(file.size / 1024).toFixed(1)} KB
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            );
+          })}
         </div>
       </Modal>
     </>

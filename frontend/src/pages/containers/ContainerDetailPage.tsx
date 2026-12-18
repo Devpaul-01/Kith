@@ -30,6 +30,7 @@ import type { Container } from '@/types/models';
 // Shared type for an outcome file object (matches backend completeContainerSchema)
 // ─────────────────────────────────────────────────────────────────────────────
 interface OutcomeFile {
+  path:      string;
   url:       string;
   name:      string;
   size:      number;
@@ -422,7 +423,8 @@ function CompleteContainerModal({
 
         // Step 4: Collect the outcome file object
         const outcomeFile: OutcomeFile = {
-          url:       publicUrl,  // ✅ Use constructed URL
+          path:      file_path,  // the backend trusts only the path and rebuilds the URL itself
+          url:       publicUrl,
           name:      pf.file.name,
           size:      pf.file.size,
           mime_type: pf.file.type,

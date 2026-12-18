@@ -41,9 +41,11 @@ export interface UpdateContainerPayload {
 
 // Shape of each file object sent to the backend in outcome_files[].
 // Matches backend completeContainerSchema:
-//   z.object({ url, name, size (int), mime_type })
+//   z.object({ path | url, name, size (int), mime_type })
 export interface OutcomeFilePayload {
-  url:       string;
+  /** Storage object path from the upload-url response. The backend trusts only this and rebuilds the URL. */
+  path:      string;
+  url?:      string;
   name:      string;
   size:      number;
   mime_type: string;
