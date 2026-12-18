@@ -1,5 +1,6 @@
 const { ValidationError } = require('../../utils/errors');
 const { assertAgentContext } = require('./context.service');
+const { executeReadTool } = require('./tool-registry.service');
 const { selectionRequestSchema, TARGET_PURPOSES, COMPOUND_PURPOSES, MEMBER_LIST_PURPOSES } = require('../validators/target-resolution.validator');
 
 const CANDIDATE_LIMIT = 10;
@@ -58,6 +59,15 @@ function describeMilestone(milestone) {
 const nameList = (members) => members.map((member) => member.display_name).join(', ');
 function describeMembership({ primary: container, secondary: member }) {
   return { title: clip(`${member.display_name} in ${container.name}`, 200), subtitle: null };
+}
+function describeCycle({ primary: cycle, secondary: member }) {
+  const day = (value) => (value ? String(value).slice(0, 10) : null);
+  return { title: clip(`Cycle ${cycle.cycle_number} of ${cycle.container_name}`, 200),
+    subtitle: join(day(cycle.cycle_start) && `${day(cycle.cycle_start)} to ${day(cycle.cycle_end)}`, cycle.status, member && member.display_name) };
+}
+function describeProof(entry) {
+  return { title: clip(`Proof ${entry.proof_index + 1}: ${entry.proof.name}`, 200),
+    subtitle: join(entry.contributor_display_name, `${entry.original_amount} ${entry.original_currency}`, entry.status) };
 }
 function describeNewGroup({ members }) {
   return { title: clip(members.length ? `Create a group with ${nameList(members)}` : 'Create an empty group', 200), subtitle: null };
@@ -119,6 +129,8 @@ function table() {
   const { selectParticipantUpdate } = require('./participant-update-proposal.service');
   const { selectTargetSet } = require('./participant-target-proposal.service');
   const { selectParticipantRemoval } = require('./participant-removal-proposal.service');
+  const { selectCycleOverride } = require('./cycle-override-proposal.service');
+  const { selectLedgerProof } = require('./ledger-proof-deletion-proposal.service');
   const { definitions } = require('./proposal-registry.service');
   const tool = (name) => definitions.find((definition) => definition.name === name);
   const caller = (context) => ({ workspaceId: context.workspace.id, callerId: context.member.id,
@@ -133,6 +145,33 @@ function table() {
 
   const containerSearch = ({ context, query }) => search.findContainers({ ...caller(context), query });
   const groupSearch = ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
+  // The open and upcoming cycles of the matching recurring pools (a pause or override only applies to those).
+  const cycleSearch = async ({ context, query }) => {
+    const containers = await containerSearch({ context, query });
+    const pools = containers.candidates.filter((container) => container.container_type === 'recurring').slice(0, 2);
+    const lists = await Promise.all(pools.map(async (pool) => {
+      const byStatus = await Promise.all(['open', 'upcoming'].map((status) => executeReadTool({
+        name: 'list_cycles', args: { container_id: pool.id, status, per_page: 5 }, context })));
+      return byStatus.flatMap(({ cycles }) => cycles).map((cycle) => ({ ...cycle, container_name: pool.name, match_type: pool.match_type }));
+    }));
+    return { candidates: lists.flat(), has_more: Boolean(containers.has_more), listing: false };
+  };
+  // One candidate per attached proof: the entry's own selection lists its proofs, so probe index 0 first.
+  const proofSearch = async ({ context, query }) => {
+    const found = await entries({ context, query });
+    const shown = found.candidates.slice(0, COMPOUND_PARTS);
+    const probes = await Promise.allSettled(shown.map((entry) => selectLedgerProof({
+      context, containerId: entry.container_id, entryId: entry.id, proofIndex: 0 })));
+    const candidates = [];
+    for (const [index, probe] of probes.entries()) {
+      if (probe.status === 'fulfilled') {
+        probe.value.proofs.forEach((proof, proofIndex) => candidates.push({ ...shown[index], proof, proof_index: proofIndex,
+          contributor_display_name: probe.value.contributor_display_name, original_amount: probe.value.original_amount,
+          original_currency: probe.value.original_currency, status: probe.value.status }));
+      } else if (!isIneligible(probe.reason)) throw probe.reason;
+    }
+    return { candidates, has_more: Boolean(found.has_more) || found.candidates.length > COMPOUND_PARTS, listing: false };
+  };
   const participantPayload = (container, _member, result) => ({ container_id: container.id, participant_id: result.participantId });
   const participantOf = async (context, container, member, selectOne) => {
     const participantId = await sources.findParticipantId({ context, containerId: container.id, memberId: member.id });
@@ -252,6 +291,18 @@ function table() {
       primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
       select: (context, container, member) => participantOf(context, container, member, selectParticipantRemoval),
       payload: participantPayload, describe: describeMembership },
+    override_cycle: { tool: tool('override_cycle'), field: 'selected_cycle_override', key: 'cycleOverrideSelection', autoBind: false, parts: PICKER_MAX,
+      primary: cycleSearch, primaryLabel: 'pool', secondary: memberSearch, secondaryRequired: false,
+      select: async (context, cycle, member) => {
+        const participantId = member ? await sources.findParticipantId({ context, containerId: cycle.container_id, memberId: member.id }) : null;
+        await selectCycleOverride({ context, containerId: cycle.container_id, cycleId: cycle.id, ...(participantId ? { participantId } : {}) });
+        return { participantId };
+      },
+      payload: (cycle, _member, result) => ({ container_id: cycle.container_id, cycle_id: cycle.id,
+        ...(result.participantId ? { participant_id: result.participantId } : {}) }), describe: describeCycle },
+    delete_proof: { tool: tool('delete_proof'), field: 'selected_ledger_proof', key: 'proofDeletionSelection', autoBind: false,
+      search: proofSearch, select: (context, entry) => selectLedgerProof({ context, containerId: entry.container_id, entryId: entry.id, proofIndex: entry.proof_index }),
+      payload: (entry) => ({ container_id: entry.container_id, entry_id: entry.id, proof_index: entry.proof_index }), describe: describeProof },
     // Member lists: member_query holds the names, separated by commas.
     create_group: { tool: tool('create_group'), field: 'selected_group_creation', key: 'groupSelections', autoBind: false,
       members: { required: false, max: 25 }, memberSearch,
@@ -298,7 +349,8 @@ async function resolveCompound({ context, purpose, config, query, memberQuery })
     config.primary({ context, query }),
     memberQuery ? config.secondary({ context, query: memberQuery }) : { candidates: [null], has_more: false },
   ]);
-  const primaries = containers.candidates.slice(0, COMPOUND_PARTS);
+  const parts = config.parts ?? COMPOUND_PARTS;
+  const primaries = containers.candidates.slice(0, parts);
   const secondaries = members.candidates.slice(0, COMPOUND_PARTS);
   const pairs = primaries.flatMap((primary, primaryIndex) => secondaries.map((secondary, secondaryIndex) => ({
     primary, secondary, primaryIndex, secondaryIndex })));
@@ -316,7 +368,7 @@ async function resolveCompound({ context, purpose, config, query, memberQuery })
   }
   const [top] = eligible;
   const strong = (candidate) => candidate === null || STRONG.includes(candidate.match_type);
-  const truncated = containers.candidates.length > COMPOUND_PARTS || members.candidates.length > COMPOUND_PARTS;
+  const truncated = containers.candidates.length > parts || members.candidates.length > COMPOUND_PARTS;
   if (config.autoBind && eligible.length === 1 && top.primaryIndex === 0 && top.secondaryIndex === 0
       && !containers.has_more && !members.has_more && !truncated && strong(top.primary) && strong(top.secondary)) {
     return { kind: 'bound', purpose, tool: config.tool.name, selectionKey: config.key, selection: top.selection,
