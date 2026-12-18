@@ -222,9 +222,14 @@ passes the same `select*` function a client selection uses), and returns one of:
   appears in the same turn. Contacts and containers to archive auto-bind only on
   an exact label, value or name.
 - A **selection request**: otherwise, or for any **Tier 4** tool
-  (`raise_dispute`, `resolve_dispute`, `delete_container`, `complete_container`,
-  `delete_task`, `override_task_status`, `delete_member`, `delete_group`,
-  `record_contribution_for_member`), or for a weak or ambiguous match, the
+  (`raise_dispute`, `resolve_dispute`, `add_correction`, `delete_ledger_entry`,
+  `delete_container`, `complete_container`, `delete_task`, `override_task_status`,
+  `delete_member`, `delete_group`, `record_contribution_for_member`, `set_target`,
+  `remove_participant`, `override_cycle`, `delete_proof`, `revoke_invite`,
+  `delete_milestone`), or for a picker-only tool (`bulk_create_tasks`,
+  `update_group`, `update_participant`, `create_group`, `add_group_members`,
+  `add_participants_batch`, `create_invite`, `mark_notification_read`), or for a
+  weak or ambiguous match, the
   reply ends with `selection_request` and the fixed text "Choose the one you
   mean." The user's tap is the selection.
 - `needs_details`, `not_found` (with a count of matches the user cannot act on)
@@ -247,8 +252,37 @@ Otherwise the picker lists up to five pairs; its `selection` is
 `{ container_id, member_id }`, `{ container_id, task_id, assignee_id }` or, for
 `record_contribution_for_member` (`query` names the container, `member_query` the
 member, both required), `{ container_id, contributor_id }`. A
-missing part is reported as `not_found` with `missing: "container"`, `"task"` or
-`"member"`.
+missing part is reported as `not_found` with `missing: "container"`, `"task"`,
+`"group"`, `"pool"` or `"member"`. The model also receives plain-text detail
+(`missing`, `name`, `ambiguous_member`, `options`, `max_members`; never IDs) so it
+can ask one precise question.
+
+`update_participant`, `set_target` and `remove_participant` use the same two parts
+(`query` the container, `member_query` the participant, both required); the
+member's participant record is found through `list_participants`, and the
+selection is `{ container_id, participant_id }`. `override_cycle` lists the open
+and upcoming cycles of the matching recurring pools (`query` names the pool;
+`member_query` optionally names the participant for `skip_member` or
+`adjust_target`), selection `{ container_id, cycle_id, participant_id? }`.
+`delete_proof` searches contributions and offers one candidate per attached proof,
+selection `{ container_id, entry_id, proof_index }`.
+
+**Member lists.** `create_group` (no `query`), `add_group_members` (`query` the
+group) and `add_participants_batch` (`query` the container) take `member_query` as
+comma separated names, at most 25 (groups) or 10 (participants). Each name must
+resolve to exactly one member (an exact match, or the only strong match), else the
+model is told which name was ambiguous or missing. The picker candidate carries the
+whole list: `{ member_ids }`, `{ group_id, member_ids }` or
+`{ container_id, member_ids }`. Picker payloads may therefore hold id lists and
+small integers as well as ids.
+
+**No search.** `create_invite` offers one candidate, `{}`, so the tap is still the
+selection. `mark_notification_read`, `revoke_invite` and `delete_milestone` take
+their candidates from `list_notifications`, `list_invites` and `get_timeline`.
+
+Every write tool is reachable from chat: four are always offered, the other 37 are
+`select_target` purposes. `chat-reachability.test.js` fails when a new write tool
+has neither.
 
 `selection_request` is built by the server from database rows:
 
