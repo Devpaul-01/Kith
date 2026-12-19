@@ -219,6 +219,37 @@ describe('services/container.service', () => {
       ).rejects.toBeInstanceOf(BusinessRuleError);
     });
 
+    // EP-14: two concurrent requests both pass the status check; only one conditional
+    // UPDATE matches an active row. The loser must not create a milestone or notify.
+    it('loses a completion race with ConflictError and emits no milestone or notification', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // conditional update matched no row
+
+      await expect(
+        containerService.completeContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: {}, actorMemberId: 'm1', actorCtx: ACTOR_CTX })
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'from' && c.args[0] === 'milestones')).toBe(false);
+      expect(notification.send).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('the completion UPDATE is conditional on status = active and not deleted', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await containerService.completeContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: {}, actorMemberId: 'm1', actorCtx: ACTOR_CTX });
+
+      const calls = mockSupabaseInstance.getCalls();
+      const updateIdx = calls.findIndex((c) => c.method === 'update' && c.args[0]?.status === 'completed');
+      const after = calls.slice(updateIdx);
+      expect(after.some((c) => c.method === 'eq' && c.args[0] === 'status' && c.args[1] === 'active')).toBe(true);
+      expect(after.some((c) => c.method === 'is' && c.args[0] === 'deleted_at' && c.args[1] === null)).toBe(true);
+    });
+
     it('milestone auto-creation failure does NOT fail the completion', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null }); // update

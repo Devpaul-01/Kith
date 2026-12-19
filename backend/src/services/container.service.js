@@ -5,7 +5,7 @@
 // RPC, and all notification/audit orchestration.
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { NotFoundError, BusinessRuleError } = require('../utils/errors');
+const { NotFoundError, BusinessRuleError, ConflictError } = require('../utils/errors');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl, resolveStoredFile, verifyUploadedFile } = require('./storage.service');
 const notification = require('./notification.service');
@@ -246,10 +246,16 @@ async function completeContainer({ workspaceId, containerId, data, actorMemberId
     .from('containers')
     .update({ status: 'completed', completed_at: now, outcome_details: data.outcome_details || null, outcome_files: outcomeFiles, updated_at: now })
     .eq('id', containerId)
+    // EP-14: the status check above is only a fast path. This conditional update is the
+    // real guard: of several concurrent "complete" requests exactly one matches an
+    // active row, so only one writes outcome data, milestone and notifications.
+    .eq('status', 'active')
+    .is('deleted_at', null)
     .select()
-    .single();
+    .maybeSingle();
 
   if (updateErr) throw new Error(updateErr.message);
+  if (!updated) throw new ConflictError('This container was already completed or changed. Refresh and try again.');
 
   const { error: milestoneErr } = await supabaseAdmin
     .from('milestones')
