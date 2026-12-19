@@ -471,6 +471,98 @@ describe('services/container.service', () => {
     });
   });
 
+  // EP-08 / EP-08b: a pool's expected amount is what is due across the cycles that have
+  // started; all-time payments were being compared with ONE cycle's target.
+  describe('getSummary — recurring pools (EP-08, EP-08b)', () => {
+    const pool = { id: CONTAINER_ID, name: 'Dues', status: 'active', budget_target: null, budget_currency: 'USD', enable_money: true, recurrence_cadence: 'monthly' };
+    const FUTURE = '2999-01-01';
+    const tgt = (cycle_id, amount, due = FUTURE) => ({ target_amount: amount, target_currency: 'USD', due_date: due, is_current: true, cycle_id });
+
+    function scenario({ targets, ledger, cycles, carries = [] }) {
+      mockSupabaseInstance.mockNextResponse({ data: pool, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{
+        id: 'p1', role: null, money_enabled: true, workspace_member_id: 'member-1', added_by: null,
+        workspace_members: { display_name: 'Bob', is_proxy: false }, contributor_targets: targets,
+      }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: ledger, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: cycles, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: carries, error: null });
+    }
+    const run = () => containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1' });
+    const paid = (cycle_id, amount) => ({ contributor_id: 'member-1', base_amount: amount, status: 'confirmed', entry_type: 'contribution', cycle_id });
+
+    it('one cycle paid out of three due is partial, not paid (EP-08)', async () => {
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100), tgt('cy2', 100), tgt('cy3', 100)],
+        cycles: [{ id: 'cy1', status: 'closed' }, { id: 'cy2', status: 'closed' }, { id: 'cy3', status: 'open' }],
+        carries: [
+          { container_participant_id: 'p1', from_cycle_id: 'cy1', amount: 0, released_amount: 0 },
+        ],
+        ledger: [paid('cy1', 100)],
+      });
+      const r = await run();
+      expect(r.total_expected_base).toBe(300);
+      expect(r.participants[0].status).toBe('partial');
+      expect(r.participants[0].outstanding_base).toBe(200);
+      expect(r.progress_pct).toBe(33);
+    });
+
+    it('three cycles each paid exactly is 100%, never 300% (EP-08b)', async () => {
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100), tgt('cy2', 100), tgt('cy3', 100)],
+        cycles: [{ id: 'cy1', status: 'closed' }, { id: 'cy2', status: 'closed' }, { id: 'cy3', status: 'open' }],
+        ledger: [paid('cy1', 100), paid('cy2', 100), paid('cy3', 100)],
+      });
+      const r = await run();
+      expect(r.total_expected_base).toBe(300);
+      expect(r.participants[0].status).toBe('paid');
+      expect(r.progress_pct).toBe(100);
+    });
+
+    it('upcoming cycles are not yet due and payments recorded on them do not count', async () => {
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100), tgt('cy2', 100)],
+        cycles: [{ id: 'cy1', status: 'open' }],
+        ledger: [paid('cy2', 100)],
+      });
+      const r = await run();
+      expect(r.total_expected_base).toBe(100);
+      expect(r.participants[0].status).toBe('pending');
+    });
+
+    it('debt carried forward is counted once: it lives in the next cycle target', async () => {
+      // cycle 1 closed unpaid (100 carried), cycle 2 target is 200
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100), tgt('cy2', 200)],
+        cycles: [{ id: 'cy1', status: 'closed' }, { id: 'cy2', status: 'open' }],
+        carries: [{ container_participant_id: 'p1', from_cycle_id: 'cy1', amount: 100, released_amount: 0 }],
+        ledger: [],
+      });
+      const r = await run();
+      expect(r.total_expected_base).toBe(200);
+      expect(r.participants[0].outstanding_base).toBe(200);
+    });
+
+    it('an overpaying member cannot hide another cycle of arrears or push progress over 100%', async () => {
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100)],
+        cycles: [{ id: 'cy1', status: 'open' }],
+        ledger: [paid('cy1', 300)],
+      });
+      const r = await run();
+      expect(r.progress_pct).toBe(100);
+    });
+
+    it('overdue when an open cycle is past its due date and nothing is paid', async () => {
+      scenario({
+        targets: [tgt(null, 100), tgt('cy1', 100, '2000-01-01')],
+        cycles: [{ id: 'cy1', status: 'open' }],
+        ledger: [],
+      });
+      expect((await run()).participants[0].status).toBe('overdue');
+    });
+  });
+
   describe('getSummary — participant status derivation (all 5 states)', () => {
     const containerRow = { id: CONTAINER_ID, name: 'Party', status: 'active', budget_target: 1000, budget_currency: 'USD', enable_money: true };
 

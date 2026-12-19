@@ -397,7 +397,7 @@ async function restoreContainer({ workspaceId, containerId, actorCtx }) {
 async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
   const { data: container, error: cErr } = await supabaseAdmin
     .from('containers')
-    .select('id, name, status, budget_target, budget_currency, enable_money')
+    .select('id, name, status, budget_target, budget_currency, enable_money, recurrence_cadence')
     .eq('id', containerId)
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
@@ -423,10 +423,36 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
 
   const { data: ledger, error: lErr } = await supabaseAdmin
     .from('ledger_entries')
-    .select('contributor_id, base_amount, status, entry_type')
+    .select('contributor_id, base_amount, status, entry_type, cycle_id')
     .eq('container_id', containerId);
 
   if (lErr) throw new Error(lErr.message);
+
+  // EP-08: a recurring pool is billed per cycle, so "expected" is what is DUE SO FAR
+  // (open + closed cycles), not one cycle's amount compared with all-time payments.
+  const isPool = Boolean(container.recurrence_cadence);
+  let dueCycleIds = new Set();
+  let carriedOut  = new Map();   // `${participantId}:${fromCycleId}` -> still-owed carried amount
+  if (isPool) {
+    const { data: cycles, error: cyErr } = await supabaseAdmin
+      .from('container_cycles')
+      .select('id, status')
+      .eq('container_id', containerId)
+      .in('status', ['open', 'closed']);
+    if (cyErr) throw new Error(cyErr.message);
+    dueCycleIds = new Set((cycles || []).map((c) => c.id));
+
+    const { data: carries, error: cfErr } = await supabaseAdmin
+      .from('cycle_carry_forwards')
+      .select('container_participant_id, from_cycle_id, amount, released_amount')
+      .eq('container_id', containerId);
+    if (cfErr) throw new Error(cfErr.message);
+    carriedOut = new Map((carries || []).map((cf) => [
+      `${cf.container_participant_id}:${cf.from_cycle_id}`,
+      Math.max(0, subtractMoney(cf.amount, cf.released_amount || 0)),
+    ]));
+  }
+  const poolMath = new Map();   // participant id -> { expected, confirmed }
 
   const fullRows = (participants || []).map((p) => {
     const member        = p.workspace_members;
@@ -434,16 +460,31 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     const entries       = (ledger || []).filter((le) => le.contributor_id === p.workspace_member_id);
     // Exact cents (see utils/money.js): summing as doubles made a member who
     // paid 0.70 + 0.10 against a 0.80 target read as 'partial' instead of 'paid'.
-    const confirmed     = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status)));
     const pending       = sumCredits(entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)));
-    const target        = toMoney(currentTarget?.target_amount);
+
+    let confirmed, target, dueSoon = false;
+    if (isPool) {
+      // Expected = per-cycle targets of every cycle that has started. A closed cycle's
+      // shortfall was carried into the next cycle's target, so it is not counted twice.
+      const dueTargets = (p.contributor_targets || []).filter((t) => t.is_current && t.cycle_id && dueCycleIds.has(t.cycle_id));
+      target = sumMoney(dueTargets.map((t) => Math.max(0, subtractMoney(t.target_amount, carriedOut.get(`${p.id}:${t.cycle_id}`) || 0))));
+      // Paid = confirmed credits against those same cycles (plus any legacy entry that
+      // carries no cycle). Payments recorded on upcoming/skipped cycles are not "due" yet.
+      confirmed = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status) && (!le.cycle_id || dueCycleIds.has(le.cycle_id))));
+      dueSoon   = dueTargets.some((t) => t.due_date && new Date(t.due_date) < new Date());
+      poolMath.set(p.id, { expected: target, confirmed });
+    } else {
+      confirmed = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status)));
+      target    = toMoney(currentTarget?.target_amount);
+      dueSoon   = Boolean(currentTarget?.due_date && new Date(currentTarget.due_date) < new Date());
+    }
     const outstanding   = Math.max(0, subtractMoney(target, confirmed));
 
     let status = 'no_target';
     if (target > 0) {
       if (confirmed >= target) status = 'paid';
       else if (confirmed > 0)  status = 'partial';
-      else if (currentTarget?.due_date && new Date(currentTarget.due_date) < new Date()) status = 'overdue';
+      else if (dueSoon)        status = 'overdue';
       else status = 'pending';
     }
 
@@ -470,14 +511,21 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
       : full
   ));
 
-  const totalExpected  = sumMoney(fullRows.map((p) => p.current_target?.amount));
+  const totalExpected  = isPool
+    ? sumMoney([...poolMath.values()].map((m) => m.expected))
+    : sumMoney(fullRows.map((p) => p.current_target?.amount));
   // Group totals come from the ledger itself, not from the (privacy-trimmed)
   // participant rows, so every member sees the same totals.
   const allLedger      = ledger || [];
   const totalConfirmed = sumCredits(allLedger.filter((le) => PAID_STATUSES.includes(le.status)));
   const totalPending   = sumCredits(allLedger.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)));
   const totalSpent     = sumSpend(allLedger.filter((le) => PAID_STATUSES.includes(le.status)));
-  const progressPct    = totalExpected > 0 ? Math.round((totalConfirmed / totalExpected) * 100) : null;
+  // For pools, credit is capped per member so one member's overpayment cannot hide
+  // another's arrears or push progress past 100%.
+  const progressNumerator = isPool
+    ? sumMoney([...poolMath.values()].map((m) => Math.min(m.confirmed, m.expected)))
+    : totalConfirmed;
+  const progressPct    = totalExpected > 0 ? Math.round((progressNumerator / totalExpected) * 100) : null;
 
   return {
     container,
