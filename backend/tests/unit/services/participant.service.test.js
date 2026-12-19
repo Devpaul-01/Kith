@@ -155,7 +155,40 @@ describe('services/participant.service', () => {
     });
   });
 
-  describe('removeParticipant', () => {
+  describe('removeParticipant — money guard (EP-12a)', () => {
+    it('returns NotFoundError for a participant that is not in this container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await expect(
+        participantService.removeParticipant({ containerId: CONTAINER_ID, participantId: 'foreign' })
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'delete')).toBe(false);
+    });
+
+    it('blocks removal while pending, proof_uploaded or disputed money exists, not only confirmed', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1', workspace_member_id: 'm1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 });
+
+      await expect(
+        participantService.removeParticipant({ containerId: CONTAINER_ID, participantId: 'p1' })
+      ).rejects.toThrow(/pending or disputed/);
+
+      const inCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'in' && c.args[0] === 'status');
+      expect(inCall.args[1]).toEqual(expect.arrayContaining(['confirmed', 'resolved', 'pending', 'proof_uploaded', 'disputed']));
+      expect(inCall.args[1]).not.toContain('reversed');
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'delete')).toBe(false);
+    });
+
+    it('removes a participant whose only entries are reversed (rejected), scoped to the container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1', workspace_member_id: 'm1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await participantService.removeParticipant({ containerId: CONTAINER_ID, participantId: 'p1' });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'delete')).toBe(true);
+    });
+
     it('rejects removing a participant with confirmed ledger entries', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'p1', workspace_member_id: 'm1' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 });

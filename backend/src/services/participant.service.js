@@ -8,7 +8,7 @@ const { NotFoundError, BusinessRuleError, ConflictError } = require('../utils/er
 const audit = require('./audit.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
-const { PAID_STATUSES } = require('../constants/ledger-status');
+const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
 const { toMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
 const { resolveCurrency } = require('../utils/workspace-currency');
@@ -288,15 +288,24 @@ async function updateParticipant({ containerId, participantId, data }) {
 }
 
 async function removeParticipant({ containerId, participantId }) {
-  const { data: participant } = await supabaseAdmin.from('container_participants').select('*').eq('id', participantId).eq('container_id', containerId).maybeSingle();
-  if (!participant) throw new NotFoundError('Participant not found');
+  const participant = await loadParticipantInContainer(containerId, participantId);
 
+  // EP-12a: removing a participant detaches their ledger history from the container
+  // view. Block it while ANY of their money is still live: confirmed/resolved (credit),
+  // pending/proof_uploaded (awaiting the admin) or disputed (in review). Only reversed
+  // (rejected) entries may remain. The admin must confirm, reject or resolve first.
   const { count, error: countErr } = await supabaseAdmin
-    .from('ledger_entries').select('*', { count: 'exact', head: true }).eq('container_id', containerId).eq('contributor_id', participant.workspace_member_id).in('status', PAID_STATUSES);
+    .from('ledger_entries')
+    .select('*', { count: 'exact', head: true })
+    .eq('container_id', containerId)
+    .eq('contributor_id', participant.workspace_member_id)
+    .in('status', [...PAID_STATUSES, ...PENDING_STATUSES, 'disputed']);
   if (countErr) throw new Error(countErr.message);
-  if (count > 0) throw new BusinessRuleError('Cannot remove participant with confirmed (or resolved) ledger entries');
+  if (count > 0) {
+    throw new BusinessRuleError('Cannot remove a participant who has ledger entries (confirmed, pending or disputed). Confirm, reject or resolve them first.');
+  }
 
-  await supabaseAdmin.from('container_participants').delete().eq('id', participantId);
+  await supabaseAdmin.from('container_participants').delete().eq('id', participantId).eq('container_id', containerId);
 }
 
 async function setTarget({ workspaceId, containerId, participantId, amount, currency, due_date, actorMemberId, baseCurrency }) {

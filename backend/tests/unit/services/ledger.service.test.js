@@ -40,7 +40,8 @@ const CONTAINER_ID = 'container-1';
 const CALLER_ID = 'member-caller';
 const ACTOR_CTX = { workspaceId: WORKSPACE_ID, actorUserId: 'user-1', actorMemberId: CALLER_ID };
 
-const validParticipant = { id: 'p1', workspace_member_id: CALLER_ID, money_enabled: true };
+const openContainer = { status: 'active', deleted_at: null, enable_money: true };
+const validParticipant = { id: 'p1', workspace_member_id: CALLER_ID, money_enabled: true, containers: openContainer };
 const nonProxyMember = { is_proxy: false };
 const proxyMember = { is_proxy: true };
 
@@ -443,6 +444,50 @@ describe('services/ledger.service', () => {
     });
   });
 
+  describe('createEntry — container must be open for money (EP-11)', () => {
+    const create = () => ledgerService.createEntry({
+      baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { ...baseEntryData },
+      isAdmin: true, callerId: CALLER_ID, force: false, actorDisplayName: 'Admin', actorCtx: ACTOR_CTX,
+    });
+    const withData = { ...baseEntryData, contributor_id: CALLER_ID };
+
+    it.each([
+      ['completed',  { status: 'completed', deleted_at: null, enable_money: true },  /completed/],
+      ['archived',   { status: 'archived',  deleted_at: null, enable_money: true },  /archived/],
+      ['cancelled',  { status: 'cancelled', deleted_at: null, enable_money: true },  /cancelled/],
+      ['deleted',    { status: 'active',    deleted_at: '2026-01-01', enable_money: true }, /deleted/],
+    ])('rejects new money on a %s container with a 409 and inserts nothing', async (_n, container, message) => {
+      mockSupabaseInstance.mockNextResponse({ data: { ...validParticipant, containers: container }, error: null });
+
+      await expect(ledgerService.createEntry({
+        baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: withData,
+        isAdmin: true, callerId: CALLER_ID, force: false, actorDisplayName: 'Admin', actorCtx: ACTOR_CTX,
+      })).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(message) });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'rpc' || c.method === 'insert')).toBe(false);
+    });
+
+    it('rejects new money when money tracking is switched off for the container', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { ...validParticipant, containers: { status: 'active', deleted_at: null, enable_money: false } }, error: null });
+
+      await expect(ledgerService.createEntry({
+        baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: withData,
+        isAdmin: true, callerId: CALLER_ID, force: false, actorDisplayName: 'Admin', actorCtx: ACTOR_CTX,
+      })).rejects.toBeInstanceOf(BusinessRuleError);
+    });
+
+    it('maps the database guard (container closed between check and insert) to a 409, on the RPC path', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: validParticipant, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: nonProxyMember, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { code: 'P0001', message: 'Failed to create ledger entry: Container c1 is not open for new money entries' } });
+
+      await expect(ledgerService.createEntry({
+        baseCurrency: 'USD', workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: withData,
+        isAdmin: true, callerId: CALLER_ID, force: false, actorDisplayName: 'Admin', actorCtx: ACTOR_CTX,
+      })).rejects.toBeInstanceOf(ConflictError);
+    });
+  });
+
   describe('updateEntry', () => {
     it('only pending entries can be edited', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed', contributor_id: CALLER_ID }, error: null });
@@ -808,6 +853,25 @@ describe('services/ledger.service', () => {
       await ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
 
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_confirmed', recipientIds: ['m1'], referenceType: 'container', referenceId: CONTAINER_ID }));
+    });
+
+    it('refuses to confirm a payment into a soft-deleted container (EP-12b)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1', containers: { deleted_at: '2026-01-01' } }, error: null });
+
+      await expect(
+        ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(ConflictError);
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+      expect(notification.send).not.toHaveBeenCalled();
+    });
+
+    it('still lets an admin settle a payment that was submitted before the container completed', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'pending', contributor_id: 'm1', original_amount: 5, original_currency: 'USD', containers: { deleted_at: null } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'confirmed' }, error: null });
+
+      const result = await ledgerService.confirmEntry({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1', actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+      expect(result.status).toBe('confirmed');
     });
 
     it('an admin cannot confirm their own payment when another admin exists', async () => {

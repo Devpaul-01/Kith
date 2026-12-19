@@ -117,20 +117,45 @@ async function getEntry({ containerId, entryId, isAdmin, callerId }) {
 // even a participant in the container, had money tracking disabled, or
 // was a proxy member (bypassing the proxy-admin-only rule that createEntry
 // enforces up front).
-async function validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin }) {
+// EP-11: new money may only be recorded on a live, active container that has money
+// tracking on. (migrations/006 enforces the same rule in the database for the race
+// where the container closes between this check and the insert.) Settling money that
+// already exists — confirm, reject, corrections, disputes — is not blocked by this.
+function assertContainerOpenForMoney(container) {
+  if (!container) throw new NotFoundError('Container not found');
+  if (container.deleted_at) throw new ConflictError('This container has been deleted and cannot take new entries');
+  if (container.status !== 'active') {
+    throw new ConflictError(`This container is ${container.status}; new contributions and expenses can no longer be recorded`);
+  }
+  if (!container.enable_money) throw new BusinessRuleError('Money tracking is not enabled for this container');
+}
+
+// Postgres raises KT409 (migrations/006) when the container closed mid-request. The
+// checked-insert RPC re-raises every error as a plain P0001 with the original message
+// embedded, so match on the message too.
+function rethrowContainerClosed(error) {
+  if (error?.code === 'KT409' || /is not open for new money entries/.test(error?.message || '')) {
+    throw new ConflictError('This container was just closed and can no longer take new entries');
+  }
+}
+
+async function validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin, requireOpenContainer = false }) {
   if (!contributorId) {
     throw new BusinessRuleError('Contributor ID is required');
   }
 
+  // The container's state comes back embedded in the same query (no extra round trip).
   const { data: participant, error: pErr } = await supabaseAdmin
     .from('container_participants')
-    .select('*, workspace_member_id')
+    .select('*, workspace_member_id, containers!container_participants_container_id_fkey(status, deleted_at, enable_money)')
     .eq('container_id', containerId)
     .eq('workspace_member_id', contributorId)
     .maybeSingle();
 
   if (pErr) throw new Error(pErr.message);
   if (!participant) throw new BusinessRuleError('Contributor is not a participant in this container');
+
+  if (requireOpenContainer) assertContainerOpenForMoney(participant.containers);
 
   const { data: member, error: mErr } = await supabaseAdmin
     .from('workspace_members')
@@ -233,7 +258,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
 
   const contributorId = isAdmin ? data.contributor_id : callerId;
 
-  const { isProxy } = await validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin });
+  const { isProxy } = await validateContributorForContainer({ workspaceId, containerId, contributorId, isAdmin, requireOpenContainer: true });
 
   if (data.cycle_id) {
     const { data: cycle } = await supabaseAdmin
@@ -322,6 +347,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
           return { entry: winner, idempotent: true };
         }
       }
+      rethrowContainerClosed(entryErr);
       throw new Error(entryErr.message);
     }
     entry = inserted;
@@ -355,7 +381,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
       p_force:             !!force,
     });
 
-    if (rpcErr) throw new Error(rpcErr.message);
+    if (rpcErr) { rethrowContainerClosed(rpcErr); throw new Error(rpcErr.message); }
 
     if (rpcResult.duplicate) {
       throw new ConflictError('Possible duplicate contribution detected within the last 10 minutes. Use ?force=true to override.', { existing_entry_id: rpcResult.existing_entry_id });
@@ -570,9 +596,18 @@ async function confirmProof({ workspaceId, containerId, entryId, isAdmin, caller
 }
 
 async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, actorCtx }) {
-  const { data: entry } = await supabaseAdmin.from('ledger_entries').select('*').eq('id', entryId).eq('container_id', containerId).maybeSingle();
+  const { data: entry } = await supabaseAdmin
+    .from('ledger_entries')
+    .select('*, containers!ledger_entries_container_id_fkey(deleted_at)')
+    .eq('id', entryId).eq('container_id', containerId).maybeSingle();
   if (!entry) throw new NotFoundError('Entry not found');
   if (!['pending','proof_uploaded'].includes(entry.status)) throw new BusinessRuleError('Only pending or proof_uploaded entries can be confirmed');
+
+  // EP-12b: nothing is confirmed into a deleted container. (A completed or archived
+  // container may still settle entries that were submitted before it closed.)
+  if (entry.containers?.deleted_at) {
+    throw new ConflictError('This container has been deleted. Restore it before confirming payments.');
+  }
 
   // Four-eyes: an admin cannot approve their own payment when another admin
   // exists. (A sole admin can, otherwise nobody could ever confirm it.)
