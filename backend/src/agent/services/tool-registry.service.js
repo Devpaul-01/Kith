@@ -353,10 +353,12 @@ async function executeReadTool({ name, args = {}, context, turnId }) {
       throw new ValidationError('Invalid tool arguments', null, parsed.error.issues);
     }
 
-    trace.parameters = parsed.data;
+    trace.parameterKeys = Object.keys(parsed.data);
     const result = await tool.handler({ context, args: parsed.data });
+    // Read results hold member names, amounts and dispute text: log their
+    // shape only, never their content.
     logger.info('Agent read tool completed', {
-      ...trace, result, durationMs: Date.now() - startedAt, outcome: 'success',
+      ...trace, ...describeResult(result), durationMs: Date.now() - startedAt, outcome: 'success',
     });
     return result;
   } catch (err) {
@@ -369,6 +371,18 @@ async function executeReadTool({ name, args = {}, context, turnId }) {
     });
     throw err;
   }
+}
+
+function describeResult(result) {
+  let resultBytes = 0;
+  try { resultBytes = Buffer.byteLength(JSON.stringify(result) ?? '', 'utf8'); } catch { resultBytes = -1; }
+  let itemCount = null;
+  if (Array.isArray(result)) itemCount = result.length;
+  else if (result && typeof result === 'object') {
+    const list = Object.values(result).find(Array.isArray);
+    if (list) itemCount = list.length;
+  }
+  return { resultBytes, itemCount };
 }
 
 module.exports = { getAvailableTools, executeReadTool };

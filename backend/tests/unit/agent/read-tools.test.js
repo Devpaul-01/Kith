@@ -172,7 +172,7 @@ describe('agent read-tool foundation', () => {
     }));
   });
 
-  it('traces successful reads with workspace, actor, parameters, result, and latency', async () => {
+  it('traces successful reads with workspace, actor, parameter keys, result size, and latency', async () => {
     const context = makeContext();
     const payload = { summary: {} };
     dashboardService.getDashboardData.mockResolvedValue(payload);
@@ -181,7 +181,24 @@ describe('agent read-tool foundation', () => {
     expect(logger.info).toHaveBeenCalledWith('Agent read tool completed', expect.objectContaining({
       toolName: 'get_dashboard', tier: 1, workspaceId: context.workspace.id,
       actorUserId: context.userId, actorMemberId: context.member.id,
-      parameters: {}, result: payload, durationMs: expect.any(Number), outcome: 'success',
+      parameterKeys: [], resultBytes: JSON.stringify(payload).length, itemCount: null,
+      durationMs: expect.any(Number), outcome: 'success',
     }));
+  });
+
+  it('never writes read-tool result content or parameter values to the logs', async () => {
+    const context = makeContext('admin');
+    logger.info.mockClear();
+    logger.warn.mockClear();
+    dashboardService.getOverdueSummaryData.mockResolvedValue({
+      members: [{ displayName: 'SECRET-NAME', adminNotes: 'SECRET-NOTE', amount: 987654 }],
+    });
+    await executeReadTool({ name: 'get_overdue_summary', context });
+
+    const logged = JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls]);
+    expect(logged).not.toContain('SECRET-NAME');
+    expect(logged).not.toContain('SECRET-NOTE');
+    expect(logged).not.toContain('987654');
+    expect(logger.info).toHaveBeenCalledWith('Agent read tool completed', expect.objectContaining({ itemCount: 1 }));
   });
 });
