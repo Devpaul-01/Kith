@@ -783,11 +783,11 @@ competing eligibility edits, mandatory row-count rollback regressions and
 rollback-only role/ACL fixtures. Unsafe partial outcomes are not accepted.
 
 See [the core checklist](CORE_COVERAGE.md) for verification status and the
-[approved reviewed-resolution SQL patch](DISPUTE_EXECUTION_SCHEMA_PROPOSAL.md)
-for targeted deployment instructions. It is implemented in source and wired
+approved reviewed-resolution SQL patch
+(`resolve_dispute_reviewed_atomic` in `migrations/001_schema.sql`). It is implemented in source and wired
 into the reviewed service branch, **not deployed** to any existing database.
 Reviewed raise now uses the approved
-[`raise_dispute_reviewed_atomic` patch](DISPUTE_RAISE_SCHEMA_PROPOSAL.md): it
+`raise_dispute_reviewed_atomic` function in `migrations/001_schema.sql`: it
 locks and revalidates workspace, actor, container and entry and returns both
 verified projections from one transaction. The ordinary HTTP raise keeps its
 contract and gains a required ledger transition.
@@ -1623,7 +1623,7 @@ participant) come only from
 `selected_cycle_override: { container_id, cycle_id, participant_id? }`; the model
 supplies only `override_type`, `reason` and, for `adjust_target`, `amount`. It
 uses the new transactional RPC `apply_cycle_override_atomic`, from the
-[approved schema patch](OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md) (applied to
+approved schema patch (applied to
 `migrations/001_schema.sql`; **not deployed**, and not validated against a local
 Postgres here).
 
