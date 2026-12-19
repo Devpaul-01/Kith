@@ -18,6 +18,7 @@ jest.mock('../../../src/services/notification.service');
 jest.mock('../../../src/services/audit.service');
 jest.mock('../../../src/services/storage.service');
 jest.mock('../../../src/queues');
+jest.mock('../../../src/services/cycle_totals.service', () => ({ withCycleTotals: jest.fn(async (rows) => rows) }));
 
 const containerService = require('../../../src/services/container.service');
 const notification = require('../../../src/services/notification.service');
@@ -207,6 +208,34 @@ describe('services/container.service', () => {
       expect(result).toEqual({ id: CONTAINER_ID, name: 'X' });
       const updateCalls = mockSupabaseInstance.getCalls().filter((c) => c.method === 'update');
       expect(updateCalls.length).toBe(0);
+    });
+  });
+
+  // E2E-09
+  describe('listCycles — the open cycle is always on the first page', () => {
+    it('pins open cycles above newer upcoming ones on page 1 and excludes them from the paged query', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'u31', cycle_number: 31, status: 'upcoming' }, { id: 'u30', cycle_number: 30, status: 'upcoming' }], error: null, count: 30 });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'o1', cycle_number: 1, status: 'open' }], error: null });
+
+      const { cycles, count } = await containerService.listCycles({ containerId: CONTAINER_ID, statusFilter: undefined, perPage: 20, offset: 0 });
+
+      expect(cycles.map((c) => c.id)).toEqual(['o1', 'u31', 'u30']);
+      expect(count).toBe(30);
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'neq' && c.args[0] === 'status' && c.args[1] === 'open')).toBe(true);
+    });
+
+    it('later pages do not repeat the open cycle', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c5', cycle_number: 5, status: 'closed' }], error: null, count: 30 });
+      const { cycles } = await containerService.listCycles({ containerId: CONTAINER_ID, statusFilter: undefined, perPage: 20, offset: 20 });
+      expect(cycles.map((c) => c.id)).toEqual(['c5']);
+    });
+
+    it('an explicit status filter is left exactly as asked', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'o1', cycle_number: 1, status: 'open' }], error: null, count: 1 });
+      await containerService.listCycles({ containerId: CONTAINER_ID, statusFilter: 'open', perPage: 20, offset: 0 });
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'neq')).toBe(false);
+      expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'status' && c.args[1] === 'open')).toBe(true);
     });
   });
 

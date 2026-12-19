@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { formatDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/currency';
 import { Settings } from 'lucide-react';
+import { Pagination } from '@/components/ui/Pagination';
 import type { Cycle } from '@/types/models';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { CycleOverrideModal } from '@/components/cycles/CycleOverrideModal';
@@ -24,10 +25,13 @@ export default function ContainerCyclesPage() {
   const workspace = useWorkspaceStore(s => s.workspace);
   const [selectedCycle, setSelectedCycle]   = useState<Cycle | null>(null);
   const [showOverrideModal, setShowOverrideModal] = useState(false);
+  // E2E-09: the list used to stop at the newest 20 cycles with no way to see the rest.
+  const [page, setPage] = useState(1);
 
   const { data: cyclesData, isLoading: cyclesLoading } = useQuery({
-    queryKey: KEYS.cycles(workspaceId, containerId!),
-    queryFn:  () => containerService.listCycles(workspaceId, containerId!),
+    queryKey: [...KEYS.cycles(workspaceId, containerId!), page],
+    queryFn:  () => containerService.listCycles(workspaceId, containerId!, { page }),
+    placeholderData: (prev) => prev,
   });
 
   const { data: participantsData } = useQuery({
@@ -105,6 +109,12 @@ export default function ContainerCyclesPage() {
           </div>
         ))}
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={(cyclesData as any)?.meta?.pagination?.total_pages ?? 1}
+        onPageChange={setPage}
+      />
 
       {selectedCycle && (
         <CycleOverrideModal

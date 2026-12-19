@@ -570,13 +570,28 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
 }
 
 async function listCycles({ containerId, statusFilter, perPage, offset }) {
+  // E2E-09: newest-first paging buried the cycle that is open NOW under the distant
+  // upcoming ones (a 3-day pool showed cycles 31..27 and never cycle 1). Without a status
+  // filter the open cycle(s) are pinned to the top of the first page; the remaining cycles
+  // keep their newest-first order and paging.
+  const pinOpen = !statusFilter;
+
   let query = supabaseAdmin.from('container_cycles').select('*', { count: 'exact' }).eq('container_id', containerId).order('cycle_number', { ascending: false }).range(offset, offset + perPage - 1);
   if (statusFilter) query = query.eq('status', statusFilter);
+  if (pinOpen) query = query.neq('status', 'open');
 
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
 
-  return { cycles: await withCycleTotals(data || []), count: count || 0 };
+  let rows = data || [];
+  if (pinOpen && offset === 0) {
+    const { data: open, error: openErr } = await supabaseAdmin
+      .from('container_cycles').select('*').eq('container_id', containerId).eq('status', 'open').order('cycle_number', { ascending: false });
+    if (openErr) throw new Error(openErr.message);
+    rows = [...(open || []), ...rows];
+  }
+
+  return { cycles: await withCycleTotals(rows), count: count || 0 };
 }
 
 async function generateOutcomeFileUploadUrl({ workspaceId, containerId, filename, contentType, fileSize }) {
