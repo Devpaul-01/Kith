@@ -38,14 +38,17 @@ export default function CallbackPage() {
         return;
       }
 
-      // Fallback for a Supabase project configured for the implicit flow,
-      // where tokens arrive in the URL fragment instead of a `code` query
-      // param. This path only populates frontend session state — it does
-      // NOT set the backend's refresh cookie, so silent refresh will not
-      // work for these sessions until googleCallback is also called here.
+      // Implicit flow: Supabase sends the tokens in the URL fragment, which the
+      // client library turns into a session. The refresh token is then handed to
+      // the backend once so it can set the httpOnly refresh cookie; without that
+      // the first reload cannot restore the session and signs the user out.
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No session returned from Supabase');
-      setSession(session.access_token, session.expires_in);
+      const established = await authService.establishSession(session.refresh_token);
+      // The backend rotated the refresh token, so the library's copy is dead. Drop it
+      // (locally only) so it cannot try to refresh, and keep just the new access token.
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      setSession(established.access_token, established.expires_in);
     }
 
     completeSignIn().then(async () => {

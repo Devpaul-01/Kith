@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
-const { auth } = vi.hoisted(() => ({
-  auth: { googleCallback: vi.fn(), register: vi.fn(), getMe: vi.fn() },
+const { auth, sb } = vi.hoisted(() => ({
+  auth: { googleCallback: vi.fn(), establishSession: vi.fn(), register: vi.fn(), getMe: vi.fn() },
+  sb: { getSession: vi.fn(), signOut: vi.fn() },
 }));
 vi.mock('@/services/auth.service', () => ({ authService: auth }));
-vi.mock('@/lib/supabase', () => ({
-  supabase: { auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) } },
-}));
+vi.mock('@/lib/supabase', () => ({ supabase: { auth: sb } }));
 
 import CallbackPage from './CallbackPage';
 import { useAuthStore } from '@/store/authStore';
@@ -41,6 +40,8 @@ beforeEach(() => {
   window.history.pushState({}, '', '/auth/callback?code=abc');
   auth.googleCallback.mockResolvedValue({ access_token: 'tok', expires_in: 3600 });
   auth.register.mockResolvedValue({});
+  sb.getSession.mockResolvedValue({ data: { session: null } });
+  sb.signOut.mockResolvedValue({ error: null });
 });
 
 describe('<CallbackPage /> after Google or the email confirmation link', () => {
@@ -90,5 +91,46 @@ describe('<CallbackPage /> after Google or the email confirmation link', () => {
     renderCallback();
 
     expect(await screen.findByTestId('where')).toHaveTextContent('/workspace/create');
+  });
+});
+
+describe('<CallbackPage /> session from the URL fragment (AUTH-02)', () => {
+  beforeEach(() => {
+    window.history.pushState({}, '', '/auth/callback#access_token=url-at&refresh_token=url-rt');
+    sb.getSession.mockResolvedValue({
+      data: { session: { access_token: 'url-at', refresh_token: 'url-rt', expires_in: 3600 } },
+    });
+    auth.establishSession.mockResolvedValue({ access_token: 'cookie-at', expires_in: 1800 });
+    auth.getMe.mockResolvedValue(me([membership('w1')]));
+  });
+
+  it('hands the refresh token to the backend so the refresh cookie gets set', async () => {
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/dashboard');
+    expect(auth.establishSession).toHaveBeenCalledWith('url-rt');
+  });
+
+  it('keeps only the access token the backend returned, not the one from the URL', async () => {
+    renderCallback();
+    await screen.findByTestId('where');
+
+    expect(useAuthStore.getState().session?.access_token).toBe('cookie-at');
+    expect(useAuthStore.getState().session?.expires_in).toBe(1800);
+  });
+
+  it('drops the library copy of the rotated session', async () => {
+    renderCallback();
+    await screen.findByTestId('where');
+
+    expect(sb.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('goes back to login when the backend refuses the session', async () => {
+    auth.establishSession.mockRejectedValue(new Error('refused'));
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+    expect(useAuthStore.getState().session).toBeNull();
   });
 });
