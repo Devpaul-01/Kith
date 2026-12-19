@@ -9,7 +9,7 @@ jest.mock('../../../src/services/search.service', () => ({
 
 const dashboardService = require('../../../src/services/dashboard.service');
 const searchService = require('../../../src/services/search.service');
-const { runReadTurn } = require('../../../src/agent/services/read-loop.service');
+const { runReadTurn, runReadTurnWithHistory } = require('../../../src/agent/services/read-loop.service');
 const { READ_TURN_LIMITS } = require('../../../src/agent/validators/read-turn.validator');
 const { AppError, ForbiddenError, ValidationError } = require('../../../src/utils/errors');
 const logger = require('../../../src/utils/logger');
@@ -308,12 +308,49 @@ describe('agent read loop', () => {
     await expect(run(provider)).resolves.toMatchObject({ text: 'Finished at the limit.', modelCalls: READ_TURN_LIMITS.modelCalls });
   });
 
-  it('counts the context read and rejects a batch that exceeds the total tool budget', async () => {
+  it('counts the context read, skips a batch that exceeds the total tool budget, and answers from what was read', async () => {
     const calls = Array.from({ length: READ_TURN_LIMITS.toolCalls - 1 }, (_, i) => tool('get_dashboard', `read_${i}`));
-    const provider = scriptedProvider({ toolCalls: calls }, { toolCalls: [tool('get_dashboard', 'one_too_many')] });
-    await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_TOOL_LIMIT' });
+    const provider = scriptedProvider({ toolCalls: calls }, { toolCalls: [tool('get_dashboard', 'one_too_many')] }, { text: 'Here is what I could read.' });
+    await expect(run(provider)).resolves.toMatchObject({ text: 'Here is what I could read.', modelCalls: 3 });
     expect(dashboardService.getDashboardData).toHaveBeenCalledTimes(READ_TURN_LIMITS.toolCalls - 1);
-    expect(provider.chat).toHaveBeenCalledTimes(2);
+    expect(provider.chat).toHaveBeenCalledTimes(3);
+
+    const [wrapUpRequest] = provider.chat.mock.calls[2];
+    expect(wrapUpRequest.tools).toEqual([]);
+    expect(wrapUpRequest.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('Do not request any more tools') });
+    const skipped = wrapUpRequest.messages.filter(({ role }) => role === 'tool').at(-1);
+    expect(JSON.parse(skipped.content).data).toMatchObject({ status: 'not_run' });
+    // The earlier calls still offered tools.
+    expect(provider.chat.mock.calls[1][0].tools.length).toBeGreaterThan(0);
+  });
+
+  it('fails with the read limit when the wrap-up call still asks for tools', async () => {
+    const calls = Array.from({ length: READ_TURN_LIMITS.toolCalls - 1 }, (_, i) => tool('get_dashboard', `read_${i}`));
+    const provider = scriptedProvider({ toolCalls: calls }, { toolCalls: [tool('get_dashboard', 'one_too_many')] }, { toolCalls: [tool('get_dashboard', 'still_going')] });
+    await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_TOOL_LIMIT' });
+    expect(provider.chat).toHaveBeenCalledTimes(3);
+    expect(dashboardService.getDashboardData).toHaveBeenCalledTimes(READ_TURN_LIMITS.toolCalls - 1);
+  });
+
+  it('sends the last permitted model call without tools so a looping model still gets an answer', async () => {
+    const provider = scriptedProvider();
+    provider.chat.mockImplementation(async ({ tools }) => (tools.length === 0
+      ? { text: 'I checked what I could.' }
+      : { toolCalls: [tool('get_dashboard', `round_${provider.chat.mock.calls.length}`)] }));
+    await expect(run(provider)).resolves.toMatchObject({ text: 'I checked what I could.', modelCalls: READ_TURN_LIMITS.modelCalls });
+    expect(provider.chat).toHaveBeenCalledTimes(READ_TURN_LIMITS.modelCalls);
+    expect(provider.chat.mock.calls.slice(0, -1).every(([request]) => request.tools.length > 0)).toBe(true);
+    expect(provider.chat.mock.calls.at(-1)[0].tools).toEqual([]);
+  });
+
+  it('does not store the wrap-up instruction in the saved conversation', async () => {
+    const provider = scriptedProvider();
+    provider.chat.mockImplementation(async ({ tools }) => (tools.length === 0
+      ? { text: 'Done.' }
+      : { toolCalls: [tool('get_dashboard', `round_${provider.chat.mock.calls.length}`)] }));
+    const { history } = await runReadTurnWithHistory({ data: { message: 'Check everything.' }, context: makeContext(), provider });
+    expect(JSON.stringify(history)).not.toContain('Do not request any more tools');
+    expect(history.flat().at(-1)).toMatchObject({ role: 'assistant', content: 'Done.' });
   });
 
   it('rejects an oversized UTF-8 tool result before sending it to the provider', async () => {

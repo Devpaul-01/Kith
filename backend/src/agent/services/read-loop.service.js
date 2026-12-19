@@ -331,6 +331,8 @@ function checkToolArguments(call, schema) {
 const isRepairable = (issues) => !issues.some((issue) => issue.code === 'unrecognized_keys');
 
 const REPAIR_LIMITS = Object.freeze({ perTool: 1, perTurn: 2 });
+const WRAP_UP_NOTICE = 'Answer now using only what you have already read. Do not request any more tools. '
+  + 'Say plainly anything you could not check or finish so the user can ask a narrower follow-up.';
 const short = (value) => String(value).slice(0, 40);
 
 /**
@@ -784,14 +786,21 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
     // (budget, provider configuration) into in-stream errors for stateless calls.
     await read(bootstrap, {});
 
+    // Reaching a limit should end in an answer from what the model already
+    // read, not in a discarded turn. The last model call (or the one after the
+    // tool allowance is spent) is sent without tools and with a wrap-up line
+    // that is never stored in the conversation.
+    let wrapUp = false;
     while (trace.modelCalls < READ_TURN_LIMITS.modelCalls) {
       assertNotCancelled(signal);
       trace.modelCalls += 1;
+      const finalCall = wrapUp || trace.modelCalls === READ_TURN_LIMITS.modelCalls;
+      if (finalCall) logger.info('Agent wrap-up call', { requestId: trace.requestId, modelCall: trace.modelCalls, toolCalls: trace.toolCalls });
       let rawReply;
       try {
         rawReply = await provider.chat({
-          messages: structuredClone(messages),
-          tools: available.map(({ name, description, parameterSchema }) => ({ name, description, parameterSchema })),
+          messages: finalCall ? [...structuredClone(messages), { role: 'user', content: WRAP_UP_NOTICE }] : structuredClone(messages),
+          tools: finalCall ? [] : available.map(({ name, description, parameterSchema }) => ({ name, description, parameterSchema })),
           trace: {
             requestId: trace.requestId, turnId: trace.turnId, workspaceId: trace.workspaceId,
             actorUserId: trace.actorUserId, actorMemberId: trace.actorMemberId, modelCall: trace.modelCalls,
@@ -833,8 +842,22 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       if (trace.modelCalls === READ_TURN_LIMITS.modelCalls) {
         throw new AppError('The agent reached its step limit. Please narrow the request.', 422, 'AGENT_STEP_LIMIT');
       }
+      // A wrap-up call is sent without tools: asking for more is a failed wrap-up.
+      if (wrapUp) throw new AppError('The agent reached its read limit. Please narrow the request.', 422, 'AGENT_TOOL_LIMIT');
       if (trace.toolCalls + reply.toolCalls.length > READ_TURN_LIMITS.toolCalls) {
-        throw new AppError('The agent reached its read limit. Please narrow the request.', 422, 'AGENT_TOOL_LIMIT');
+        // Nothing in this batch runs. Tell the model so, then take one more
+        // call without tools for it to report what it did manage to read.
+        for (const call of reply.toolCalls) {
+          if (seenIds.has(call.id)) throw new AppError('The agent provider reused a tool call ID.', 502, 'AGENT_INVALID_RESPONSE');
+          seenIds.add(call.id);
+        }
+        append(assistantToolMessage(reply.toolCalls, reply.text));
+        if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
+        for (const call of reply.toolCalls) {
+          append(toolResultMessage(call, { status: 'not_run', reason: 'The read allowance for this request is used up.' }));
+        }
+        wrapUp = true;
+        continue;
       }
 
       const targetCall = reply.toolCalls.find((call) => call.name === TARGET_TOOL_NAME);
