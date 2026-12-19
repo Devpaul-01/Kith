@@ -124,3 +124,15 @@ describe('401 handling — silent session refresh', () => {
     expect(useAuthStore.getState().session?.access_token).toBe('OLD');
   });
 });
+
+describe('401 from a credential endpoint is not an expired session', () => {
+  it.each(['/v1/auth/session', '/v1/auth/change-password'])('%s: no refresh, no retry, the 401 reaches the caller', async (url) => {
+    dataImpl = () => ({ status: 401, body: { error: { message: 'nope' } } });
+
+    await expect(api.post(url, {})).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(refreshCount).toBe(0);
+    expect(calls.map((c) => c.url)).toEqual([url]);
+    expect(hrefSet).toEqual([]);
+  });
+});

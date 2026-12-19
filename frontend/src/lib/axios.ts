@@ -11,8 +11,12 @@ function devLog(label: string, details: Record<string, unknown>): void {
   if (import.meta.env.DEV) console.debug(label, details);
 }
 
-/** Public auth endpoints where a 401 means "bad credentials", not "session expired". */
-const CREDENTIAL_ENDPOINT = /^\/v1\/auth\/(login|signup|refresh|forgot-password|resend-verification|verify-email|google\/)/;
+/**
+ * Auth endpoints where a 401 means "bad credentials / bad token", not "session expired".
+ * change-password is here because a 401 there is a wrong current password: retrying after a
+ * refresh would count a second guess against its limiter.
+ */
+const CREDENTIAL_ENDPOINT = /^\/v1\/auth\/(login|signup|refresh|session|forgot-password|resend-verification|verify-email|change-password|google\/)/;
 const isCredentialEndpoint = (url?: string) => CREDENTIAL_ENDPOINT.test(url ?? '');
 
 const target = (c?: { baseURL?: string; url?: string }) => `${c?.baseURL ?? ''}${c?.url ?? ''}`;
