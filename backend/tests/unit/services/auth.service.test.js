@@ -134,6 +134,38 @@ describe('services/auth.service', () => {
       expect(result.body.email).toBe(signupData.email);
     });
 
+    // AUTH-09: a repeat sign-up for an unconfirmed address must not rewrite its profile row.
+    it('writes the profile insert-only, so a repeat sign-up cannot overwrite an existing row', async () => {
+      mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+        data: { user: { id: 'user-1', identities: [{ id: 'i1' }] }, session: null }, error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await authService.signup(signupData);
+
+      const upsert = mockSupabaseInstance.getCalls().find((c) => c.method === 'upsert');
+      expect(upsert.args[1]).toEqual(expect.objectContaining({ onConflict: 'id', ignoreDuplicates: true }));
+    });
+
+    // AUTH-07: an address with a confirmed account must look exactly like a new sign-up.
+    it('an address that already has a confirmed account gets the same response as a new one, and no profile write', async () => {
+      const signUp = mockSupabaseInstance.client.auth.signUp;
+
+      // A brand-new address
+      signUp.mockResolvedValueOnce({ data: { user: { id: 'user-2', identities: [{ id: 'i2' }] }, session: null }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      const fresh = await authService.signup({ ...signupData, email: 'new@b.com' });
+
+      // An address with a confirmed account: GoTrue answers with a made-up user and no identities
+      mockSupabaseInstance.getCalls().length = 0;
+      signUp.mockResolvedValueOnce({ data: { user: { id: 'fake-id', identities: [] }, session: null }, error: null });
+      const existing = await authService.signup({ ...signupData, email: 'new@b.com' });
+
+      expect(existing).toEqual(fresh);
+      expect(existing.body.profile_setup_required).toBe(false);
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'upsert')).toBe(false);
+    });
+
     it('REGRESSION (Issue H3): profile row insert fails -> signup still succeeds, flags profile_setup_required:true', async () => {
       mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
         data: { user: { id: 'user-1' }, session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } },
