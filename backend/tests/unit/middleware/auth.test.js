@@ -279,6 +279,8 @@ describe("middleware/auth", () => {
       expect(next).toHaveBeenCalledWith();
     });
 
+    // AUTH-19: GET /auth/me returns this object and the profile form edits it, so it must carry
+    // every profile field the form shows, or saving the form blanks what is missing.
     it('requests exactly the expected column list (hot-path perf-sensitive query)', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1' }, error: null });
 
@@ -287,7 +289,7 @@ describe("middleware/auth", () => {
 
       const selectCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'select');
       expect(selectCall.args[0]).toBe(
-        'id, email, full_name, avatar_url, timezone, preferred_language, push_enabled, email_digest_enabled, deleted_at'
+        'id, email, full_name, bio, country_of_residence, avatar_url, timezone, preferred_language, auth_provider, push_enabled, email_digest_enabled, deleted_at'
       );
     });
   });
