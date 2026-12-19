@@ -152,7 +152,12 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
  */
 async function ensureCycleTargets(containerId) {
   const { data: container } = await supabaseAdmin
-    .from('containers').select('id, created_by').eq('id', containerId).maybeSingle();
+    .from('containers').select('id, created_by')
+    .eq('id', containerId)
+    // EP-10: never (re)create targets for an inactive pool.
+    .eq('status', 'active')
+    .is('deleted_at', null)
+    .maybeSingle();
   if (!container) return;
 
   const { data: cycles } = await supabaseAdmin

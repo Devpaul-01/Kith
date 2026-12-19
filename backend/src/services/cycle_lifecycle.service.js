@@ -24,8 +24,12 @@ async function openDueCycles(utcToday, now = new Date()) {
   // only cycles whose start has really arrived in the workspace's own timezone.
   const { data: candidates } = await supabaseAdmin
     .from('container_cycles')
-    .select('id, cycle_start, containers!container_cycles_container_id_fkey(workspaces(timezone))')
+    .select('id, cycle_start, containers!container_cycles_container_id_fkey!inner(status, deleted_at, workspaces(timezone))')
     .eq('status', 'upcoming')
+    // EP-10: only live, active pools. Archived, completed, cancelled and deleted pools
+    // must not open cycles or send "cycle started" notices.
+    .eq('containers.status', 'active')
+    .is('containers.deleted_at', null)
     .lte('cycle_start', addDays(utcToday, 1));
 
   const dueIds = (candidates || [])
@@ -183,8 +187,12 @@ async function carryForwardUnpaid(cycle) {
 async function closeDueCycles(utcToday, now = new Date()) {
   const { data: candidates } = await supabaseAdmin
     .from('container_cycles')
-    .select('*, containers!container_cycles_container_id_fkey(workspace_id, name, carry_forward_unpaid, created_by, workspaces(timezone))')
+    .select('*, containers!container_cycles_container_id_fkey!inner(workspace_id, name, carry_forward_unpaid, created_by, status, deleted_at, workspaces(timezone))')
     .eq('status', 'open')
+    // EP-10: an inactive pool's cycles are never closed by the job, so no unpaid-balance
+    // debt is created or announced for a pool the admin has completed, archived or deleted.
+    .eq('containers.status', 'active')
+    .is('containers.deleted_at', null)
     .lt('cycle_end', addDays(utcToday, 1));
   // A cycle is over once its last day has ended in the workspace's timezone.
   // Oldest first. After downtime several cycles of one pool can be due together; carry-forward

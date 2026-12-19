@@ -39,6 +39,25 @@ describe('services/cycle_lifecycle.service — runCycleLifecycle', () => {
     jest.useRealTimers();
   });
 
+  // EP-10: the job used to select cycles by cycle status only, so archived, completed and
+  // deleted pools kept opening cycles and announcing "unpaid balance" debt.
+  describe('inactive pools are never processed (EP-10)', () => {
+    it('both the open and the close selection are restricted to active, non-deleted containers', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await runCycleLifecycle();
+
+      const calls = mockSupabaseInstance.getCalls();
+      const selects = calls.filter((c) => c.method === 'select' && String(c.args[0]).includes('container_cycles_container_id_fkey'));
+      expect(selects).toHaveLength(2);
+      // inner join, so a cycle of an excluded container is dropped rather than returned with a null embed
+      selects.forEach((c) => expect(String(c.args[0])).toContain('!inner'));
+      expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'containers.status' && c.args[1] === 'active')).toHaveLength(2);
+      expect(calls.filter((c) => c.method === 'is' && c.args[0] === 'containers.deleted_at' && c.args[1] === null)).toHaveLength(2);
+    });
+  });
+
   it('no due cycles -> opened:0, closed:0', async () => {
     mockSupabaseInstance.mockNextResponse({ data: [], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [], error: null });

@@ -217,6 +217,17 @@ describe('services/cycle_generation.service — ensureCycleTargets (BUG-008: lat
     expect(upserts()[0]).toEqual(expect.objectContaining({ container_participant_id: 'p1', cycle_id: 'cy2', target_amount: 100, due_date: '2026-02-28' }));
   });
 
+  it('only works on an active, non-deleted container and writes nothing for an inactive one (EP-10)', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // archived / completed / deleted -> filtered out
+
+    await ensureCycleTargets(CONTAINER_ID);
+
+    const calls = mockSupabaseInstance.getCalls();
+    expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'status' && c.args[1] === 'active')).toBe(true);
+    expect(calls.some((c) => c.method === 'is' && c.args[0] === 'deleted_at' && c.args[1] === null)).toBe(true);
+    expect(upserts()).toHaveLength(0);
+  });
+
   it('does nothing when the pool has no open or upcoming cycles', async () => {
     mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [], error: null });
