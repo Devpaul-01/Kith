@@ -305,6 +305,18 @@ describe('services/participant.service', () => {
     });
   });
 
+  // EP-13: addParticipants read the container WITHOUT recurrence_cadence, so the check that
+  // decides whether to back-fill per-cycle targets was always false for pools.
+  describe('addParticipants — recurring pools get per-cycle targets (EP-13)', () => {
+    it('selects recurrence_cadence on the container query', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { enable_money: true, enable_tasks: false, status: 'active', recurrence_cadence: 'monthly' }, error: null });
+      await participantService.addParticipants({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, participants: [], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX }).catch(() => {});
+
+      const select = mockSupabaseInstance.getCalls().find((c) => c.method === 'select' && typeof c.args[0] === 'string' && c.args[0].includes('enable_money'));
+      expect(select.args[0]).toContain('recurrence_cadence');
+    });
+  });
+
   describe('overrideCycle', () => {
     it('cycle not found -> NotFoundError', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });

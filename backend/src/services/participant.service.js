@@ -99,7 +99,7 @@ async function listParticipants({ containerId }) {
 async function addParticipants({ workspaceId, containerId, participants, actorMemberId, actorCtx, baseCurrency }) {
   const { data: container, error: containerError } = await supabaseAdmin
     .from('containers')
-    .select('enable_money, enable_tasks, status')
+    .select('enable_money, enable_tasks, status, recurrence_cadence')
     .eq('id', containerId)
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
