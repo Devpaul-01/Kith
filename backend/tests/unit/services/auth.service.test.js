@@ -361,6 +361,21 @@ describe('services/auth.service', () => {
   });
 
   describe('forgotPassword — always succeeds (anti-enumeration)', () => {
+    // AUTH-27
+    it('logs an error (with the request id) when the reset email could not be sent, but still resolves', async () => {
+      const logger = require('../../../src/utils/logger');
+      mockSupabaseInstance.client.auth.resetPasswordForEmail.mockResolvedValueOnce({
+        data: null, error: { code: 'unexpected_failure', status: 500, message: 'SMTP rejected' },
+      });
+
+      await expect(authService.forgotPassword({ email: 'a@b.com', requestId: 'req-9' })).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Password reset email was not sent',
+        expect.objectContaining({ requestId: 'req-9', status: 500 })
+      );
+    });
+
     it('does not throw for any email, real or fake', async () => {
       mockSupabaseInstance.client.auth.resetPasswordForEmail.mockResolvedValueOnce({ data: {}, error: null });
 
