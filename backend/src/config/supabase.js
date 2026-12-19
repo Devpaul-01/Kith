@@ -30,7 +30,25 @@ const supabaseAuth = anonKey
     })
   : null;
 
+// ── Per-call anon client ───────────────────────────────────────────
+// The shared client above serialises calls like refreshSession() through an
+// internal lock, so one slow refresh made every other user's refresh wait.
+// A throw-away client per call has no shared lock, and the fetch timeout
+// stops a hung auth server from holding the request open indefinitely.
+const AUTH_REQUEST_TIMEOUT_MS = 10 * 1000;
+
+function createStatelessAuthClient() {
+  if (!anonKey) return null;
+  return createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      fetch: (input, init = {}) =>
+        fetch(input, { ...init, signal: init.signal || AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS) }),
+    },
+  });
+}
+
 // Backward-compat alias
 const supabase = supabaseAdmin;
 
-module.exports = { supabase, supabaseAdmin, supabaseAuth };
+module.exports = { supabase, supabaseAdmin, supabaseAuth, createStatelessAuthClient };
