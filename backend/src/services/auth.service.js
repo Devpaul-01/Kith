@@ -259,7 +259,16 @@ async function refreshToken({ refresh_token }) {
 // used to be called with the user id, which GoTrue rejected (only logged as a
 // warning), so "log out" cleared the cookie but left the session — and the
 // access token — valid until it expired (SEC-002).
-async function logout({ accessToken }) {
+async function logout({ accessToken, userId, pushToken }) {
+  // A phone that signs out should stop receiving this account's notifications.
+  // The model keeps one token per user, so only clear it when the request names
+  // the token of the device that is signing out (another device may own it now).
+  if (userId && pushToken) {
+    await unregisterPushToken({ userId, token: pushToken }).catch((err) => {
+      logger.warn('Could not release push token on logout', { userId, error: err.message });
+    });
+  }
+
   const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local');
   if (error) {
     logger.warn('Supabase signOut error', { error: error.message });
@@ -267,7 +276,17 @@ async function logout({ accessToken }) {
   }
 }
 
-async function logoutAllDevices({ accessToken }) {
+async function logoutAllDevices({ accessToken, userId }) {
+  // "Log out of all devices" is what someone does after losing a phone, so the
+  // stored push token must go too or that phone keeps getting notifications.
+  if (userId) {
+    const { error: pushErr } = await supabaseAdmin
+      .from('users')
+      .update({ push_token: null, push_token_platform: null, updated_at: new Date().toISOString() })
+      .eq('id', userId);
+    if (pushErr) logger.warn('Could not clear push token on logout-all', { userId, error: pushErr.message });
+  }
+
   // 'global' scope revokes all sessions for the user, not just the current one
   const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'global');
   if (error) {

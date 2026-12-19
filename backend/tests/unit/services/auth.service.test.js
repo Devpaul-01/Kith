@@ -316,6 +316,44 @@ describe('services/auth.service', () => {
       expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('jwt-abc', 'global');
     });
 
+    // AUTH-25
+    it('logoutAllDevices clears the account push token', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
+
+      await authService.logoutAllDevices({ accessToken: 'jwt-abc', userId: 'user-1' });
+
+      const update = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
+      expect(update.args[0]).toEqual(expect.objectContaining({ push_token: null, push_token_platform: null }));
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'eq' && c.args[0] === 'id' && c.args[1] === 'user-1')).toBeDefined();
+    });
+
+    it('logoutAllDevices still revokes the sessions when clearing the push token fails', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'db down' } });
+      mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
+
+      await expect(authService.logoutAllDevices({ accessToken: 'jwt-abc', userId: 'user-1' })).resolves.toBeUndefined();
+      expect(mockSupabaseInstance.client.auth.admin.signOut).toHaveBeenCalledWith('jwt-abc', 'global');
+    });
+
+    it('logout releases the push token only when the request names the device token', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'user-1' }], error: null });
+      mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
+
+      await authService.logout({ accessToken: 'jwt-abc', userId: 'user-1', pushToken: 'fcm-token-abcdefghij' });
+
+      const eqs = mockSupabaseInstance.getCalls().filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]]);
+      expect(eqs).toEqual(expect.arrayContaining([['id', 'user-1'], ['push_token', 'fcm-token-abcdefghij']]));
+    });
+
+    it('logout without a push token leaves the stored token alone', async () => {
+      mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: null });
+
+      await authService.logout({ accessToken: 'jwt-abc', userId: 'user-1' });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+    });
+
     it('fails loudly if the session could not be revoked (it used to be swallowed as a warning)', async () => {
       mockSupabaseInstance.client.auth.admin.signOut.mockResolvedValueOnce({ error: { message: 'boom' } });
       await expect(authService.logout({ accessToken: 'jwt-abc' })).rejects.toThrow(/Could not end the session/);
