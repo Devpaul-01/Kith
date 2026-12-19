@@ -18,7 +18,7 @@ import { markGoogleSignInStarted } from '@/utils/oauthFlow';
 
 // Mirrors the backend signupSchema exactly
 const schema = z.object({
-  full_name:            z.string().min(2, 'Name must be at least 2 characters').max(100),
+  full_name:            z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
   email:                z.string().email('Enter a valid email address'),
   password:             z
     .string()
@@ -26,7 +26,7 @@ const schema = z.object({
     .max(72)
     .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
     .regex(/[0-9]/, 'Must contain at least one number'),
-  country_of_residence: z.string().min(2, 'Country is required').max(100),
+  country_of_residence: z.string().trim().min(2, 'Country is required').max(100),
 });
 
 type Form = z.infer<typeof schema>;
