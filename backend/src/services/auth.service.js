@@ -291,12 +291,21 @@ async function resendVerification({ email }) {
 
 // ── Reset password (recovery-link flow only) ────────────────────────
 //
-// Checks the JWT's `amr` (Authentication Methods Reference) claim for a
-// `recovery` entry, which Supabase includes when a session was
-// established via the password-recovery OTP flow — instead of accepting
-// any currently-valid access token.
+// Only a session created by a password-recovery e-mail may call this, not
+// any currently-valid access token. The proof is the JWT's `amr`
+// (Authentication Methods Reference) claim.
+//
+// GoTrue labels the session created by an e-mailed recovery link with the
+// method `otp` (the `recovery` method only appears in the PKCE flow, which
+// this app does not use). So `recovery` is accepted as-is, and `otp` is
+// accepted only while it is fresh: a session that came from an e-mail
+// verification link some time ago must not be able to change the password.
+// The amr timestamp is used (not `iat`) because `iat` is renewed on every
+// token refresh, while the amr entry keeps the time the link was used.
 
-function isRecoverySession(authorizationHeader) {
+const RECOVERY_OTP_MAX_AGE_SECONDS = 15 * 60;
+
+function isRecoverySession(authorizationHeader, nowSeconds = Math.floor(Date.now() / 1000)) {
   try {
     const header = authorizationHeader || '';
     const token  = header.slice(7);
@@ -304,7 +313,16 @@ function isRecoverySession(authorizationHeader) {
     if (!payloadSegment) return false;
     const payload = JSON.parse(Buffer.from(payloadSegment, 'base64url').toString('utf8'));
     const amr = Array.isArray(payload.amr) ? payload.amr : [];
-    return amr.some((entry) => entry?.method === 'recovery');
+
+    if (amr.some((entry) => entry?.method === 'recovery')) return true;
+
+    return amr.some((entry) => {
+      if (entry?.method !== 'otp') return false;
+      const ts = Number(entry.timestamp);
+      if (!Number.isFinite(ts) || ts <= 0) return false;
+      const age = nowSeconds - ts;
+      return age >= -60 && age <= RECOVERY_OTP_MAX_AGE_SECONDS;
+    });
   } catch (err) {
     logger.warn('Failed to decode JWT for recovery-session check', { error: err.message });
     return false;

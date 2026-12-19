@@ -292,6 +292,44 @@ describe('services/auth.service', () => {
       expect(authService.isRecoverySession(`Bearer ${token}`)).toBe(true);
     });
 
+    // AUTH-01: a real reset e-mail link produces a session whose amr method
+    // is `otp`, not `recovery`.
+    it('isRecoverySession: true for a fresh otp session (what a real reset e-mail produces)', () => {
+      const now = Math.floor(Date.now() / 1000);
+      const token = mintTestJWT('user-1', { amr: [{ method: 'otp', timestamp: now - 30 }] });
+      expect(authService.isRecoverySession(`Bearer ${token}`)).toBe(true);
+    });
+
+    it('isRecoverySession: false for an otp session older than 15 minutes', () => {
+      const now = Math.floor(Date.now() / 1000);
+      const token = mintTestJWT('user-1', { amr: [{ method: 'otp', timestamp: now - 16 * 60 }] });
+      expect(authService.isRecoverySession(`Bearer ${token}`)).toBe(false);
+    });
+
+    it('isRecoverySession: false for an otp entry without a usable timestamp', () => {
+      const token = mintTestJWT('user-1', { amr: [{ method: 'otp' }] });
+      expect(authService.isRecoverySession(`Bearer ${token}`)).toBe(false);
+    });
+
+    it('resetPassword: a fresh otp session from a real reset e-mail succeeds', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const token = mintTestJWT('user-1', { amr: [{ method: 'otp', timestamp: now - 10 }] });
+      mockSupabaseInstance.client.auth.admin.updateUserById.mockResolvedValueOnce({ data: {}, error: null });
+
+      await expect(
+        authService.resetPassword({ authorizationHeader: `Bearer ${token}`, password: 'NewPass1', userId: 'user-1' })
+      ).resolves.toBeUndefined();
+    });
+
+    it('resetPassword: a stale otp session -> ForbiddenError', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const token = mintTestJWT('user-1', { amr: [{ method: 'otp', timestamp: now - 3600 }] });
+
+      await expect(
+        authService.resetPassword({ authorizationHeader: `Bearer ${token}`, password: 'NewPass1', userId: 'user-1' })
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
     it('isRecoverySession: false for a non-recovery JWT', () => {
       const token = mintTestJWT('user-1', { amr: [{ method: 'password', timestamp: 123 }] });
       expect(authService.isRecoverySession(`Bearer ${token}`)).toBe(false);
