@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { authService } from '@/services/auth.service';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import showToast from '@/lib/toast';
+import { userMessage } from '@/utils/errors';
 
 const schema = z.object({ email: z.string().email('Invalid email') });
 type Form = z.infer<typeof schema>;
@@ -16,8 +18,11 @@ export default function ForgotPasswordPage() {
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({ resolver: zodResolver(schema) });
   const { mutate, isPending } = useMutation({
     mutationFn: (d: Form) => authService.forgotPassword(d.email),
+    // Only claim the link was sent when the server said so. The server answers the same
+    // for known and unknown addresses, so being honest about a failed request (offline,
+    // outage, rate limit) reveals nothing about which accounts exist.
     onSuccess: () => setSent(true),
-    onError: () => setSent(true),
+    onError: (e: unknown) => showToast.error(userMessage(e, "We couldn't send the reset link. Check your connection and try again.")),
   });
   if (sent) return (
     <div className="text-center space-y-3">
