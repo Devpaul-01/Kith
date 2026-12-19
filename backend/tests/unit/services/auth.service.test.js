@@ -549,11 +549,47 @@ describe('services/auth.service', () => {
         data: { user: { user_metadata: { full_name: 'Bob' }, app_metadata: { provider: 'google' } } },
         error: null,
       });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // no profile yet
       mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1', full_name: 'Bob' }, error: null });
 
       const result = await authService.register({ userId: 'user-1', email: 'a@b.com', bodyRaw: {}, parseRegisterSchema });
 
       expect(result.full_name).toBe('Bob');
+    });
+
+    // AUTH-03: register is "make sure a profile exists", not "overwrite it".
+    it('an existing profile is returned untouched and never upserted', async () => {
+      const edited = {
+        id: 'user-1', full_name: 'Chef Grace', country_of_residence: 'Ghana', timezone: 'Africa/Accra', preferred_language: 'fr',
+      };
+      mockSupabaseInstance.mockNextResponse({ data: edited, error: null });
+
+      const result = await authService.register({ userId: 'user-1', email: 'a@b.com', bodyRaw: {}, parseRegisterSchema });
+
+      expect(result).toEqual(edited);
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'upsert')).toBe(false);
+      expect(mockSupabaseInstance.client.auth.admin.getUserById).not.toHaveBeenCalled();
+    });
+
+    it('a failed profile lookup is an error, not a reason to overwrite', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'db down' } });
+
+      await expect(
+        authService.register({ userId: 'user-1', email: 'a@b.com', bodyRaw: {}, parseRegisterSchema })
+      ).rejects.toThrow('db down');
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'upsert')).toBe(false);
+    });
+
+    it('creates the profile when none exists (repairs a missing row)', async () => {
+      mockSupabaseInstance.client.auth.admin.getUserById.mockResolvedValueOnce({
+        data: { user: { user_metadata: { full_name: 'Bob' }, app_metadata: { provider: 'email' } } }, error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1', full_name: 'Bob' }, error: null });
+
+      await authService.register({ userId: 'user-1', email: 'a@b.com', bodyRaw: { full_name: 'Bob' }, parseRegisterSchema });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'upsert')).toBe(true);
     });
 
     it('non-OAuth user with invalid body -> DOES throw', async () => {
