@@ -8,6 +8,8 @@ export interface User {
   timezone?: string;
   avatar_url?: string;
   preferred_language?: string;
+  /** How the account signs in. Google/Apple accounts have no password to change. */
+  auth_provider?: 'email' | 'google' | 'apple';
   push_enabled: boolean;
   push_token?: string;
   push_token_platform?: 'web' | 'ios' | 'android';

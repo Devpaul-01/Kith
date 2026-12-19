@@ -27,7 +27,9 @@ type Form = z.infer<typeof schema>;
 
 export function AccountSecurity() {
   const navigate = useNavigate();
-  const { clear, setSession } = useAuthStore();
+  const { clear, setSession, dbUser } = useAuthStore();
+  // Google/Apple accounts have no password, so the form below could never succeed for them.
+  const hasPassword = !dbUser?.auth_provider || dbUser.auth_provider === 'email';
 
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
@@ -72,31 +74,40 @@ export function AccountSecurity() {
 
   return (
     <div className="space-y-5">
-      <Card>
-        <h2 className="font-semibold text-text-primary mb-4">Change Password</h2>
-        <form
-          onSubmit={handleSubmit((d) => changePasswordMutation.mutate(d))}
-          className="space-y-4"
-        >
-          <PasswordInput
-            label="Current Password"
-            autoComplete="current-password"
-            error={errors.current_password?.message}
-            {...register('current_password')}
-          />
-          <PasswordInput
-            label="New Password"
-            autoComplete="new-password"
-            showRules
-            value={watch('new_password')}
-            error={errors.new_password?.message}
-            {...register('new_password')}
-          />
-          <Button type="submit" loading={changePasswordMutation.isPending}>
-            Update Password
-          </Button>
-        </form>
-      </Card>
+      {hasPassword ? (
+        <Card>
+          <h2 className="font-semibold text-text-primary mb-4">Change Password</h2>
+          <form
+            onSubmit={handleSubmit((d) => changePasswordMutation.mutate(d))}
+            className="space-y-4"
+          >
+            <PasswordInput
+              label="Current Password"
+              autoComplete="current-password"
+              error={errors.current_password?.message}
+              {...register('current_password')}
+            />
+            <PasswordInput
+              label="New Password"
+              autoComplete="new-password"
+              showRules
+              value={watch('new_password')}
+              error={errors.new_password?.message}
+              {...register('new_password')}
+            />
+            <Button type="submit" loading={changePasswordMutation.isPending}>
+              Update Password
+            </Button>
+          </form>
+        </Card>
+      ) : (
+        <Card>
+          <h2 className="font-semibold text-text-primary mb-1">Password</h2>
+          <p className="text-sm text-text-secondary">
+            You sign in with {dbUser?.auth_provider === 'apple' ? 'Apple' : 'Google'}, so this account has no password to change here.
+          </p>
+        </Card>
+      )}
 
       <Card>
         <h2 className="font-semibold text-text-primary mb-1">Your Data</h2>
