@@ -30,8 +30,11 @@ const schema = z
     // ── Event fields ──
     event_date: z.string().date().optional().nullable(),
     event_type: z.string().max(80, 'Event type cannot exceed 80 characters').optional(),
+    // E2E-17: an unchosen <select> sends '' which used to surface zod's raw enum text.
     event_type_category: z
-      .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
+      .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'], {
+        errorMap: () => ({ message: 'Choose a category' }),
+      })
       .optional()
       .default('other'),
 
@@ -76,13 +79,9 @@ const schema = z
 
     // ── Money validation ──
     if (data.enable_money) {
-      if (!data.budget_target) {
-        ctx.addIssue({
-          path: ['budget_target'],
-          message: 'Budget target is required when money tracking is enabled',
-          code: z.ZodIssueCode.custom,
-        });
-      }
+      // A budget target is optional: the API does not require one, and a recurring pool is
+      // billed through per-member targets, not a budget. (It was only "required" in practice
+      // because E2E-16 silently turned money tracking off, which skipped this check.)
       if (!data.budget_currency) {
         ctx.addIssue({
           path: ['budget_currency'],
@@ -125,6 +124,17 @@ const schema = z
 
 type Form = z.infer<typeof schema>;
 
+/** The request body: only the fields that belong to the chosen container type. */
+export function buildPayload(d: Form, workspaceCurrency: string) {
+  const common = { ...d, budget_currency: d.enable_money ? workspaceCurrency : null };
+  if (d.container_type === 'recurring') {
+    const { event_date: _d, event_type: _t, event_type_category: _c, ...rest } = common;
+    return rest;
+  }
+  const { recurrence_cadence: _a, recurrence_days: _b, recurrence_start: _s, recurrence_end: _e, carry_forward_unpaid: _f, ...rest } = common;
+  return rest;
+}
+
 interface Props { onClose: () => void; }
 
 export function CreateContainerModal({ onClose }: Props) {
@@ -134,7 +144,10 @@ export function CreateContainerModal({ onClose }: Props) {
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
-    shouldUnregister: true, // drop values from unmounted fields on submit
+    // E2E-16: NOT shouldUnregister. The money / tasks / carry-forward checkboxes are driven by
+    // setValue and are never register()ed, so unregistering dropped them from the payload and
+    // every container was created with money tracking OFF. Fields that do not apply to the
+    // chosen type are removed in buildPayload() instead.
     defaultValues: {
       container_type: 'event',
       enable_money: true,
@@ -149,7 +162,7 @@ export function CreateContainerModal({ onClose }: Props) {
   const recurrenceCadence = watch('recurrence_cadence');
 
   const { mutate, isPending } = useMutation({
-    mutationFn: (d: Form) => containerService.create(workspaceId, { ...d, budget_currency: d.enable_money ? workspaceCurrency : null }),
+    mutationFn: (d: Form) => containerService.create(workspaceId, buildPayload(d, workspaceCurrency)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
       showToast.success('Container created successfully!');
@@ -228,7 +241,7 @@ export function CreateContainerModal({ onClose }: Props) {
               />
 
               <Select
-                label="Category"
+                label="Category *"
                 options={EVENT_CATEGORIES.map(c => ({ value: c, label: c.charAt(0).toUpperCase() + c.slice(1) }))}
                 placeholder="Select category"
                 error={errors.event_type_category?.message}
