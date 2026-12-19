@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { RouteError } from '@/components/pwa/RouteError';
 import { ProtectedRoute } from './ProtectedRoute';
 import { LandingRoute } from './LandingRoute';
+import { GuestRoute } from './GuestRoute';
 import { ProfileGuard } from './ProfileGuard';
 import { WorkspaceGuard } from './WorkspaceGuard';
 import { AdminRoute } from './AdminRoute';
@@ -109,8 +110,14 @@ export const router = createBrowserRouter([
   {
     element: <AuthLayout />,
     children: [
-      { path: '/login', element: S(LoginPage) },
-      { path: '/signup', element: S(SignupPage) },
+      // Signed-in users who open these are sent on to the app (see GuestRoute).
+      {
+        element: <GuestRoute />,
+        children: [
+          { path: '/login', element: S(LoginPage) },
+          { path: '/signup', element: S(SignupPage) },
+        ],
+      },
       { path: '/signup/verify-email', element: S(VerifyEmailPage) },
       { path: '/auth/forgot-password', element: S(ForgotPasswordPage) },
       { path: '/auth/reset-password', element: S(ResetPasswordPage) },
