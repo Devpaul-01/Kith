@@ -87,4 +87,37 @@ describe('controllers/auth.controller', () => {
       expect(res.cookie).not.toHaveBeenCalled();
     });
   });
+
+  describe('changePassword (AUTH-08)', () => {
+    const req = () => mockReq({
+      body: { current_password: 'Old-Pass1', new_password: 'New-Pass1' },
+      user: { id: 'u1', email: 'a@b.com' },
+    });
+
+    it('keeps this device signed in: sets the new refresh cookie and returns the new access token', async () => {
+      authService.changePassword.mockResolvedValue({
+        access_token: 'new-at', expires_in: 3600, token_type: 'Bearer', refresh_token: 'new-rt',
+      });
+      const res = resWithCookies();
+
+      await ctrl.changePassword(req(), res, mockNext());
+
+      expect(res.cookie).toHaveBeenCalledWith('refresh_token', 'new-rt', expect.objectContaining({ httpOnly: true }));
+      const body = JSON.stringify(res.json.mock.calls[0][0]);
+      expect(body).toContain('new-at');
+      expect(body).toContain('other_devices_signed_out');
+      expect(body).not.toContain('new-rt');
+    });
+
+    it('tells the client the session ended, and clears the stale cookie, when no new session could be started', async () => {
+      authService.changePassword.mockResolvedValue(null);
+      const res = resWithCookies();
+
+      await ctrl.changePassword(req(), res, mockNext());
+
+      expect(res.cookie).not.toHaveBeenCalled();
+      expect(res.clearCookie).toHaveBeenCalledWith('refresh_token', { path: '/v1/auth/refresh' });
+      expect(JSON.stringify(res.json.mock.calls[0][0])).toContain('"session_ended":true');
+    });
+  });
 });
