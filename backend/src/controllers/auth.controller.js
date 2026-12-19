@@ -101,7 +101,11 @@ async function establishSession(req, res, next) {
 async function logout(req, res, next) {
   try {
     res.clearCookie('refresh_token', { path: '/v1/auth/refresh' });
-    await authService.logout({ accessToken: req.headers.authorization.slice(7) });
+    await authService.logout({
+      accessToken: req.headers.authorization.slice(7),
+      userId: req.user.id,
+      pushToken: typeof req.body?.push_token === 'string' ? req.body.push_token : undefined,
+    });
     success(res, { message: 'Logged out successfully.' });
   } catch (err) { next(err); }
 }
@@ -109,7 +113,7 @@ async function logout(req, res, next) {
 async function logoutAllDevices(req, res, next) {
   try {
     res.clearCookie('refresh_token', { path: '/v1/auth/refresh' });
-    await authService.logoutAllDevices({ accessToken: req.headers.authorization.slice(7) });
+    await authService.logoutAllDevices({ accessToken: req.headers.authorization.slice(7), userId: req.user.id });
     success(res, { message: 'Logged out from all devices.' });
   } catch (err) { next(err); }
 }
