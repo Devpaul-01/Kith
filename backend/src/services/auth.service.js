@@ -78,7 +78,16 @@ async function signup(data) {
 
   let profileCreated = true;
 
-  if (authData?.user?.id) {
+  // With e-mail confirmation on, signing up an address that already has a
+  // confirmed account returns a made-up user with no identities instead of an
+  // error. It has no real auth row, so there is nothing to write a profile
+  // for, and the caller must see exactly what a brand-new sign-up sees.
+  const isObfuscatedExistingUser = Array.isArray(authData?.user?.identities) && authData.user.identities.length === 0;
+
+  if (authData?.user?.id && !isObfuscatedExistingUser) {
+    // Insert-only (ignoreDuplicates): a repeat sign-up for an address that is
+    // still unconfirmed returns the same user id, and must not rewrite the
+    // name and country already stored for that account.
     const { error: dbError } = await supabaseAdmin
       .from('users')
       .upsert(
@@ -91,7 +100,7 @@ async function signup(data) {
           preferred_language:   data.preferred_language || 'en',
           auth_provider:        'email',
         },
-        { onConflict: 'id' }
+        { onConflict: 'id', ignoreDuplicates: true }
       );
 
     if (dbError) {
