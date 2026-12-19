@@ -10,6 +10,7 @@ import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useMutation } from '@tanstack/react-query';
 import showToast from '@/lib/toast';
 import type { User, Membership } from '@/types/models';
+import { takePendingInvitePath } from '@/utils/pendingInvite';
 
 const schema = z.object({ full_name: z.string().min(2).max(100), country_of_residence: z.string().min(2).max(100) });
 type Form = z.infer<typeof schema>;
@@ -24,6 +25,9 @@ export default function RegisterPage() {
     onSuccess: async () => {
       const { user, memberships } = await authService.getMe() as { user: User; memberships: Membership[] };
       setDbUser(user, memberships);
+      // An invite opened before signing in comes first, as it does after login and the callback.
+      const pendingInvite = takePendingInvitePath();
+      if (pendingInvite) { nav(pendingInvite); return; }
       if (memberships.length === 0) nav('/workspace/create');
       else if (memberships.length === 1) { setActive(memberships[0].workspace_id); nav('/app/dashboard'); }
       else nav('/workspace/select');
