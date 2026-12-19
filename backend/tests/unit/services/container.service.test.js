@@ -352,6 +352,24 @@ describe('services/container.service', () => {
   });
 
   describe('convertToRecurring — atomic RPC boundary', () => {
+    it('maps "already converted" from the database to a 409 (EP-15)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, container_type: 'event', status: 'active', name: 'E' }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { message: 'Failed to convert container to recurring: This event has already been converted to a recurring pool' } });
+
+      await expect(
+        containerService.convertToRecurring({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { recurrence_cadence: 'monthly', recurrence_start: '2026-01-01' }, actorMemberId: 'm1', actorCtx: ACTOR_CTX })
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    it('maps a unique violation on converted_from_id to a 409 (EP-15)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, container_type: 'event', status: 'active', name: 'E' }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { code: '23505', message: 'duplicate key value' } });
+
+      await expect(
+        containerService.convertToRecurring({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { recurrence_cadence: 'monthly', recurrence_start: '2026-01-01' }, actorMemberId: 'm1', actorCtx: ACTOR_CTX })
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
     it('rejects converting a non-event container', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, container_type: 'recurring', status: 'active' }, error: null });
 

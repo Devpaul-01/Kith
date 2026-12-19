@@ -306,7 +306,13 @@ async function convertToRecurring({ workspaceId, containerId, data, actorMemberI
     p_created_by:          actorMemberId,
   });
 
-  if (rpcErr) throw new Error(rpcErr.message);
+  if (rpcErr) {
+    // EP-15: the RPC (and a unique index behind it) allow one live conversion per event.
+    if (/already been converted/.test(rpcErr.message || '') || rpcErr.code === '23505') {
+      throw new ConflictError('This event has already been converted to a recurring pool.');
+    }
+    throw new Error(rpcErr.message);
+  }
 
   const newContainer = rpcResult;
 
