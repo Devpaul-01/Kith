@@ -191,6 +191,15 @@ export const containerService = {
       .post(`/v1/workspaces/${workspaceId}/containers/${containerId}/generate-public-link`)
       .then(r => r.data),
 
+  /** Switch the public page off (the old link stops working) */
+  revokePublicLink: (
+    workspaceId: string,
+    containerId: string,
+  ): Promise<{ public_token: null }> =>
+    api
+      .delete(`/v1/workspaces/${workspaceId}/containers/${containerId}/public-link`)
+      .then(r => r.data),
+
   /** Get container summary with per-participant contribution data */
   getSummary: (
     workspaceId: string,

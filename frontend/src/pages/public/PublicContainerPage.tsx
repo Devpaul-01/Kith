@@ -14,7 +14,8 @@ interface PublicContainer {
   budget_target?: number;
   total_confirmed_base?: number;
   progress_pct?: number;
-  currency?: string;
+  budget_currency?: string;
+  currency?: string;   // legacy field name, kept as a fallback
   cover_photo_url?: string;
 }
 
@@ -27,6 +28,8 @@ export default function PublicContainerPage() {
   });
 
   const c = data as PublicContainer | undefined;
+  // E2E-04b: the API sends budget_currency; reading only `currency` always fell back to USD.
+  const currency = c?.budget_currency ?? c?.currency ?? 'USD';
 
   if (isLoading) return (
     <div className="flex justify-center py-16">
@@ -57,10 +60,10 @@ export default function PublicContainerPage() {
           <div className="flex justify-between text-sm">
             <span className="text-text-secondary">Collected</span>
             <span className="font-bold text-text-primary">
-              {formatCurrency(c.total_confirmed_base ?? 0, c.currency ?? 'USD')}
+              {formatCurrency(c.total_confirmed_base ?? 0, currency)}
               {' '}
               <span className="font-normal text-text-secondary">
-                of {formatCurrency(c.budget_target, c.currency ?? 'USD')}
+                of {formatCurrency(c.budget_target, currency)}
               </span>
             </span>
           </div>

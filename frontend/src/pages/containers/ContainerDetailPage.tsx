@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CoverPhotoUpload } from '@/components/containers/CoverPhotoUpload';
-import { Pencil, Archive, Trash2, CheckCircle, Share2, RefreshCw, Upload, X, FileText, Image as ImageIcon } from 'lucide-react';
+import { Pencil, Archive, Trash2, CheckCircle, Share2, RefreshCw, Upload, X, FileText, Image as ImageIcon, Link as LinkIcon, Link2Off } from 'lucide-react';
 import { containerService } from '@/services/container.service';
 import { api } from '@/lib/axios';
 import type { UpdateContainerPayload } from '@/services/container.service';
@@ -615,11 +615,31 @@ export default function ContainerDetailPage() {
   const generatePublicLinkMutation = useMutation({
     mutationFn: () => containerService.generatePublicLink(workspaceId, id!),
     onSuccess: (data) => {
-      navigator.clipboard.writeText(data.public_url);
+      navigator.clipboard?.writeText(data.public_url);
       showToast.success('Public link copied to clipboard');
+      qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, id!) });
     },
     onError: () => showToast.error('Failed to generate public link'),
   });
+
+  // EP-20: once a link exists the admin can copy it again or switch the page off.
+  const revokePublicLinkMutation = useMutation({
+    mutationFn: () => containerService.revokePublicLink(workspaceId, id!),
+    onSuccess: () => {
+      showToast.success('Public page turned off. The old link no longer works.');
+      qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, id!) });
+    },
+    onError: () => showToast.error('Failed to turn off the public page'),
+  });
+
+  const handleCopyPublicLink = () => {
+    if (!container?.public_token) return;
+    navigator.clipboard?.writeText(`${window.location.origin}/event/${container.public_token}`);
+    showToast.success('Public link copied to clipboard');
+  };
+  const handleRevokePublicLink = () => {
+    if (confirm('Turn off the public page? Anyone with the current link will no longer be able to open it.')) revokePublicLinkMutation.mutate();
+  };
 
   const handleArchive = () => {
     if (confirm('Archive this container?')) archiveMutation.mutate();
@@ -696,13 +716,29 @@ export default function ContainerDetailPage() {
             </button>
           )}
 
-          {isAdmin && container.public_token === null && (
+          {isAdmin && !container.public_token && (
             <button onClick={() => generatePublicLinkMutation.mutate()}
               disabled={generatePublicLinkMutation.isPending}
               className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors disabled:opacity-50"
               title="Generate public link">
               <Share2 size={15} />
             </button>
+          )}
+
+          {isAdmin && container.public_token && (
+            <>
+              <button onClick={handleCopyPublicLink}
+                className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors"
+                title="Copy public link" aria-label="Copy public link">
+                <LinkIcon size={15} />
+              </button>
+              <button onClick={handleRevokePublicLink}
+                disabled={revokePublicLinkMutation.isPending}
+                className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors disabled:opacity-50"
+                title="Turn off public page" aria-label="Turn off public page">
+                <Link2Off size={15} />
+              </button>
+            </>
           )}
 
           {isAdmin && isEvent && isActive && (
