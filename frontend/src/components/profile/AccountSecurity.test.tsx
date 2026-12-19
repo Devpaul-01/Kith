@@ -76,3 +76,32 @@ describe('<AccountSecurity /> changing the password (AUTH-08)', () => {
     expect(useAuthStore.getState().session?.access_token).toBe('old-at');
   });
 });
+
+describe('<AccountSecurity /> for an account that signs in with Google (AUTH-20)', () => {
+  it('explains there is no password instead of offering a form that can never work', () => {
+    useAuthStore.setState({ dbUser: { id: 'u1', auth_provider: 'google' } as never });
+    mount();
+
+    expect(screen.queryByLabelText('Current Password')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Update Password' })).not.toBeInTheDocument();
+    expect(screen.getByText(/You sign in with Google/)).toBeInTheDocument();
+  });
+
+  it('still shows the form for e-mail accounts and when the provider is unknown', () => {
+    useAuthStore.setState({ dbUser: { id: 'u1', auth_provider: 'email' } as never });
+    const { unmount } = mount();
+    expect(screen.getByLabelText('Current Password')).toBeInTheDocument();
+    unmount();
+
+    useAuthStore.setState({ dbUser: { id: 'u1' } as never });
+    mount();
+    expect(screen.getByLabelText('Current Password')).toBeInTheDocument();
+  });
+
+  it('keeps the other security cards for a Google account', () => {
+    useAuthStore.setState({ dbUser: { id: 'u1', auth_provider: 'google' } as never });
+    mount();
+
+    expect(screen.getByRole('button', { name: 'Log out of all devices' })).toBeInTheDocument();
+  });
+});
