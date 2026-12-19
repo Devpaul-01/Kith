@@ -297,12 +297,22 @@ async function logoutAllDevices({ accessToken, userId }) {
 
 // ── Forgot password ───────────────────────────────────────────────
 
-async function forgotPassword({ email }) {
+async function forgotPassword({ email, requestId }) {
   const client = getAuthClient();
 
-  await client.auth.resetPasswordForEmail(email, {
+  const { error } = await client.auth.resetPasswordForEmail(email, {
     redirectTo: `${process.env.FRONTEND_URL}/auth/reset-password`,
   });
+
+  // The caller still gets the same answer for every outcome (so the endpoint
+  // cannot be used to find out which addresses have accounts), but a failure to
+  // send must not be invisible to us: a rising rate of these is the signal that
+  // mail delivery is down and nobody can reset their password.
+  if (error) {
+    logger.error('Password reset email was not sent', {
+      requestId, code: error.code, status: error.status, message: error.message,
+    });
+  }
 }
 
 // ── Resend verification email ─────────────────────────────────────
@@ -316,7 +326,7 @@ async function forgotPassword({ email }) {
 // send rate limit, which is surfaced as a 429 so the person knows to wait
 // instead of waiting for an email that will not arrive.
 
-async function resendVerification({ email }) {
+async function resendVerification({ email, requestId }) {
   const client = getAuthClient();
 
   const { error } = await client.auth.resend({
@@ -330,7 +340,7 @@ async function resendVerification({ email }) {
   const mapped = mapSupabaseAuthError(error);
   if (mapped.statusCode === 429) throw mapped;
 
-  logger.warn('Resend verification email did not send', { code: error.code, status: error.status });
+  logger.error('Resend verification email did not send', { requestId, code: error.code, status: error.status });
 }
 
 // ── Reset password (recovery-link flow only) ────────────────────────

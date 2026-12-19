@@ -123,7 +123,7 @@ async function logoutAllDevices(req, res, next) {
 async function forgotPassword(req, res, next) {
   try {
     const data = forgotPasswordSchema.parse(req.body);
-    await authService.forgotPassword({ email: data.email });
+    await authService.forgotPassword({ email: data.email, requestId: req.requestId });
     success(res, {
       message: 'If an account exists with this email, a password reset link has been sent.',
     });
@@ -135,7 +135,7 @@ async function forgotPassword(req, res, next) {
 async function resendVerification(req, res, next) {
   try {
     const data = resendVerificationSchema.parse(req.body);
-    await authService.resendVerification({ email: data.email });
+    await authService.resendVerification({ email: data.email, requestId: req.requestId });
     success(res, {
       message: 'If an unverified account exists with this email, a new verification link has been sent.',
     });
