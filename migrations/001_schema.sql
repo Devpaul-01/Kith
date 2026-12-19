@@ -1388,7 +1388,7 @@ $$;
 
 -- Reviewed cycle override: pauses an upcoming/open cycle or supersedes/replaces
 -- one member's current cycle target, then records the override row, in one
--- transaction. See OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md.
+-- transaction.
 CREATE OR REPLACE FUNCTION public.apply_cycle_override_atomic(
     p_workspace_id          uuid,
     p_container_id          uuid,
@@ -1539,7 +1539,7 @@ $$;
 
 -- Reviewed dispute raise: the ordinary RPC requires its ledger transition; the
 -- reviewed RPC re-validates and locks workspace -> actor -> container -> entry
--- and compares the exact approved snapshot. See DISPUTE_RAISE_SCHEMA_PROPOSAL.md.
+-- and compares the exact approved snapshot.
 CREATE OR REPLACE FUNCTION public.raise_dispute_atomic(p_workspace_id uuid, p_ledger_entry_id uuid, p_raised_by uuid, p_reason text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, public
