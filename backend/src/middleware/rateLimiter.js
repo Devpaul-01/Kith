@@ -84,19 +84,43 @@ const refreshLimiter = createLimiter(
   { keyGenerator: perIpKey }
 );
 
-// Credential-guessing protection that does NOT depend on the client IP
-// (which a caller who can reach the API directly can spoof with
-// X-Forwarded-For): 10 attempts per 15 minutes per account email.
-const emailKey = (req) => {
+// Per-account limits that do NOT depend on the client IP (which a caller who
+// can reach the API directly can spoof with X-Forwarded-For).
+//
+// Each action has its own counter. They used to share one, so anyone could
+// burn the 10 attempts of a person they knew the e-mail address of by
+// calling the (free, unauthenticated) forgot-password and resend endpoints,
+// and that person's next login then answered 429.
+const emailKey = (action) => (req) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  return email ? `email:${email}` : req.ip;
+  return email ? `${action}:email:${email}` : `${action}:ip:${req.ip}`;
 };
+
+// Credential-guessing protection: 10 login attempts per 15 minutes per account.
 const accountLimiter = createLimiter(
   'rl:account:',
   15 * 60 * 1000,
   10,
   'Too many attempts for this account. Try again in a few minutes.',
-  { keyGenerator: emailKey }
+  { keyGenerator: emailKey('login') }
+);
+
+// Mail-sending actions get their own, smaller budget so they cannot be used to
+// exhaust the login budget (or to flood someone's inbox).
+const forgotPasswordAccountLimiter = createLimiter(
+  'rl:account:',
+  15 * 60 * 1000,
+  5,
+  'Too many reset requests for this account. Try again in a few minutes.',
+  { keyGenerator: emailKey('forgot') }
+);
+
+const resendAccountLimiter = createLimiter(
+  'rl:account:',
+  15 * 60 * 1000,
+  5,
+  'Too many verification requests for this account. Try again in a few minutes.',
+  { keyGenerator: emailKey('resend') }
 );
 
 // Invite acceptance: 10 / hour per user
@@ -161,6 +185,8 @@ module.exports = {
   authLimiter,
   refreshLimiter,
   accountLimiter,
+  forgotPasswordAccountLimiter,
+  resendAccountLimiter,
   inviteLimiter,
   uploadLimiter,
   publicLookupLimiter,
