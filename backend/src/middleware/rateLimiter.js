@@ -123,6 +123,17 @@ const resendAccountLimiter = createLimiter(
   { keyGenerator: emailKey('resend') }
 );
 
+// Change-password verifies "current password" with a real sign-in, so it is a
+// password-guessing oracle for anyone holding an access token. Keyed per user
+// (the route sits behind requireAuth), 5 attempts per 15 minutes.
+const changePasswordLimiter = createLimiter(
+  'rl:change-password:',
+  15 * 60 * 1000,
+  5,
+  'Too many password change attempts. Try again in a few minutes.',
+  { keyGenerator: perUserKey }
+);
+
 // Invite acceptance: 10 / hour per user
 const inviteLimiter = createLimiter(
   'rl:invite:',
@@ -187,6 +198,7 @@ module.exports = {
   accountLimiter,
   forgotPasswordAccountLimiter,
   resendAccountLimiter,
+  changePasswordLimiter,
   inviteLimiter,
   uploadLimiter,
   publicLookupLimiter,
