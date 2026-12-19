@@ -302,7 +302,7 @@ interface PendingFile {
 
 function isImageFile(f: File) { return f.type.startsWith('image/'); }
 
-function FilePill({
+export function FilePill({
   pf, onRemove,
 }: { pf: PendingFile; onRemove: () => void }) {
   const Icon = isImageFile(pf.file) ? ImageIcon : FileText;
@@ -321,8 +321,11 @@ function FilePill({
          pf.status === 'done'      ? '✓ Uploaded' :
          pf.status === 'error'     ? 'Failed'     : ''}
       </span>
-      {pf.status === 'pending' && (
-        <button onClick={onRemove} className="shrink-0 text-text-secondary hover:text-danger transition-colors">
+      {/* E2E-07: a failed file used to have no remove button, so one bad upload left the
+          dialog with no way forward. Anything that is not mid-upload can be removed. */}
+      {pf.status !== 'uploading' && (
+        <button onClick={onRemove} aria-label={`Remove ${pf.file.name}`}
+          className="shrink-0 text-text-secondary hover:text-danger transition-colors">
           <X size={13} />
         </button>
       )}
@@ -330,7 +333,7 @@ function FilePill({
   );
 }
 
-function CompleteContainerModal({
+export function CompleteContainerModal({
   open, onClose, workspaceId, containerId, onSuccess,
 }: {
   open: boolean; onClose: () => void;
@@ -541,7 +544,7 @@ function CompleteContainerModal({
         {/* Re-try hint if any uploads errored */}
         {hasErrors && (
           <p className="text-xs text-danger bg-danger/5 border border-danger/20 rounded-lg px-3 py-2">
-            Some files failed to upload. Remove them or try again.
+            Some files failed to upload. Remove them, or press Complete Container to try them again.
           </p>
         )}
 
@@ -549,7 +552,7 @@ function CompleteContainerModal({
           <Button variant="secondary" fullWidth onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button fullWidth onClick={handleComplete} loading={isSubmitting} disabled={hasErrors}>
+          <Button fullWidth onClick={handleComplete} loading={isSubmitting}>
             Complete Container
           </Button>
         </div>
