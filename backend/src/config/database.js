@@ -6,10 +6,17 @@
 
 const { supabaseAdmin } = require('./supabase');
 const logger = require('../utils/logger');
+const { withTimeout } = require('../utils/withTimeout');
+
+const HEALTH_CHECK_TIMEOUT_MS = 3000;
 
 async function checkConnection() {
   try {
-    const { error } = await supabaseAdmin.from('users').select('id').limit(1);
+    const { error } = await withTimeout(
+      supabaseAdmin.from('users').select('id').limit(1),
+      HEALTH_CHECK_TIMEOUT_MS,
+      'database connectivity check'
+    );
     if (error) throw new Error(error.message);
     return true;
   } catch (err) {

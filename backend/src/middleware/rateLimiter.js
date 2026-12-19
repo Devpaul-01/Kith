@@ -27,6 +27,13 @@ const rateLimit = require('express-rate-limit');
 const { RedisStore } = require('rate-limit-redis');
 const { getRedis } = require('../config/redis');
 const logger = require('../utils/logger');
+const { withTimeout } = require('../utils/withTimeout');
+
+// The shared Redis connection queues commands while Redis is unreachable (BullMQ
+// needs that), so without a bound every request would wait for Redis to come
+// back. A limiter that cannot reach its store gives up quickly and lets the
+// request through (see passOnStoreError below).
+const STORE_COMMAND_TIMEOUT_MS = 1500;
 
 function buildStore(prefix) {
   try {
@@ -36,7 +43,7 @@ function buildStore(prefix) {
       return undefined;
     }
     return new RedisStore({
-      sendCommand: (...args) => redis.call(...args),
+      sendCommand: (...args) => withTimeout(redis.call(...args), STORE_COMMAND_TIMEOUT_MS, 'rate-limit store command'),
       prefix,
     });
   } catch (err) {
@@ -58,6 +65,9 @@ const createLimiter = (prefix, windowMs, max, message, { keyGenerator = perIpKey
     store: buildStore(prefix),
     standardHeaders: true,
     legacyHeaders: false,
+    // Fail open: a Redis outage must not turn into a login outage. The cost is no
+    // rate limiting until Redis is back, so store errors are logged (and should be alerted on).
+    passOnStoreError: true,
     keyGenerator,
     message: { error: { code: 'RATE_LIMITED', message } },
     skip: () => process.env.NODE_ENV === 'test',
