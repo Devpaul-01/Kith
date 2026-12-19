@@ -421,6 +421,31 @@ async function changePassword({ userEmail, userId, current_password, new_passwor
 
   const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: new_password });
   if (error) throw mapSupabaseAuthError(error);
+
+  // Updating the password revokes every session, including the one that made the
+  // request, which used to sign the user out right after "Password updated". Sign
+  // in again with the new password so this device keeps a session and only the
+  // other devices are signed out. Returns null if that fails; the caller then
+  // tells the user to sign in again.
+  try {
+    const { data, error: reSignInErr } = await createStatelessAuthClient().auth.signInWithPassword({
+      email:    userEmail,
+      password: new_password,
+    });
+    if (reSignInErr || !data?.session) {
+      logger.warn('Could not start a new session after password change', { userId, error: reSignInErr?.message });
+      return null;
+    }
+    return {
+      access_token:  data.session.access_token,
+      expires_in:    data.session.expires_in,
+      token_type:    'Bearer',
+      refresh_token: data.session.refresh_token, // controller sets cookie, then strips this
+    };
+  } catch (err) {
+    logger.warn('Could not start a new session after password change', { userId, error: err.message });
+    return null;
+  }
 }
 
 // ── Google OAuth URL ──────────────────────────────────────────────

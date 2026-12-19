@@ -161,13 +161,23 @@ async function resetPassword(req, res, next) {
 async function changePassword(req, res, next) {
   try {
     const data = changePasswordSchema.parse(req.body);
-    await authService.changePassword({
+    const session = await authService.changePassword({
       userEmail: req.user.email,
       userId: req.user.id,
       current_password: data.current_password,
       new_password: data.new_password,
     });
-    success(res, { message: 'Password updated successfully.' });
+
+    // The change signs out every device. When a fresh session for this one could be
+    // started, hand it back so the user stays signed in; otherwise say so, and the
+    // client asks them to sign in again.
+    if (session) {
+      const { refresh_token, ...responsePayload } = session;
+      setRefreshCookie(res, refresh_token);
+      return success(res, { message: 'Password updated successfully.', other_devices_signed_out: true, ...responsePayload });
+    }
+    res.clearCookie('refresh_token', { path: '/v1/auth/refresh' });
+    success(res, { message: 'Password updated successfully.', other_devices_signed_out: true, session_ended: true });
   } catch (err) { next(err); }
 }
 

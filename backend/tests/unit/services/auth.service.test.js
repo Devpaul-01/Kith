@@ -523,13 +523,42 @@ describe('services/auth.service', () => {
       ).rejects.toBeInstanceOf(UnauthorizedError);
     });
 
-    it('correct current_password -> succeeds', async () => {
-      mockSupabaseInstance.client.auth.signInWithPassword.mockResolvedValueOnce({ data: {}, error: null });
+    it('correct current_password -> succeeds and returns a fresh session for the caller (AUTH-08)', async () => {
+      const signIn = mockSupabaseInstance.client.auth.signInWithPassword;
+      signIn.mockResolvedValueOnce({ data: {}, error: null }); // verifies the current password
       mockSupabaseInstance.client.auth.admin.updateUserById.mockResolvedValueOnce({ data: {}, error: null });
+      signIn.mockResolvedValueOnce({
+        data: { session: { access_token: 'new-at', refresh_token: 'new-rt', expires_in: 3600 } }, error: null,
+      }); // signs in again with the new password
+
+      const session = await authService.changePassword({
+        userEmail: 'a@b.com', userId: 'user-1', current_password: 'correct', new_password: 'NewPass1',
+      });
+
+      expect(session).toMatchObject({ access_token: 'new-at', refresh_token: 'new-rt', expires_in: 3600 });
+      expect(signIn).toHaveBeenLastCalledWith({ email: 'a@b.com', password: 'NewPass1' });
+    });
+
+    it('still succeeds, returning null, when the new session cannot be started', async () => {
+      const signIn = mockSupabaseInstance.client.auth.signInWithPassword;
+      signIn.mockResolvedValueOnce({ data: {}, error: null });
+      mockSupabaseInstance.client.auth.admin.updateUserById.mockResolvedValueOnce({ data: {}, error: null });
+      signIn.mockResolvedValueOnce({ data: {}, error: { message: 'down', status: 503 } });
 
       await expect(
         authService.changePassword({ userEmail: 'a@b.com', userId: 'user-1', current_password: 'correct', new_password: 'NewPass1' })
-      ).resolves.toBeUndefined();
+      ).resolves.toBeNull();
+    });
+
+    it('does not start a new session when the password update itself fails', async () => {
+      const signIn = mockSupabaseInstance.client.auth.signInWithPassword;
+      signIn.mockResolvedValueOnce({ data: {}, error: null });
+      mockSupabaseInstance.client.auth.admin.updateUserById.mockResolvedValueOnce({ data: {}, error: { code: 'weak_password', message: 'Password should be stronger' } });
+
+      await expect(
+        authService.changePassword({ userEmail: 'a@b.com', userId: 'user-1', current_password: 'correct', new_password: 'NewPass1' })
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(signIn).toHaveBeenCalledTimes(1);
     });
   });
 
