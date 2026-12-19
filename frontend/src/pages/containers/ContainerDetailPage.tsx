@@ -167,7 +167,12 @@ const convertSchema = z
   .object({
     new_name:             z.string().min(2).max(100).optional().or(z.literal('')),
     recurrence_cadence:   z.enum(['monthly', 'quarterly', 'yearly', 'custom'], { required_error: 'Cadence is required' }),
-    recurrence_days:      z.coerce.number().int().min(1, 'Must be at least 1 day').optional(),
+    // E2E-14: an emptied "every X days" box used to coerce '' to 0 and fail validation on a field
+    // that is no longer on screen, so Convert did nothing and said nothing.
+    recurrence_days:      z.preprocess(
+      (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? undefined : Number(v)),
+      z.number().int().min(1, 'Must be at least 1 day').max(366, 'Must be 366 days or fewer').optional(),
+    ),
     recurrence_start:     z.string().min(1, 'Start date is required'),
     recurrence_end:       z.string().optional(),
     carry_forward_unpaid: z.boolean().default(false),
@@ -179,7 +184,7 @@ const convertSchema = z
   });
 type ConvertForm = z.infer<typeof convertSchema>;
 
-function ConvertToRecurringModal({
+export function ConvertToRecurringModal({
   open, onClose, container, workspaceId, containerId, onSuccess,
 }: {
   open: boolean; onClose: () => void; container: Container;
@@ -196,7 +201,8 @@ function ConvertToRecurringModal({
       containerService.convertToRecurring(workspaceId, containerId, {
         ...(d.new_name ? { new_name: d.new_name } : {}),
         recurrence_cadence: d.recurrence_cadence as any,
-        recurrence_days: d.recurrence_days,
+        // only a custom cadence has a day count; never send a stale one
+        recurrence_days: d.recurrence_cadence === 'custom' ? d.recurrence_days : null,
         recurrence_start: d.recurrence_start,
         recurrence_end: d.recurrence_end || null,
         carry_forward_unpaid: d.carry_forward_unpaid,
@@ -223,7 +229,14 @@ function ConvertToRecurringModal({
             <li>You'll be taken to the new pool after conversion</li>
           </ul>
         </div>
-        <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="space-y-4">
+        <form
+          onSubmit={handleSubmit(
+            d => mutation.mutate(d),
+            // E2E-14: never fail silently. Hidden fields have no inline message, so say what is wrong.
+            (errs) => showToast.error(Object.values(errs).map((e: any) => e?.message).filter(Boolean)[0] || 'Please check the form'),
+          )}
+          className="space-y-4"
+        >
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1">
               New name <span className="font-normal text-text-secondary">(optional — defaults to "{container.name}")</span>

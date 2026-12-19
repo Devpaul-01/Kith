@@ -269,7 +269,7 @@ getCoverPhotoUploadUrl: (
     payload: {
       new_name?: string;
       recurrence_cadence: 'monthly' | 'quarterly' | 'yearly' | 'custom';
-      recurrence_days?: number;
+      recurrence_days?: number | null;
       recurrence_start: string;
       recurrence_end?: string | null;
       carry_forward_unpaid?: boolean;
