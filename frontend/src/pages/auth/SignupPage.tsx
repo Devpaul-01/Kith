@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
 import type { User, Membership } from '@/types/models';
 import { invitePath, savePendingInvite, takePendingInvitePath } from '@/utils/pendingInvite';
+import { markGoogleSignInStarted } from '@/utils/oauthFlow';
 
 // Mirrors the backend signupSchema exactly
 const schema = z.object({
@@ -94,7 +95,7 @@ export default function SignupPage() {
 
   // Google OAuth signup
   const googleMutation = useMutation({
-    mutationFn: () => authService.getGoogleUrl(`${window.location.origin}/auth/callback`),
+    mutationFn: () => { markGoogleSignInStarted(); return authService.getGoogleUrl(`${window.location.origin}/auth/callback`); },
     onSuccess: (d: unknown) => {
       window.location.href = (d as { url: string }).url;
     },

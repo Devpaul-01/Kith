@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 const { auth, sb, toast } = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth: sb } }));
 import CallbackPage from './CallbackPage';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
+import { markGoogleSignInStarted } from '@/utils/oauthFlow';
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
@@ -36,6 +37,7 @@ const membership = (id: string) => ({ workspace_id: id });
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   useAuthStore.getState().clear();
   useWorkspaceStore.getState().clear();
   // Supabase sends people back here with ?code=... after Google or an email link
@@ -98,6 +100,7 @@ describe('<CallbackPage /> after Google or the email confirmation link', () => {
 
 describe('<CallbackPage /> session from the URL fragment (AUTH-02)', () => {
   beforeEach(() => {
+    markGoogleSignInStarted();
     window.history.pushState({}, '', '/auth/callback#access_token=url-at&refresh_token=url-rt');
     sb.getSession.mockResolvedValue({
       data: { session: { access_token: 'url-at', refresh_token: 'url-rt', expires_in: 3600 } },
@@ -164,11 +167,72 @@ describe('<CallbackPage /> when the link or sign-in failed (AUTH-15)', () => {
   });
 
   it('a failure with no URL detail gets a generic message, not "OAuth failed"', async () => {
+    markGoogleSignInStarted();
     window.history.pushState({}, '', '/auth/callback#access_token=a&refresh_token=b');
     sb.getSession.mockResolvedValue({ data: { session: null } });
     renderCallback();
 
     expect(await screen.findByTestId('where')).toHaveTextContent('/login');
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/couldn’t complete your sign-in/i));
+  });
+});
+
+describe('<CallbackPage /> crafted links (AUTH-14)', () => {
+  const session = { access_token: 'atk', refresh_token: 'rtk', expires_in: 3600, user: { email: 'victim-link@example.com' } };
+  beforeEach(() => {
+    sb.getSession.mockResolvedValue({ data: { session } });
+    auth.establishSession.mockResolvedValue({ access_token: 'cookie-at', expires_in: 1800 });
+    auth.getMe.mockResolvedValue(me([membership('w1')]));
+  });
+
+  it('refuses Google-style tokens when this tab never started a Google sign-in', async () => {
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk&provider_token=g');
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+    expect(auth.establishSession).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().session).toBeNull();
+    expect(sb.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/wasn’t started from this browser/i));
+  });
+
+  it('accepts Google-style tokens only once per started sign-in', async () => {
+    markGoogleSignInStarted();
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk');
+    const first = renderCallback();
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/dashboard');
+    first.unmount();
+
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk');
+    renderCallback();
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+  });
+
+  it('asks which account an e-mail link will sign in before using it', async () => {
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk&type=signup');
+    renderCallback();
+
+    expect(await screen.findByText('victim-link@example.com')).toBeInTheDocument();
+    expect(auth.establishSession).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().session).toBeNull();
+  });
+
+  it('signs in as the confirmed account after Continue', async () => {
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk&type=signup');
+    renderCallback();
+    fireEvent.click(await screen.findByRole('button', { name: /continue/i }));
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/dashboard');
+    expect(auth.establishSession).toHaveBeenCalledWith('rtk');
+  });
+
+  it('drops the link session and goes to login on Cancel', async () => {
+    window.history.pushState({}, '', '/auth/callback#access_token=atk&refresh_token=rtk&type=signup');
+    renderCallback();
+    fireEvent.click(await screen.findByRole('button', { name: /cancel/i }));
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+    expect(auth.establishSession).not.toHaveBeenCalled();
+    expect(sb.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 });
