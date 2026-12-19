@@ -10,12 +10,18 @@ import { Spinner } from '@/components/ui/Spinner';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { ContainerTabsFrame } from '@/components/containers/ContainerTabsFrame';
 import { RootLayout } from '@/components/layout/RootLayout';
 
 const Load = () => (
   <div className="flex h-screen items-center justify-center">
     <Spinner size="lg" />
   </div>
+);
+
+// E2E-12: container sub-pages keep the event title and tab bar.
+const T = (C: React.LazyExoticComponent<() => JSX.Element | null>) => (
+  <ContainerTabsFrame>{S(C)}</ContainerTabsFrame>
 );
 
 const S = (C: React.LazyExoticComponent<() => JSX.Element | null>) => (
@@ -141,9 +147,9 @@ export const router = createBrowserRouter([
                   { path: '/app/containers', element: S(ContainerListPage) },
                   { path: '/app/containers/:id', element: S(ContainerDetailPage) },
                   { path: '/app/activities', element: S(ActivitiesPage) },
-                  { path: '/app/containers/:id/ledger', element: S(ContainerLedgerPage) },
-                  { path: '/app/containers/:id/tasks', element: S(ContainerTasksPage) },
-                  { path: '/app/containers/:id/summary', element: S(ContainerSummaryPage) },
+                  { path: '/app/containers/:id/ledger', element: T(ContainerLedgerPage) },
+                  { path: '/app/containers/:id/tasks', element: T(ContainerTasksPage) },
+                  { path: '/app/containers/:id/summary', element: T(ContainerSummaryPage) },
                   { path: '/app/members', element: S(MemberListPage) },
                   { path: '/app/members/:id', element: S(MemberDetailPage) },
                   { path: '/app/members/engagement', element: S(MemberEngagementPage) },
@@ -154,8 +160,8 @@ export const router = createBrowserRouter([
                   {
                     element: <AdminRoute />,
                     children: [
-                      { path: '/app/containers/:id/participants', element: S(ContainerParticipantsPage) },
-                      { path: '/app/containers/:id/cycles', element: S(ContainerCyclesPage) },
+                      { path: '/app/containers/:id/participants', element: T(ContainerParticipantsPage) },
+                      { path: '/app/containers/:id/cycles', element: T(ContainerCyclesPage) },
                       { path: '/app/groups', element: S(GroupsPage) },
                       { path: '/app/disputes', element: S(DisputeListPage) },
                       { path: '/app/disputes/:id', element: S(DisputeDetailPage) },

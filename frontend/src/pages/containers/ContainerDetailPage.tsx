@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CoverPhotoUpload } from '@/components/containers/CoverPhotoUpload';
+import { buildContainerTabs, ContainerTabBar } from '@/components/containers/ContainerTabsFrame';
 import { Pencil, Archive, Trash2, CheckCircle, Share2, RefreshCw, Upload, X, FileText, Image as ImageIcon, Link as LinkIcon, Link2Off } from 'lucide-react';
 import { containerService } from '@/services/container.service';
 import { api } from '@/lib/axios';
@@ -681,15 +682,7 @@ export default function ContainerDetailPage() {
   const isActive      = container.status === 'active';
   const isArchived    = container.status === 'archived';
 
-  const tabs = [
-    { id: 'overview',      label: 'Overview',      path: '' },
-    ...(moneyEnabled ? [{ id: 'ledger',       label: 'Ledger',       path: '/ledger'       }] : []),
-    ...(tasksEnabled ? [{ id: 'tasks',        label: 'Tasks',        path: '/tasks'        }] : []),
-    ...(isAdmin      ? [{ id: 'participants', label: 'Participants', path: '/participants' }] : []),
-    ...(isAdmin && containerType === 'recurring'
-      ? [{ id: 'cycles', label: 'Cycles', path: '/cycles' }] : []),
-    { id: 'summary', label: 'Summary', path: '/summary' },
-  ];
+  const tabs = buildContainerTabs({ moneyEnabled, tasksEnabled, isAdmin, containerType });
 
   const basePath = `/app/containers/${id}`;
   const coverPhotos: Array<{ url: string; path: string; uploaded_at?: string }> =
@@ -794,23 +787,7 @@ export default function ContainerDetailPage() {
       </div>
 
       {/* ── Tabs ──────────────────────────────────────────────────────────── */}
-      <div className="flex gap-0 border-b border-border overflow-x-auto">
-        {tabs.map(t => (
-          <Link
-            key={t.id}
-            to={`${basePath}${t.path}`}
-            className={cn(
-              'px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors',
-              location.pathname === `${basePath}${t.path}` ||
-              (t.path === '' && location.pathname === basePath)
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-secondary hover:text-text-primary',
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
+      <ContainerTabBar tabs={tabs} basePath={basePath} />
 
       {/* ── Overview tab ──────────────────────────────────────────────────── */}
       {(location.pathname === basePath || location.pathname === `${basePath}/`) && (
