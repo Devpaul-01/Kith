@@ -267,20 +267,9 @@ async function completeContainer({ workspaceId, containerId, data, actorMemberId
   if (updateErr) throw new Error(updateErr.message);
   if (!updated) throw new ConflictError('This container was already completed or changed. Refresh and try again.');
 
-  const { error: milestoneErr } = await supabaseAdmin
-    .from('milestones')
-    .insert({
-      workspace_id:   workspaceId,
-      title:          `${container.name} completed`,
-      milestone_date: now.split('T')[0],
-      description:    data.outcome_details || null,
-      milestone_type: 'custom',
-      created_by:     actorMemberId,
-    });
-
-  if (milestoneErr) {
-    logger.error('Failed to auto-create milestone on container completion', { containerId, error: milestoneErr.message });
-  }
+  // EP-17: no "<name> completed" milestone is created here any more. The Timeline already
+  // lists every completed container (with its outcome and files), so the extra milestone
+  // made each completed event appear twice.
 
   const { data: participants } = await supabaseAdmin
     .from('container_participants').select('workspace_member_id').eq('container_id', containerId);

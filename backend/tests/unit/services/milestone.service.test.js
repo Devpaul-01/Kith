@@ -39,6 +39,24 @@ describe('services/milestone.service', () => {
       expect(result.items[1].title).toBe('Party');
     });
 
+    // EP-17: older completions also wrote a "<name> completed" milestone on the same day.
+    it('hides the legacy "<name> completed" milestone when the container itself is listed', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1', name: 'Reunion', completed_at: '2026-03-05T10:00:00Z', outcome_details: null, outcome_files: [] }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [
+        { id: 'm1', title: 'Reunion completed', milestone_date: '2026-03-05', description: null, photos: [] },
+        { id: 'm2', title: 'Reunion completed', milestone_date: '2025-01-01', description: null, photos: [] },
+        { id: 'm3', title: 'First steps', milestone_date: '2026-03-05', description: null, photos: [] },
+      ], error: null });
+
+      const result = await milestoneService.getTimeline({ workspaceId: WORKSPACE_ID, limit: 50 });
+
+      expect(result.items.map((i) => `${i.type}:${i.title}`).sort()).toEqual([
+        'container_completed:Reunion', 'milestone:First steps', 'milestone:Reunion completed',
+      ]);
+      expect(result.items.find((i) => i.reference_id === 'm1')).toBeUndefined();
+      expect(result.has_more).toBe(false);
+    });
+
     it('provides independent per-source cursors, not one shared cursor', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1', name: 'X', completed_at: '2026-01-01', outcome_details: null, outcome_files: [] }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1', title: 'Y', milestone_date: '2026-02-01', description: null, photos: [] }], error: null });

@@ -45,7 +45,12 @@ async function getTimeline({ workspaceId, limit, before, beforeContainer, before
   const containerItems = (containers || []).map((c) => ({ type: 'container_completed', date: c.completed_at,    title: c.name,  description: c.outcome_details, photos: c.outcome_files, reference_id: c.id, reference_type: 'container' }));
   const milestoneItems = (milestones  || []).map((m) => ({ type: 'milestone',          date: m.milestone_date, title: m.title, description: m.description,     photos: m.photos,        reference_id: m.id, reference_type: 'milestone' }));
 
-  const items = [...containerItems, ...milestoneItems]
+  // EP-17 (legacy rows): completions used to also write a "<name> completed" milestone on
+  // the same day. Hide those when the container itself is on this page.
+  const completedKeys = new Set(containerItems.map((c) => `${c.title} completed|${String(c.date).slice(0, 10)}`));
+  const dedupedMilestones = milestoneItems.filter((m) => !completedKeys.has(`${m.title}|${String(m.date).slice(0, 10)}`));
+
+  const items = [...containerItems, ...dedupedMilestones]
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, safeLimit);
 
@@ -59,7 +64,7 @@ async function getTimeline({ workspaceId, limit, before, beforeContainer, before
   const lastContainer = returnedContainers[returnedContainers.length - 1];
   const lastMilestone = returnedMilestones[returnedMilestones.length - 1];
 
-  const fetchedCount = (containers?.length || 0) + (milestones?.length || 0);
+  const fetchedCount = (containers?.length || 0) + dedupedMilestones.length;
 
   return {
     items,

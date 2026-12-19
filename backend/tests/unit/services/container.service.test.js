@@ -257,7 +257,6 @@ describe('services/container.service', () => {
     it('the completion UPDATE is conditional on status = active and not deleted', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
       await containerService.completeContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: {}, actorMemberId: 'm1', actorCtx: ACTOR_CTX });
@@ -269,21 +268,23 @@ describe('services/container.service', () => {
       expect(after.some((c) => c.method === 'is' && c.args[0] === 'deleted_at' && c.args[1] === null)).toBe(true);
     });
 
-    it('milestone auto-creation failure does NOT fail the completion', async () => {
+    // EP-17: the Timeline lists completed containers itself, so completion must not also
+    // write a "<name> completed" milestone (it showed every event twice).
+    it('does not create a duplicate "completed" milestone', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null }); // update
-      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'milestone insert failed' } }); // milestone insert
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // participants
 
       await expect(
         containerService.completeContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: {}, actorMemberId: 'm1', actorCtx: ACTOR_CTX })
       ).resolves.toEqual({ id: CONTAINER_ID, status: 'completed' });
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'from' && c.args[0] === 'milestones')).toBe(false);
     });
 
     it('notifies all participants on completion', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', name: 'Party' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // milestone insert
       mockSupabaseInstance.mockNextResponse({ data: [{ workspace_member_id: 'p1' }, { workspace_member_id: 'p2' }], error: null });
 
       await containerService.completeContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: {}, actorMemberId: 'm1', actorCtx: ACTOR_CTX });
