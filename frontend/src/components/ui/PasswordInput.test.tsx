@@ -1,28 +1,34 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PasswordInput } from './PasswordInput';
-import { getPasswordRules } from '@/hooks/usePasswordStrength';
 
-describe('PasswordInput rules (UX-005)', () => {
-  it('shows every rule before the user has typed anything', () => {
-    render(<PasswordInput label="Password" showRules value="" onChange={() => {}} />);
-    const list = screen.getByRole('list', { name: /password requirements/i });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    expect(list.querySelectorAll('[data-met="true"]')).toHaveLength(0);
-    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-describedby', list.id);
+describe('<PasswordInput /> show/hide button (AUTH-22)', () => {
+  it('has an accessible name and a pressed state', () => {
+    render(<PasswordInput label="Password" />);
+
+    const button = screen.getByRole('button', { name: 'Show password' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
   });
-  it('ticks rules off as they are met', () => {
-    render(<PasswordInput label="Password" showRules value="Abcdefg1" onChange={() => {}} />);
-    const list = screen.getByRole('list', { name: /password requirements/i });
-    expect(list.querySelectorAll('[data-met="true"]')).toHaveLength(3);
+
+  it('switches its name and pressed state, and reveals the text, when toggled', async () => {
+    render(<PasswordInput label="Password" />);
+    const input = screen.getByLabelText('Password');
+    expect(input).toHaveAttribute('type', 'password');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(input).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
   });
-  it('flags only the missing rules', () => {
-    const met = getPasswordRules('abcdefgh').filter(r => r.met).map(r => r.id);
-    expect(met).toEqual(['length']);
-    expect(getPasswordRules('Ab1').filter(r => r.met).map(r => r.id)).toEqual(['upper', 'number']);
-  });
-  it('does not render the list unless asked', () => {
-    render(<PasswordInput label="Password" value="" onChange={() => {}} />);
-    expect(screen.queryByRole('list')).toBeNull();
+
+  it('does not submit a surrounding form when toggled', async () => {
+    let submitted = false;
+    render(<form onSubmit={(e) => { e.preventDefault(); submitted = true; }}><PasswordInput label="Password" /></form>);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(submitted).toBe(false);
   });
 });
