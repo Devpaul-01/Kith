@@ -27,7 +27,7 @@ type Form = z.infer<typeof schema>;
 
 export function AccountSecurity() {
   const navigate = useNavigate();
-  const { clear } = useAuthStore();
+  const { clear, setSession } = useAuthStore();
 
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
@@ -35,10 +35,21 @@ export function AccountSecurity() {
   });
 
   const changePasswordMutation = useMutation({
-    mutationFn: (data: Form) => authService.changePassword(data),
-    onSuccess: () => {
-      showToast.success('Password updated');
+    mutationFn: (data: Form) => authService.changePassword(data) as Promise<{
+      access_token?: string; expires_in?: number; session_ended?: boolean;
+    }>,
+    onSuccess: (result) => {
+      // Changing the password signs out every device. The server starts a new session
+      // for this one when it can; say so either way instead of failing on the next click.
       reset();
+      if (result?.access_token) {
+        setSession(result.access_token, result.expires_in);
+        showToast.success('Password updated. Other devices were signed out.');
+        return;
+      }
+      clear();
+      navigate('/login');
+      showToast.success('Password updated. Please sign in again.');
     },
     onError: (error: unknown) => showToast.error(getErrorMessage(error)),
   });
