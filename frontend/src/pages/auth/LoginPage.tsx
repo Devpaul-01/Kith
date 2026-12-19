@@ -16,6 +16,7 @@ import type { User, Membership } from '@/types/models';
 import { authService } from '@/services/auth.service';
 import { takePendingInvitePath } from '@/utils/pendingInvite';
 import { returnPathFrom } from '@/utils/returnPath';
+import { markGoogleSignInStarted } from '@/utils/oauthFlow';
 
 const schema = z.object({ email: z.string().email('Invalid email'), password: z.string().min(1, 'Required') });
 type Form = z.infer<typeof schema>;
@@ -79,7 +80,7 @@ export default function LoginPage() {
   });
 
   const googleMutation = useMutation({
-    mutationFn: () => authService.getGoogleUrl(`${window.location.origin}/auth/callback`),
+    mutationFn: () => { markGoogleSignInStarted(); return authService.getGoogleUrl(`${window.location.origin}/auth/callback`); },
     onSuccess: (d: unknown) => { window.location.href = (d as { url: string }).url; },
     onError: (e: unknown) => showToast.error(getErrorMessage(e)),
   });
