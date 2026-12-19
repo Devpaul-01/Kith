@@ -19,7 +19,7 @@ import showToast from '@/lib/toast';
 import type { User } from '@/types/models';
 import { useRef, useState } from 'react';
 import { LogOut, User as UserIcon, Bell, Phone as PhoneIcon, Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLogout } from '@/hooks/useLogout';
 
 const TIMEZONES = [
   { value: 'Africa/Lagos', label: 'West Africa Time (GMT+1)' },
@@ -56,8 +56,7 @@ const schema = z.object({
 type Form = z.infer<typeof schema>;
 
 export default function ProfileSettingsPage() {
-  const { dbUser, setDbUser, memberships, clear } = useAuthStore();
-  const navigate = useNavigate();
+  const { dbUser, setDbUser, memberships } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const { uploadFile, uploading } = useFileUpload();
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'preferences' | 'security'>('profile');
@@ -82,17 +81,7 @@ export default function ProfileSettingsPage() {
     onError: () => showToast.error('Failed to update profile'),
   });
 
-  const logoutMutation = useMutation({
-    mutationFn: () => authService.logout(),
-    onSuccess: () => {
-      clear();
-      navigate('/login');
-    },
-    onError: () => {
-      clear();
-      navigate('/login');
-    },
-  });
+  const { logout, isLoggingOut } = useLogout();
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -204,7 +193,7 @@ export default function ProfileSettingsPage() {
       {/* Danger Zone */}
       <Card>
         <h2 className="font-semibold text-text-primary mb-4">Account</h2>
-        <Button variant="danger" onClick={() => logoutMutation.mutate()} loading={logoutMutation.isPending}>
+        <Button variant="danger" onClick={logout} loading={isLoggingOut}>
           <LogOut size={16} /> Log out
         </Button>
       </Card>
