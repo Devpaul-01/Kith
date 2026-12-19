@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Badge } from '@/components/ui/Badge';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
-import { formatDate, timeAgo } from '@/utils/date';
+import { formatDate, timeAgo, daysUntilLabel } from '@/utils/date';
 import { useNavigate } from 'react-router-dom';
 import { Users, AlertTriangle, CheckCircle2, Circle, Calendar, RefreshCcw, ListChecks, Scale, UserX, Sparkles } from 'lucide-react';
 import type { DashboardData, LedgerEntry } from '@/types/models';
@@ -293,7 +293,7 @@ export default function DashboardPage() {
                   <div className="flex justify-between items-start mb-1.5">
                     <p className="text-sm font-medium text-text-primary">{e.name}</p>
                     {e.days_until !== undefined && e.days_until !== null && (
-                      <span className="text-xs text-text-secondary">{e.days_until > 0 ? `${e.days_until}d left` : 'Today'}</span>
+                      <span className="text-xs text-text-secondary">{daysUntilLabel(e.days_until)}</span>
                     )}
                   </div>
                   <ProgressBar value={e.progress_pct || 0} />

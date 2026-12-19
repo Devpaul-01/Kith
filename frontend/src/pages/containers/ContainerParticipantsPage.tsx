@@ -65,11 +65,19 @@ export default function ContainerParticipantsPage() {
   const isActive      = container?.container?.status === 'active';
   const isRecurring   = container?.container?.container_type === 'recurring';
 
+  // E2E-13: the Overview's participant count comes from the container query (and the list
+  // page's from the containers query), so they must be refreshed with the participants.
+  const refreshParticipants = () => {
+    qc.invalidateQueries({ queryKey: KEYS.participants(workspaceId, id!) });
+    qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, id!) });
+    qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
+  };
+
   const addMutation = useMutation({
     mutationFn: (participants: ParticipantInput[]) =>
       participantService.add(workspaceId, id!, participants),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.participants(workspaceId, id!) });
+      refreshParticipants();
       showToast.success('Participants added');
       setShowAdd(false);
     },
@@ -82,7 +90,7 @@ export default function ContainerParticipantsPage() {
   const removeMutation = useMutation({
     mutationFn: (pId: string) => participantService.remove(workspaceId, id!, pId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.participants(workspaceId, id!) });
+      refreshParticipants();
       showToast.success('Participant removed');
     },
     onError: (error: any) => {
@@ -97,7 +105,10 @@ export default function ContainerParticipantsPage() {
     if (action === 'edit')    setEditParticipant(participant);
     if (action === 'history') setHistoryParticipant(participant);
     if (action === 'cycles')  setCycleParticipant(participant);
-    if (action === 'remove')  removeMutation.mutate(participant.id);
+    // E2E-08: removal is destructive for the member's per-cycle targets; ask first.
+    if (action === 'remove' && window.confirm(`Remove ${participant.display_name ?? 'this participant'} from this ${isRecurring ? 'pool' : 'event'}?`)) {
+      removeMutation.mutate(participant.id);
+    }
   };
 
   return (
@@ -255,9 +266,7 @@ export default function ContainerParticipantsPage() {
   containerId={id!}
   enableMoney={enableMoney}
   enableTasks={enableTasks}
-  onSuccess={() => {
-    qc.invalidateQueries({ queryKey: KEYS.participants(workspaceId, id!) });
-  }}
+  onSuccess={refreshParticipants}
 />
     </div>
   );

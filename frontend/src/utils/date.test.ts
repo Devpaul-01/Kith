@@ -103,3 +103,13 @@ describe('daysUntil', () => {
     expect(daysUntil(pastStr)).toBe(-3);
   });
 });
+
+import { daysUntilLabel } from './date';
+describe('daysUntilLabel (E2E-10)', () => {
+  it('only day 0 reads "Today"; past days do not', () => {
+    expect(daysUntilLabel(3)).toBe('3d left');
+    expect(daysUntilLabel(0)).toBe('Today');
+    expect(daysUntilLabel(-1)).toBe('Yesterday');
+    expect(daysUntilLabel(-12)).toBe('12d ago');
+  });
+});
