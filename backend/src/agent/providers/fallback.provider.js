@@ -15,8 +15,8 @@ const FALLBACK_CODES = new Set([
 /**
  * Try providers in order and return the first answer. entries is a non-empty
  * array of { name, provider }. Each provider reserves and settles its own
- * budget, so a failed attempt keeps its hold if the provider reported no
- * usage; the retry reserves again.
+ * budget. A failed attempt that received no response releases its hold, so
+ * the retry reserves again without double charging the workspace.
  *
  * Once any text has been streamed to the client the turn cannot be replayed on
  * another provider without duplicating it, so the error is reported instead.

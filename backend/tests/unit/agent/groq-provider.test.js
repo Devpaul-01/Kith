@@ -77,10 +77,39 @@ describe('Groq provider', () => {
     expect(budget.settle).toHaveBeenCalledWith({ reservation: { id: 'reservation' }, usage: USAGE });
   });
 
-  it('keeps usage unknown after a transport failure', async () => {
-    const budget = { reserve: jest.fn().mockResolvedValue({ id: 'reservation' }), settle: jest.fn().mockResolvedValue({ state: 'held' }) };
+  it('releases the hold after a transport failure, since no provider work happened', async () => {
+    const reservation = { id: 'reservation' };
+    const budget = { reserve: jest.fn().mockResolvedValue(reservation), settle: jest.fn(), release: jest.fn().mockResolvedValue({ state: 'settled' }) };
     await expect(provider(jest.fn().mockRejectedValue(new Error('offline')), { budget }).chat(request)).rejects.toMatchObject({ code: 'AGENT_PROVIDER_UNAVAILABLE' });
+    expect(budget.release).toHaveBeenCalledTimes(1);
+    expect(budget.release).toHaveBeenCalledWith({ reservation });
+    expect(budget.settle).not.toHaveBeenCalled();
+  });
+
+  it.each([429, 500, 503])('releases the hold when the provider answers HTTP %i', async (status) => {
+    const reservation = { id: 'reservation' };
+    const budget = { reserve: jest.fn().mockResolvedValue(reservation), settle: jest.fn(), release: jest.fn().mockResolvedValue({ state: 'settled' }) };
+    await expect(provider(jest.fn().mockResolvedValue(response({ error: { message: 'nope' } }, { status })), { budget }).chat(request))
+      .rejects.toMatchObject({ code: status === 429 ? 'AGENT_PROVIDER_RATE_LIMITED' : 'AGENT_PROVIDER_UNAVAILABLE' });
+    expect(budget.release).toHaveBeenCalledWith({ reservation });
+    expect(budget.settle).not.toHaveBeenCalled();
+  });
+
+  it('keeps the hold, instead of releasing it, when a successful reply reports no usage', async () => {
+    const payload = completion();
+    delete payload.usage;
+    const budget = { reserve: jest.fn().mockResolvedValue({ id: 'reservation' }), settle: jest.fn().mockResolvedValue({ state: 'held' }), release: jest.fn() };
+    await provider(jest.fn().mockResolvedValue(response(payload)), { budget }).chat(request);
+    expect(budget.release).not.toHaveBeenCalled();
     expect(budget.settle).toHaveBeenCalledWith({ reservation: { id: 'reservation' }, usage: null });
+  });
+
+  it('never releases a hold when usage was reported', async () => {
+    const payload = completion();
+    payload.choices[0].finish_reason = 'length';
+    const budget = { reserve: jest.fn().mockResolvedValue({ id: 'reservation' }), settle: jest.fn().mockResolvedValue({ state: 'settled' }), release: jest.fn() };
+    await expect(provider(jest.fn().mockResolvedValue(response(payload)), { budget }).chat(request)).rejects.toMatchObject({ code: 'AGENT_RESPONSE_TRUNCATED' });
+    expect(budget.release).not.toHaveBeenCalled();
   });
 
   it('does not reserve tokens for an invalid provider request', async () => {

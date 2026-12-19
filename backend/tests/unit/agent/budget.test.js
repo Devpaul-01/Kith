@@ -88,6 +88,29 @@ describe('shared workspace token budget', () => {
     await expect(service.reserve({ tokens: 990 })).resolves.toBeDefined();
   });
 
+  it('releases a held reservation in full, exactly once, without touching other holds', async () => {
+    const service = budget();
+    const failed = await service.reserve({ tokens: 600 });
+    const live = await service.reserve({ tokens: 300 });
+    await expect(service.release({ reservation: failed })).resolves.toEqual({ state: 'settled', usedTokens: 300, chargedTokens: 0 });
+    await expect(service.release({ reservation: failed })).resolves.toEqual({ state: 'settled', usedTokens: 300, chargedTokens: 0 });
+    expect(await redis.hget(keyOf(live), 'used')).toBe('300');
+    await expect(service.reserve({ tokens: 700 })).resolves.toBeDefined();
+  });
+
+  it('does not refund a reservation that was already charged for known usage', async () => {
+    const service = budget();
+    const reservation = await service.reserve({ tokens: 600 });
+    await service.settle({ reservation, usage: usage(250) });
+    await expect(service.release({ reservation })).resolves.toEqual({ state: 'settled', usedTokens: 250, chargedTokens: 250 });
+  });
+
+  it('skips release when accounting was unavailable and rejects another workspace', async () => {
+    await expect(budget().release({ reservation: null })).resolves.toEqual({ state: 'unavailable' });
+    const reservation = await budget().reserve({ tokens: 10 });
+    await expect(budget({ context: context(OTHER_WORKSPACE_ID) }).release({ reservation })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
   it('charges actual usage above an estimate and blocks further calls', async () => {
     const service = budget();
     const reservation = await service.reserve({ tokens: 500 });

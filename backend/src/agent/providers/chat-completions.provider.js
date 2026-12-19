@@ -186,7 +186,17 @@ function createChatCompletionsProvider(spec, {
         signal?.removeEventListener('abort', cancel);
         if (budget) {
           try {
-            await budget.settle({ reservation, usage });
+            // No successful response means the provider did no billable work
+            // (429, 5xx, network error, timeout before headers): return the
+            // hold instead of charging the workspace for a failure it cannot
+            // control. A successful or partly streamed reply with unknown
+            // usage keeps its hold.
+            const providerDidNoWork = usage === null && !(response && response.ok);
+            if (providerDidNoWork && typeof budget.release === 'function') {
+              await budget.release({ reservation });
+            } else {
+              await budget.settle({ reservation, usage });
+            }
           } catch {
             // An accounting failure must not discard a completed answer or mask
             // the original provider error. The stored reservation remains held.

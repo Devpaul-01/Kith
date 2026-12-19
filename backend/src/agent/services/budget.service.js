@@ -90,29 +90,42 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, redis
     },
 
     async settle({ reservation, usage = null } = {}) {
-      // A null reservation means Redis was unavailable before the model call.
-      // Do not create a new reservation after the call or imply it was charged.
-      if (reservation === null) return { state: 'unavailable' };
-      const parsedReservation = reservationSchema.safeParse(reservation);
-      if (!parsedReservation.success) throw new ValidationError('Invalid agent token reservation');
-      const ticket = parsedReservation.data;
-      if (ticket.workspaceId !== workspaceId) throw new ForbiddenError('The reservation belongs to another workspace');
-      const expectedWindow = budgetWindow(ticket.period, ticket.windowStartMs);
-      if (ticket.windowStartMs !== expectedWindow.windowStartMs || ticket.resetAtMs !== expectedWindow.resetAtMs) {
-        throw new ValidationError('Invalid agent budget window');
-      }
       const parsedUsage = tokenUsageSchema.nullable().safeParse(usage);
-      if (!parsedUsage.success) throw new ValidationError('Invalid agent token usage');
-      const key = agentBudgetKey(workspaceId, ticket.period, ticket.windowStartMs);
-      const raw = await command(SETTLE_SCRIPT, key, [ticket.id, parsedUsage.data ? String(parsedUsage.data.totalTokens) : '']);
-      if (raw === null) return { state: 'unavailable' };
-      const parsedReply = settleReplySchema.safeParse(raw);
-      if (!parsedReply.success || !['settled', 'held'].includes(parsedReply.data[0])) throw providerError('AGENT_BUDGET_UNAVAILABLE');
-      const [state, usedTokens, chargedTokens] = parsedReply.data;
-      logger.info('Agent token reservation reconciled', { workspaceId, actorUserId, reservationId: ticket.id, state, usedTokens, chargedTokens });
-      return { state, usedTokens, chargedTokens };
+      if (!parsedUsage.success && reservation !== null) throw new ValidationError('Invalid agent token usage');
+      return reconcile(reservation, parsedUsage.data ? String(parsedUsage.data.totalTokens) : '');
+    },
+
+    /**
+     * Return a hold in full when the provider provably did no work (no
+     * response was received). Idempotent: an already settled reservation is
+     * left as it is.
+     */
+    async release({ reservation } = {}) {
+      return reconcile(reservation, '0');
     },
   });
+
+  async function reconcile(reservation, actual) {
+    // A null reservation means Redis was unavailable before the model call.
+    // Do not create a new reservation after the call or imply it was charged.
+    if (reservation === null) return { state: 'unavailable' };
+    const parsedReservation = reservationSchema.safeParse(reservation);
+    if (!parsedReservation.success) throw new ValidationError('Invalid agent token reservation');
+    const ticket = parsedReservation.data;
+    if (ticket.workspaceId !== workspaceId) throw new ForbiddenError('The reservation belongs to another workspace');
+    const expectedWindow = budgetWindow(ticket.period, ticket.windowStartMs);
+    if (ticket.windowStartMs !== expectedWindow.windowStartMs || ticket.resetAtMs !== expectedWindow.resetAtMs) {
+      throw new ValidationError('Invalid agent budget window');
+    }
+    const key = agentBudgetKey(workspaceId, ticket.period, ticket.windowStartMs);
+    const raw = await command(SETTLE_SCRIPT, key, [ticket.id, actual]);
+    if (raw === null) return { state: 'unavailable' };
+    const parsedReply = settleReplySchema.safeParse(raw);
+    if (!parsedReply.success || !['settled', 'held'].includes(parsedReply.data[0])) throw providerError('AGENT_BUDGET_UNAVAILABLE');
+    const [state, usedTokens, chargedTokens] = parsedReply.data;
+    logger.info('Agent token reservation reconciled', { workspaceId, actorUserId, reservationId: ticket.id, state, usedTokens, chargedTokens });
+    return { state, usedTokens, chargedTokens };
+  }
 }
 
 module.exports = { createWorkspaceBudget };
