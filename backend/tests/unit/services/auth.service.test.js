@@ -215,6 +215,37 @@ describe('services/auth.service', () => {
       await expect(authService.refreshToken({ refresh_token: 'stale' })).rejects.toBeInstanceOf(UnauthorizedError);
     });
 
+    // AUTH-05: only a rejected token may end the session.
+    it.each([
+      ['a 400 rejection', { status: 400, code: 'refresh_token_not_found', message: 'x' }],
+      ['a 401 rejection', { status: 401, message: 'x' }],
+      ['a 403 rejection', { status: 403, code: 'session_not_found', message: 'x' }],
+    ])('%s from the auth server -> 401', async (_label, error) => {
+      mockSupabaseInstance.client.auth.refreshSession.mockResolvedValueOnce({ data: {}, error });
+
+      await expect(authService.refreshToken({ refresh_token: 'rt' })).rejects.toMatchObject({ statusCode: 401 });
+    });
+
+    it('auth server 429 -> 429 with a retry hint, not a sign-out', async () => {
+      mockSupabaseInstance.client.auth.refreshSession.mockResolvedValueOnce({ data: {}, error: { status: 429, message: 'rate limited' } });
+
+      await expect(authService.refreshToken({ refresh_token: 'rt' })).rejects.toMatchObject({
+        statusCode: 429, code: 'RATE_LIMITED', retryAfterSeconds: 30,
+      });
+    });
+
+    it.each([
+      ['a 500', { status: 500, message: 'boom' }],
+      ['a 503', { status: 503, message: 'down' }],
+      ['an unreachable server (status 0)', { status: 0, name: 'AuthRetryableFetchError', message: 'fetch failed' }],
+    ])('%s from the auth server -> 503, not a sign-out', async (_label, error) => {
+      mockSupabaseInstance.client.auth.refreshSession.mockResolvedValueOnce({ data: {}, error });
+
+      await expect(authService.refreshToken({ refresh_token: 'rt' })).rejects.toMatchObject({
+        statusCode: 503, code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
     it('success returns new tokens', async () => {
       mockSupabaseInstance.client.auth.refreshSession.mockResolvedValueOnce({
         data: { session: { access_token: 'new-at', refresh_token: 'new-rt', expires_in: 3600 } },

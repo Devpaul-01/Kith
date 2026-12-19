@@ -13,6 +13,7 @@ const {
 const { generateUploadUrl } = require('./storage.service');
 const { getQueue } = require('../queues');
 const logger = require('../utils/logger');
+const { toAuthProviderAppError } = require('../utils/authProviderError');
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -218,7 +219,15 @@ async function refreshToken({ refresh_token }) {
   const client = getAuthClient();
   const { data: refreshData, error } = await client.auth.refreshSession({ refresh_token });
 
-  if (error) throw new UnauthorizedError('Invalid or expired refresh token.');
+  // Only a rejected token ends the session (401). A provider outage or rate
+  // limit must surface as 503/429 so the web client keeps the user signed in.
+  if (error) {
+    const mapped = toAuthProviderAppError(error, 'Invalid or expired refresh token.');
+    if (mapped.statusCode !== 401) {
+      logger.warn('Auth provider unavailable during token refresh', { status: error.status, code: error.code, name: error.name });
+    }
+    throw mapped;
+  }
 
   return {
     access_token:  refreshData.session.access_token,

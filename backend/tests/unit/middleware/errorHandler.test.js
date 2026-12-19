@@ -77,6 +77,18 @@ describe('middleware/errorHandler', () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
+    it('sets a Retry-After header when the error carries retryAfterSeconds', () => {
+      const err = new AppError('busy', 429, 'RATE_LIMITED');
+      err.retryAfterSeconds = 30;
+      const res = mockRes();
+      res.set = jest.fn(() => res);
+
+      errorHandler(err, mockReq(), res, mockNext());
+
+      expect(res.set).toHaveBeenCalledWith('Retry-After', '30');
+      expect(res.status).toHaveBeenCalledWith(429);
+    });
+
     it('5xx AppError (constructed directly): logs via logger.error with request_id/code/message/stack', () => {
       const err = new AppError('boom', 500, 'INTERNAL');
       const req = mockReq({ requestId: 'req_abc123' });

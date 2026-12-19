@@ -72,6 +72,36 @@ describe("middleware/auth", () => {
       expect(next.mock.calls[0][0].message).toBe('Invalid or expired token');
     });
 
+    // AUTH-05: a provider outage or rate limit is not "your token is bad".
+    it('maps an auth-provider 503 to a 503, not a 401', async () => {
+      mockSupabaseInstance.client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'down', status: 503 } });
+      const next = mockNext();
+
+      await requireAuth(mockReq({ headers: { authorization: 'Bearer sometoken' } }), {}, next);
+
+      expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 503, code: 'SERVICE_UNAVAILABLE' });
+    });
+
+    it('maps an auth-provider 429 to a 429, not a 401', async () => {
+      mockSupabaseInstance.client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'slow down', status: 429 } });
+      const next = mockNext();
+
+      await requireAuth(mockReq({ headers: { authorization: 'Bearer sometoken' } }), {}, next);
+
+      expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 429, code: 'RATE_LIMITED' });
+    });
+
+    it('maps an unreachable auth provider to a 503, not a 401', async () => {
+      mockSupabaseInstance.client.auth.getUser.mockResolvedValueOnce({
+        data: { user: null }, error: { message: 'fetch failed', name: 'AuthRetryableFetchError', status: 0 },
+      });
+      const next = mockNext();
+
+      await requireAuth(mockReq({ headers: { authorization: 'Bearer sometoken' } }), {}, next);
+
+      expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 503 });
+    });
+
     it('calls next(UnauthorizedError) when getUser resolves with no error but a null user', async () => {
       mockSupabaseInstance.client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null });
       const req = mockReq({ headers: { authorization: 'Bearer sometoken' } });

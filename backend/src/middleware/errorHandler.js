@@ -32,6 +32,8 @@ function errorHandler(err, req, res, _next) {
     if (err.field)   body.error.field   = err.field;
     if (err.details) body.error.details = err.details;
 
+    if (err.retryAfterSeconds) res.set('Retry-After', String(err.retryAfterSeconds));
+
     if (err.statusCode >= 500) {
       logger.error('Application error', {
         request_id: req.requestId,
