@@ -77,15 +77,16 @@ describe('<LoginPage /> after a successful sign-in', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent('/invite/abc123');
   });
 
-  it('keeps the pending invite when the profile could not be loaded', async () => {
+  // AUTH-11: an account with no profile row used to dead-end on "contact support"
+  it('sends an account with no profile row to profile setup and keeps the pending invite', async () => {
     localStorage.setItem('pendingInviteToken', 'abc123');
     auth.login.mockResolvedValue(loginResponse([], null));
     renderLogin();
     await signIn();
 
-    await vi.waitFor(() => expect(auth.login).toHaveBeenCalled());
-    expect(screen.queryByTestId('where')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('where')).toHaveTextContent('/register');
     expect(localStorage.getItem('pendingInviteToken')).toBe('abc123');
+    expect(useAuthStore.getState().session?.access_token).toBe('tok');
   });
 
   it('opens the dashboard for a single workspace when no invite is pending', async () => {
