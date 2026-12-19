@@ -15,11 +15,11 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function renderLogin() {
+function renderLogin(entry: string | { pathname: string; state?: unknown } = '/login') {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<Where />} />
@@ -112,6 +112,52 @@ describe('<LoginPage /> after a successful sign-in', () => {
     await signIn();
 
     expect(await screen.findByTestId('where')).toHaveTextContent('/workspace/create');
+  });
+});
+
+describe('<LoginPage /> returning to the page that was asked for (AUTH-16)', () => {
+  const from = { pathname: '/app/timeline', search: '?tab=past', hash: '' };
+
+  it('goes back to the requested page for a single workspace', async () => {
+    auth.login.mockResolvedValue(loginResponse([membership('w1')]));
+    renderLogin({ pathname: '/login', state: { from } });
+    await signIn();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/timeline');
+  });
+
+  it('goes back to the requested page when the last-used workspace is still one of theirs', async () => {
+    useWorkspaceStore.getState().setActive('w2');
+    auth.login.mockResolvedValue(loginResponse([membership('w1'), membership('w2')]));
+    renderLogin({ pathname: '/login', state: { from } });
+    await signIn();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/timeline');
+  });
+
+  it('asks which workspace first when there are several and none is remembered', async () => {
+    auth.login.mockResolvedValue(loginResponse([membership('w1'), membership('w2')]));
+    renderLogin({ pathname: '/login', state: { from } });
+    await signIn();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/workspace/select');
+  });
+
+  it('ignores a return path that is not inside the app', async () => {
+    auth.login.mockResolvedValue(loginResponse([membership('w1')]));
+    renderLogin({ pathname: '/login', state: { from: { pathname: '//evil.com/app/x' } } });
+    await signIn();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/app/dashboard');
+  });
+
+  it('a pending invite still wins over the requested page', async () => {
+    localStorage.setItem('pendingInviteToken', 'abc123');
+    auth.login.mockResolvedValue(loginResponse([membership('w1')]));
+    renderLogin({ pathname: '/login', state: { from } });
+    await signIn();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/invite/abc123');
   });
 });
 
