@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
@@ -15,12 +15,16 @@ import { useState } from 'react';
 import type { User, Membership } from '@/types/models';
 import { authService } from '@/services/auth.service';
 import { takePendingInvitePath } from '@/utils/pendingInvite';
+import { returnPathFrom } from '@/utils/returnPath';
 
 const schema = z.object({ email: z.string().email('Invalid email'), password: z.string().min(1, 'Required') });
 type Form = z.infer<typeof schema>;
 
 export default function LoginPage() {
   const nav = useNavigate();
+  const location = useLocation();
+  // Set by ProtectedRoute: the page this person tried to open while signed out.
+  const returnTo = returnPathFrom(location.state);
   const [params] = useSearchParams();
   const [showVerifyBanner, setShowVerifyBanner] = useState(false);
   // The address that was just rejected as unverified, so the resend page can use it.
@@ -57,7 +61,11 @@ export default function LoginPage() {
       if (pendingInvite) { nav(pendingInvite); return; }
 
       if (d.memberships.length === 0) { nav('/workspace/create'); return; }
-      if (d.memberships.length === 1) { setActive(d.memberships[0].workspace_id); nav('/app/dashboard'); return; }
+      if (d.memberships.length === 1) { setActive(d.memberships[0].workspace_id); nav(returnTo ?? '/app/dashboard'); return; }
+      // With several workspaces, go back to the requested page only if the workspace they last
+      // used is still theirs; otherwise they have to pick one first.
+      const { activeWorkspaceId } = useWorkspaceStore.getState();
+      if (returnTo && activeWorkspaceId && d.memberships.some((m) => m.workspace_id === activeWorkspaceId)) { nav(returnTo); return; }
       nav('/workspace/select');
     },
     onError: (e: unknown, variables: Form) => {
