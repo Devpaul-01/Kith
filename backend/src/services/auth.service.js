@@ -471,6 +471,19 @@ async function verifyEmail({ token_hash, type }) {
 // ── Register / upsert profile ─────────────────────────────────────
 
 async function register({ userId, email, bodyRaw, parseRegisterSchema }) {
+  // Idempotent: this is called as "make sure a profile exists" after every
+  // e-mail-link and Google sign-in. An existing profile belongs to the user
+  // (they may have edited it since), so it is returned untouched; the upsert
+  // below only runs to create a missing row.
+  const { data: existing, error: existingErr } = await supabaseAdmin
+    .from('users')
+    .select('*')
+    .eq('id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (existingErr) throw new Error(existingErr.message);
+  if (existing) return existing;
+
   const { data: { user: sbUser }, error: sbErr } =
     await supabaseAdmin.auth.admin.getUserById(userId);
   if (sbErr) logger.warn('Could not fetch Supabase user metadata', { userId });
