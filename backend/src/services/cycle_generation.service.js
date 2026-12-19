@@ -8,6 +8,19 @@ const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
 const { todayInZone, addDays, addMonths, addYears, getWorkspaceTimezone } = require('../utils/workspace-time');
 
+// EP-05/06: member-level overrides for one (cycle_start, member). The LATEST one wins
+// (an "adjust" after a "skip" un-skips; a second "adjust" replaces the first), matching
+// resync_cycle_target() in migration 007. Ties keep insertion order.
+function latestMemberOverrides(overrides) {
+  const latest = new Map();
+  (overrides || [])
+    .filter((o) => o.override_type === 'skip_member' || o.override_type === 'adjust_target')
+    .map((o, i) => ({ o, i, t: o.created_at ? new Date(o.created_at).getTime() : 0 }))
+    .sort((a, b) => a.t - b.t || a.i - b.i)
+    .forEach(({ o }) => latest.set(`${o.cycle_start}:${o.member_id}`, o));
+  return latest;
+}
+
 async function generateCycles({ container_id, generate_months_ahead = 3 }) {
   logger.info('Generating cycles', { container_id, generate_months_ahead });
 
@@ -53,19 +66,20 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
 
   const { data: allOverrides } = await supabaseAdmin
     .from('pool_cycle_overrides')
-    .select('override_type, cycle_start, member_id, new_target, new_currency')
+    .select('override_type, cycle_start, member_id, new_target, new_currency, created_at')
     .eq('container_id', container_id);
 
   const pauseOverrides  = new Set(
     (allOverrides || []).filter((o) => o.override_type === 'pause_pool').map((o) => o.cycle_start)
   );
+  const memberOverrides = latestMemberOverrides(allOverrides);
   const skipOverrides   = new Set(
-    (allOverrides || []).filter((o) => o.override_type === 'skip_member').map((o) => `${o.cycle_start}:${o.member_id}`)
+    [...memberOverrides].filter(([, o]) => o.override_type === 'skip_member').map(([k]) => k)
   );
   const adjustOverrides = new Map(
-    (allOverrides || [])
-      .filter((o) => o.override_type === 'adjust_target')
-      .map((o) => [`${o.cycle_start}:${o.member_id}`, { new_target: o.new_target, new_currency: o.new_currency }])
+    [...memberOverrides]
+      .filter(([, o]) => o.override_type === 'adjust_target')
+      .map(([k, o]) => [k, { new_target: o.new_target, new_currency: o.new_currency }])
   );
 
   const { data: participants } = await supabaseAdmin
@@ -175,10 +189,11 @@ async function ensureCycleTargets(containerId) {
 
   const { data: overrides } = await supabaseAdmin
     .from('pool_cycle_overrides')
-    .select('cycle_start, member_id, override_type, new_target, new_currency')
+    .select('cycle_start, member_id, override_type, new_target, new_currency, created_at')
     .eq('container_id', containerId);
-  const skip   = new Set((overrides || []).filter((o) => o.override_type === 'skip_member').map((o) => `${o.cycle_start}:${o.member_id}`));
-  const adjust = new Map((overrides || []).filter((o) => o.override_type === 'adjust_target').map((o) => [`${o.cycle_start}:${o.member_id}`, o]));
+  const memberOverrides = latestMemberOverrides(overrides);
+  const skip   = new Set([...memberOverrides].filter(([, o]) => o.override_type === 'skip_member').map(([k]) => k));
+  const adjust = new Map([...memberOverrides].filter(([, o]) => o.override_type === 'adjust_target'));
 
   for (const p of (participants || [])) {
     const base = (p.contributor_targets || []).find((t) => t.is_current && t.cycle_id === null);
@@ -207,4 +222,4 @@ async function ensureCycleTargets(containerId) {
   }
 }
 
-module.exports = { generateCycles, ensureCycleTargets };
+module.exports = { generateCycles, ensureCycleTargets, latestMemberOverrides };

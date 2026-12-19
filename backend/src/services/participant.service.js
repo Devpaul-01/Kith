@@ -425,17 +425,29 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
     if (!participantRow) throw new NotFoundError('Participant not found in this container');
   }
 
-  const { data: override, error } = await supabaseAdmin
-    .from('pool_cycle_overrides')
-    .insert({ container_id: containerId, cycle_start: cycle.cycle_start, override_type: data.override_type, member_id: data.member_id || null, new_target: data.new_target || null, new_currency: data.new_currency ? await resolveCurrency(data.new_currency, workspaceId, baseCurrency) : null, reason: data.reason || null, created_by: actorMemberId })
-    .select()
-    .single();
+  // EP-05/06: one transaction records the override AND changes the member's real cycle
+  // target (and, for pause_pool, skips the cycle). It also refuses a skip that would hide
+  // money already recorded for, or carried into, the cycle.
+  const newCurrency = data.new_currency ? await resolveCurrency(data.new_currency, workspaceId, baseCurrency) : null;
+  const { data: result, error } = await supabaseAdmin.rpc('apply_cycle_override_atomic', {
+    p_container_id:  containerId,
+    p_cycle_id:      cycleId,
+    p_override_type: data.override_type,
+    p_member_id:     data.member_id || null,
+    p_new_target:    data.new_target || null,
+    p_new_currency:  newCurrency,
+    p_reason:        data.reason || null,
+    p_created_by:    actorMemberId,
+  });
 
-  if (error) throw new Error(error.message);
-
-  if (data.override_type === 'pause_pool') {
-    await supabaseAdmin.from('container_cycles').update({ status: 'skipped' }).eq('id', cycleId);
+  if (error) {
+    const text = `${error.code || ''} ${error.message || ''}`;
+    if (/KT404/.test(text)) throw new NotFoundError(error.message);
+    if (/KT409/.test(text)) throw new ConflictError(error.message);
+    if (/KT422/.test(text)) throw new BusinessRuleError(error.message);
+    throw new Error(error.message);
   }
+  const override = result?.override;
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CYCLE_OVERRIDE_APPLIED, targetType: 'container_cycle', targetId: cycleId, metadata: { override_type: data.override_type } });
 

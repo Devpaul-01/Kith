@@ -237,6 +237,38 @@ describe('services/cycle_generation.service — ensureCycleTargets (BUG-008: lat
     expect(upserts()).toHaveLength(0);
   });
 
+  // EP-05/06: with several overrides for one (cycle, member) the LATEST wins, in
+  // agreement with resync_cycle_target() in migration 007.
+  describe('override precedence (latest wins)', () => {
+    const run = async (overrides) => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'cy1', cycle_start: '2026-01-01', cycle_end: '2026-01-31' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [
+        { id: 'p1', workspace_member_id: 'm1', contributor_targets: [{ is_current: true, cycle_id: null, target_amount: 100, target_currency: 'USD' }] },
+      ], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: overrides, error: null });
+      await ensureCycleTargets(CONTAINER_ID);
+      return upserts();
+    };
+    const ov = (type, created_at, extra = {}) => ({ cycle_start: '2026-01-01', member_id: 'm1', override_type: type, created_at, ...extra });
+
+    it('adjust after skip un-skips and uses the adjusted amount', async () => {
+      const out = await run([ov('adjust_target', '2026-01-02T00:00:00Z', { new_target: 40 }), ov('skip_member', '2026-01-01T00:00:00Z')]);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toEqual(expect.objectContaining({ cycle_id: 'cy1', target_amount: 40 }));
+    });
+
+    it('skip after adjust skips', async () => {
+      const out = await run([ov('skip_member', '2026-01-02T00:00:00Z'), ov('adjust_target', '2026-01-01T00:00:00Z', { new_target: 40 })]);
+      expect(out).toHaveLength(0);
+    });
+
+    it('a later adjustment replaces an earlier one', async () => {
+      const out = await run([ov('adjust_target', '2026-01-01T00:00:00Z', { new_target: 40 }), ov('adjust_target', '2026-01-03T00:00:00Z', { new_target: 60 })]);
+      expect(out[0].target_amount).toBe(60);
+    });
+  });
+
   describe('workspace timezone (RISK-004)', () => {
     beforeEach(() => { mockSupabaseInstance.reset(); jest.clearAllMocks(); jest.useFakeTimers(); });
     afterEach(() => { jest.useRealTimers(); });

@@ -338,32 +338,57 @@ describe('services/participant.service', () => {
       ).rejects.toThrow('new_target required for adjust_target override');
     });
 
-    it('pause_pool override marks the cycle as skipped', async () => {
+    it('pause_pool is applied through the atomic RPC (which skips the cycle in the same transaction)', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'open', cycle_start: '2026-01-01' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'override-1' }, error: null }); // override insert
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // cycle status update
+      mockSupabaseInstance.mockNextRpcResponse({ data: { override: { id: 'override-1' } }, error: null });
 
-      await participantService.overrideCycle({
+      const out = await participantService.overrideCycle({
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1',
         data: { override_type: 'pause_pool' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
       });
 
-      const statusUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update' && c.args[0]?.status === 'skipped');
-      expect(statusUpdate).toBeDefined();
+      const rpc = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_override_atomic');
+      expect(rpc.params).toMatchObject({ p_container_id: CONTAINER_ID, p_cycle_id: 'c1', p_override_type: 'pause_pool', p_member_id: null });
+      expect(out).toEqual({ id: 'override-1' });
     });
 
-    it('non-pause_pool override does NOT touch cycle status', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'open', cycle_start: '2026-01-01' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null }); // member is a participant of this container
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'override-1' }, error: null });
+    // EP-05 / EP-06 regression: the override must change the real cycle target, which only
+    // happens inside the RPC. Writing just a pool_cycle_overrides row (the old behaviour)
+    // is exactly the bug.
+    it.each([
+      ['skip_member',   { member_id: 'm1' },                  null],
+      ['adjust_target', { member_id: 'm1', new_target: 25 },  25],
+    ])('%s calls apply_cycle_override_atomic and never inserts the override row itself', async (type, extra, target) => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'upcoming', cycle_start: '2026-01-01' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null }); // member is a participant
+      mockSupabaseInstance.mockNextRpcResponse({ data: { override: { id: 'override-1' } }, error: null });
 
       await participantService.overrideCycle({
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1',
-        data: { override_type: 'skip_member', member_id: 'm1' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+        data: { override_type: type, ...extra }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
       });
 
-      const statusUpdate = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
-      expect(statusUpdate).toBeUndefined();
+      const rpc = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_override_atomic');
+      expect(rpc.params).toMatchObject({ p_override_type: type, p_member_id: 'm1', p_new_target: target });
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'insert')).toBeUndefined();
+      expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update')).toBeUndefined();
+    });
+
+    it.each([
+      ['KT404', 'Participant not found in this container', 404],
+      ['KT409', 'This member already has payments recorded for this cycle.', 409],
+      ['KT422', 'new_target must be greater than zero', 422],
+    ])('maps database error %s to a client error', async (code, message, statusCode) => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'c1', status: 'upcoming', cycle_start: '2026-01-01' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'p1' }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { code, message } });
+
+      await expect(
+        participantService.overrideCycle({
+          workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1',
+          data: { override_type: 'skip_member', member_id: 'm1' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+        })
+      ).rejects.toMatchObject({ statusCode, message });
     });
   });
 
@@ -455,13 +480,12 @@ describe('services/participant.service', () => {
 
     it('pause_pool ignores any member_id sent with it', async () => {
       mockSupabaseInstance.mockNextResponse({ data: openCycle, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'o1' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      mockSupabaseInstance.mockNextRpcResponse({ data: { override: { id: 'o1' } }, error: null });
 
       await participantService.overrideCycle({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, cycleId: 'c1', data: { override_type: 'pause_pool', member_id: 'foreign-member' }, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
 
-      const insert = mockSupabaseInstance.getCalls().find((c) => c.method === 'insert');
-      expect(insert.args[0].member_id).toBeNull();
+      const rpc = mockSupabaseInstance.getRpcCalls().find((c) => c.fnName === 'apply_cycle_override_atomic');
+      expect(rpc.params.p_member_id).toBeNull();
     });
   });
 });
