@@ -38,6 +38,7 @@ export default function LoginPage() {
   const notice =
     reason === 'session_expired' ? 'Your session expired. Please log in again.'
     : reason === 'signed_out' ? 'You were signed out in another tab. Log in again to continue.'
+    : reason === 'account_changed' ? 'Another account signed in on this browser, so this tab was signed out. Log in again to continue.'
     : null;
 
   const { mutate, isPending } = useMutation({

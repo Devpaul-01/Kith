@@ -36,14 +36,14 @@ describe('token storage (SEC-007)', () => {
     useAuthStore.getState().setSession('SECRET-ACCESS-TOKEN', 3600);
     const raw = localStorage.getItem('kith-auth') ?? '';
     expect(raw).not.toContain('SECRET-ACCESS-TOKEN');
-    expect(JSON.parse(raw).state).toEqual({ hasSession: true });
+    expect(JSON.parse(raw).state).toEqual({ hasSession: true, userId: null });
     expect(useAuthStore.getState().session?.access_token).toBe('SECRET-ACCESS-TOKEN');
   });
 
   it('clearing the session flips the persisted flag off', () => {
     useAuthStore.getState().setSession('t', 3600);
     useAuthStore.getState().clear();
-    expect(JSON.parse(localStorage.getItem('kith-auth') ?? '{}').state).toEqual({ hasSession: false });
+    expect(JSON.parse(localStorage.getItem('kith-auth') ?? '{}').state).toEqual({ hasSession: false, userId: null });
   });
 
   it('migrates a legacy stored token into the flag and drops the token', async () => {
