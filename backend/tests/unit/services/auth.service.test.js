@@ -184,6 +184,33 @@ describe('services/auth.service', () => {
       expect(result.user).toBeNull();
     });
 
+    // AUTH-12: a failed lookup must fail the login, not read as "no workspaces".
+    it('a failed memberships lookup fails the login with a 503 instead of returning no workspaces', async () => {
+      mockSupabaseInstance.client.auth.signInWithPassword.mockResolvedValueOnce({
+        data: { user: { id: 'user-1' }, session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1', email: 'a@b.com' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'connection reset' } });
+
+      await expect(
+        authService.login({ data: { email: 'a@b.com', password: 'x' }, requestId: 'r1' })
+      ).rejects.toMatchObject({ statusCode: 503, code: 'SERVICE_UNAVAILABLE' });
+    });
+
+    it('a failed profile lookup fails the login with a 503 instead of claiming profile setup is needed', async () => {
+      mockSupabaseInstance.client.auth.signInWithPassword.mockResolvedValueOnce({
+        data: { user: { id: 'user-1' }, session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } },
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'timeout' } });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await expect(
+        authService.login({ data: { email: 'a@b.com', password: 'x' }, requestId: 'r1' })
+      ).rejects.toMatchObject({ statusCode: 503 });
+    });
+
     it('flattens multiple workspace memberships correctly', async () => {
       mockSupabaseInstance.client.auth.signInWithPassword.mockResolvedValueOnce({
         data: { user: { id: 'user-1' }, session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } },

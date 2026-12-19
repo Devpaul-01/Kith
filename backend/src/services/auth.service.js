@@ -177,6 +177,19 @@ async function login({ data, requestId }) {
       .is('deleted_at', null),
   ]);
 
+  // A failed lookup is not "no profile" or "no workspaces": treating it that way
+  // sends an existing family member to "Create workspace" and can split their
+  // data across a second, empty workspace. Fail the login so it can be retried.
+  if (userResult.error || membershipsResult.error) {
+    logger.error('Login lookups failed after a successful sign-in', {
+      requestId,
+      userId,
+      userError: userResult.error?.message,
+      membershipsError: membershipsResult.error?.message,
+    });
+    throw new AppError('We could not load your account right now. Please try again.', 503, 'SERVICE_UNAVAILABLE');
+  }
+
   const userData = userResult.data;
   const membershipsData = membershipsResult.data || [];
 
