@@ -1,6 +1,9 @@
 // src/config/redis.js
 const { Redis } = require('ioredis');
 const logger = require('../utils/logger');
+const { withTimeout } = require('../utils/withTimeout');
+
+const HEALTH_CHECK_TIMEOUT_MS = 2000;
 
 // Get Redis URL and extract hostname for SNI
 const REDIS_URL = process.env.REDIS_URL;
@@ -79,7 +82,9 @@ function getRedis() {
 async function checkConnection() {
   try {
     const r = getRedis();
-    await r.ping();
+    // Bounded: with the offline queue on, ping() waits for the connection to come back,
+    // which made /health hang exactly when it was needed.
+    await withTimeout(r.ping(), HEALTH_CHECK_TIMEOUT_MS, 'redis ping');
     return true;
   } catch (error) {
     logger.error('Redis connection check failed', { error: error.message });
