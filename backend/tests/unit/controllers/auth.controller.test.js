@@ -62,4 +62,29 @@ describe('controllers/auth.controller', () => {
       expect(res.cookie).not.toHaveBeenCalled();
     });
   });
+
+  describe('verifyEmail (AUTH-26)', () => {
+    it('sets the refresh cookie and keeps the refresh token out of the body', async () => {
+      authService.verifyEmail.mockResolvedValue({
+        message: 'Email verified successfully.', access_token: 'at', refresh_token: 'secret-rt', expires_in: 3600, token_type: 'Bearer',
+      });
+      const res = resWithCookies();
+
+      await ctrl.verifyEmail(mockReq({ body: { token_hash: 'h', type: 'email' } }), res, mockNext());
+
+      expect(res.cookie).toHaveBeenCalledWith('refresh_token', 'secret-rt', expect.objectContaining({ httpOnly: true }));
+      const body = JSON.stringify(res.json.mock.calls[0][0]);
+      expect(body).toContain('"access_token":"at"');
+      expect(body).not.toContain('secret-rt');
+    });
+
+    it('sets no cookie when verification produced no session', async () => {
+      authService.verifyEmail.mockResolvedValue({ message: 'Email verified successfully.', token_type: 'Bearer' });
+      const res = resWithCookies();
+
+      await ctrl.verifyEmail(mockReq({ body: { token_hash: 'h' } }), res, mockNext());
+
+      expect(res.cookie).not.toHaveBeenCalled();
+    });
+  });
 });

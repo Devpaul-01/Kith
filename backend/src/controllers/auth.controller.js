@@ -201,7 +201,11 @@ async function verifyEmail(req, res, next) {
   try {
     const { token_hash, type } = req.body;
     const result = await authService.verifyEmail({ token_hash, type });
-    success(res, result);
+    // Same rule as login/signup/refresh: the refresh token travels in the
+    // httpOnly cookie only, never in the JSON body.
+    const { refresh_token, ...responsePayload } = result;
+    if (refresh_token) setRefreshCookie(res, refresh_token);
+    success(res, responsePayload);
   } catch (err) { next(err); }
 }
 
