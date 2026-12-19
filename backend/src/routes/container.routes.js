@@ -26,6 +26,7 @@ router.post('/:containerId/complete',               requireAdmin, cCtrl.complete
 router.post('/:containerId/convert-to-recurring',   requireAdmin, cCtrl.convertToRecurring);
 router.post('/:containerId/archive',                requireAdmin, cCtrl.archiveContainer);
 router.post('/:containerId/generate-public-link',   requireAdmin, cCtrl.generatePublicLink);
+router.delete('/:containerId/public-link',          requireAdmin, cCtrl.revokePublicLink);
 router.get('/:containerId/summary',                 cCtrl.getSummary);
 
 router.get('/:containerId/cycles',                  requireAdmin, cCtrl.listCycles);

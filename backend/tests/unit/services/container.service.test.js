@@ -741,6 +741,66 @@ describe('services/container.service', () => {
     });
   });
 
+  // EP-18, E2E-04b, EP-20
+  describe('public page — contributors, currency, availability', () => {
+    const base = { id: CONTAINER_ID, name: 'Party', status: 'active', budget_target: 1000, budget_currency: 'NGN', public_show_names: true, workspaces: { name: 'Smiths', base_currency: 'USD' } };
+
+    it('EP-18: the contributors embed names the workspace_member_id relationship', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: base, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await containerService.getPublicContainer({ publicToken: 'tok' });
+
+      const select = mockSupabaseInstance.getCalls().find((c) => c.method === 'select' && String(c.args[0]).includes('contributor_targets'));
+      expect(select.args[0]).toContain('workspace_members!container_participants_workspace_member_id_fkey(display_name)');
+    });
+
+    it('EP-18: a failing contributors query is an error, not a silently empty list', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: base, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { code: 'PGRST201', message: 'Could not embed because more than one relationship was found' } });
+
+      await expect(containerService.getPublicContainer({ publicToken: 'tok' })).rejects.toThrow(/more than one relationship/);
+    });
+
+    it('E2E-04b: returns the event currency, falling back to the workspace base currency', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { ...base, public_show_names: false }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      expect((await containerService.getPublicContainer({ publicToken: 'tok' })).budget_currency).toBe('NGN');
+
+      mockSupabaseInstance.reset();
+      mockSupabaseInstance.mockNextResponse({ data: { ...base, budget_currency: null, public_show_names: false }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      expect((await containerService.getPublicContainer({ publicToken: 'tok' })).budget_currency).toBe('USD');
+    });
+
+    it('EP-20: an archived event is no longer public', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { ...base, status: 'archived' }, error: null });
+      await expect(containerService.getPublicContainer({ publicToken: 'tok' })).rejects.toBeInstanceOf(NotFoundError);
+    });
+  });
+
+  describe('revokePublicLink (EP-20)', () => {
+    it('nulls the token, scoped to the workspace and live containers, and audits it', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID }, error: null });
+
+      const out = await containerService.revokePublicLink({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, actorCtx: ACTOR_CTX });
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.find((c) => c.method === 'update').args[0]).toMatchObject({ public_token: null });
+      expect(calls.some((c) => c.method === 'eq' && c.args[0] === 'workspace_id' && c.args[1] === WORKSPACE_ID)).toBe(true);
+      expect(calls.some((c) => c.method === 'is' && c.args[0] === 'deleted_at' && c.args[1] === null)).toBe(true);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'container.public_link_revoked', targetId: CONTAINER_ID }));
+      expect(out).toEqual({ public_token: null });
+    });
+
+    it('404s for a container outside the workspace', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+      await expect(containerService.revokePublicLink({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, actorCtx: ACTOR_CTX })).rejects.toBeInstanceOf(NotFoundError);
+    });
+  });
+
   describe('getPublicContainer', () => {
     it('throws NotFoundError for an unknown public token', async () => {
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });

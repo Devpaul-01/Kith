@@ -125,6 +125,14 @@ async function generatePublicLink(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function revokePublicLink(req, res, next) {
+  try {
+    const { workspaceId, containerId } = req.params;
+    const result = await containerService.revokePublicLink({ workspaceId, containerId, actorCtx: audit.fromReq(req) });
+    success(res, result);
+  } catch (err) { next(err); }
+}
+
 async function deleteContainer(req, res, next) {
   try {
     const { workspaceId, containerId } = req.params;
@@ -205,6 +213,7 @@ module.exports = {
   convertToRecurring,
   archiveContainer,
   generatePublicLink,
+  revokePublicLink,
   deleteContainer,
   restoreContainer,
   getSummary,

@@ -16,6 +16,7 @@ const AUDIT_ACTIONS = Object.freeze({
   CONTAINER_SETTINGS_CHANGED:       'container.settings_changed',
   CONTAINER_PARTICIPANTS_ADDED:     'container.participants_added',
   CONTAINER_CONVERTED_TO_RECURRING: 'container.converted_to_recurring',
+  CONTAINER_PUBLIC_LINK_REVOKED:    'container.public_link_revoked',
 
   // Ledger
   LEDGER_CONFIRMED: 'ledger.confirmed',
@@ -67,6 +68,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED]:       'updated container settings',
   [AUDIT_ACTIONS.CONTAINER_PARTICIPANTS_ADDED]:     'added participants to a container',
   [AUDIT_ACTIONS.CONTAINER_CONVERTED_TO_RECURRING]: 'converted event to recurring pool',
+  [AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED]:    'turned off a container public page',
   [AUDIT_ACTIONS.LEDGER_CONFIRMED]:                 'confirmed a contribution',
   [AUDIT_ACTIONS.LEDGER_SUBMITTED]:                 'submitted a contribution',
   [AUDIT_ACTIONS.LEDGER_CORRECTED]:                 'added a correction',

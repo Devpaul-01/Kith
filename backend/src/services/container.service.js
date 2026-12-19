@@ -371,6 +371,25 @@ async function generatePublicLink({ workspaceId, containerId }) {
   return { public_url: `${process.env.FRONTEND_URL}/event/${token}`, public_token: token };
 }
 
+// EP-20: an admin can switch the public page off. Nulling the token makes the old URL
+// stop resolving immediately; generating a link again issues a NEW token.
+async function revokePublicLink({ workspaceId, containerId, actorCtx }) {
+  const { data, error } = await supabaseAdmin
+    .from('containers')
+    .update({ public_token: null, updated_at: new Date().toISOString() })
+    .eq('id', containerId)
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new NotFoundError('Container not found');
+
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED, targetType: 'container', targetId: containerId });
+  return { public_token: null };
+}
+
 async function deleteContainer({ workspaceId, containerId, actorCtx }) {
   // `error` checked explicitly on the guard that prevents deleting a
   // container with confirmed money movements.
@@ -572,13 +591,14 @@ async function generateCoverPhotoUploadUrl({ workspaceId, containerId, filename,
 async function getPublicContainer({ publicToken }) {
   const { data: container, error } = await supabaseAdmin
     .from('containers')
-    .select('*, workspaces!containers_workspace_id_fkey(name)')
+    .select('*, workspaces!containers_workspace_id_fkey(name, base_currency)')
     .eq('public_token', publicToken)
     .is('deleted_at', null)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!container) throw new NotFoundError('Public page not found');
+  // EP-20: an archived event is withdrawn from public view (deleted ones already are).
+  if (!container || container.status === 'archived') throw new NotFoundError('Public page not found');
 
   const { data: ledger } = await supabaseAdmin
     .from('ledger_entries').select('base_amount, contributor_id, entry_type').eq('container_id', container.id).in('status', PAID_STATUSES);
@@ -591,19 +611,25 @@ async function getPublicContainer({ publicToken }) {
     subtitle:             container.subtitle,
     event_date:           container.event_date,
     budget_target:        container.budget_target,
-    budget_currency:      container.budget_currency,
+    // E2E-04b: the page must show the event's own currency, falling back to the workspace's.
+    budget_currency:      container.budget_currency || container.workspaces?.base_currency || null,
     total_confirmed_base: total,
     progress_pct:         progressPct,
     workspace_name:       container.workspaces?.name,
   };
 
   if (container.public_show_names) {
-    const { data: participants } = await supabaseAdmin
+    // EP-18: container_participants has two foreign keys to workspace_members
+    // (workspace_member_id and added_by); an un-hinted embed is rejected by PostgREST
+    // (PGRST201) and, with the error ignored, the list was always empty.
+    const { data: participants, error: partErr } = await supabaseAdmin
       .from('container_participants')
-      .select('workspace_member_id, workspace_members(display_name), contributor_targets(target_amount, is_current)')
+      .select('workspace_member_id, workspace_members!container_participants_workspace_member_id_fkey(display_name), contributor_targets(target_amount, is_current)')
       .eq('container_id', container.id)
       .eq('exclude_from_public', false)
       .eq('money_enabled', true);
+
+    if (partErr) throw new Error(partErr.message);
 
     response.contributors = (participants || []).map((p) => {
       const paidAmount = sumCredits((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id));
@@ -624,6 +650,7 @@ module.exports = {
   convertToRecurring,
   archiveContainer,
   generatePublicLink,
+  revokePublicLink,
   deleteContainer,
   restoreContainer,
   getSummary,
