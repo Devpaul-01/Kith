@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
 import type { User, Membership } from '@/types/models';
 import { takePendingInvitePath } from '@/utils/pendingInvite';
+import { readCallbackError } from '@/utils/authCallbackError';
 
 export default function CallbackPage() {
   const nav = useNavigate();
@@ -15,7 +16,11 @@ export default function CallbackPage() {
   const { setActive } = useWorkspaceStore();
 
   useEffect(() => {
+    // Read before anything else: the auth library may consume the URL.
+    const callbackError = readCallbackError(window.location.hash, window.location.search);
+
     async function completeSignIn() {
+      if (callbackError) throw callbackError;
       // Documented flow (see docs/API_REFERENCE.md "Google OAuth"): Supabase
       // redirects back here with ?code=..., which the backend exchanges for
       // a session via POST /auth/google/callback. That call also sets the
@@ -64,8 +69,15 @@ export default function CallbackPage() {
         if (memberships.length === 1) { setActive(memberships[0].workspace_id); nav('/app/dashboard'); return; }
         nav('/workspace/select');
       } catch { showToast.error('Failed to complete sign in.'); nav('/login'); }
-    }).catch(() => {
-      showToast.error('OAuth failed. Please try again.');
+    }).catch((err: unknown) => {
+      const e = err as { kind?: string; message?: string };
+      if (e?.kind === 'link_expired') {
+        // An e-mail link is single-use and short-lived: say so, and go where a new one can be requested.
+        showToast.error(e.message ?? 'That link has expired.');
+        nav('/signup/verify-email');
+        return;
+      }
+      showToast.error(e?.kind === 'cancelled' || e?.kind === 'other' ? (e.message as string) : 'We couldn’t complete your sign-in. Please try again.');
       nav('/login');
     });
   }, []);

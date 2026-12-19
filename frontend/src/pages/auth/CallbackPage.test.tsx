@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
-const { auth, sb } = vi.hoisted(() => ({
+const { auth, sb, toast } = vi.hoisted(() => ({
+  toast: { error: vi.fn(), success: vi.fn() },
   auth: { googleCallback: vi.fn(), establishSession: vi.fn(), register: vi.fn(), getMe: vi.fn() },
   sb: { getSession: vi.fn(), signOut: vi.fn() },
 }));
 vi.mock('@/services/auth.service', () => ({ authService: auth }));
+vi.mock('@/lib/toast', () => ({ default: toast, showToast: toast }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: sb } }));
 
 import CallbackPage from './CallbackPage';
@@ -132,5 +134,41 @@ describe('<CallbackPage /> session from the URL fragment (AUTH-02)', () => {
 
     expect(await screen.findByTestId('where')).toHaveTextContent('/login');
     expect(useAuthStore.getState().session).toBeNull();
+  });
+});
+
+describe('<CallbackPage /> when the link or sign-in failed (AUTH-15)', () => {
+  it('an expired or used e-mail link says so and goes to the resend page', async () => {
+    window.history.pushState({}, '', '/auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/signup/verify-email');
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/expired or was already used/i));
+    expect(auth.establishSession).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled Google sign-in says it was cancelled, not "OAuth failed"', async () => {
+    window.history.pushState({}, '', '/auth/callback?error=access_denied&error_description=The+user+denied+access');
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/cancelled/i));
+  });
+
+  it('no longer shows "OAuth failed" for a link problem', async () => {
+    window.history.pushState({}, '', '/auth/callback#error=access_denied&error_code=otp_expired');
+    renderCallback();
+    await screen.findByTestId('where');
+
+    expect(toast.error).not.toHaveBeenCalledWith(expect.stringMatching(/oauth/i));
+  });
+
+  it('a failure with no URL detail gets a generic message, not "OAuth failed"', async () => {
+    window.history.pushState({}, '', '/auth/callback#access_token=a&refresh_token=b');
+    sb.getSession.mockResolvedValue({ data: { session: null } });
+    renderCallback();
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/login');
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/couldn’t complete your sign-in/i));
   });
 });
