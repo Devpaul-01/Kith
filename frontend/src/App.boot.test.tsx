@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -82,5 +82,53 @@ describe('AppBootstrap — startup failures', () => {
     mount();
     expect(await screen.findByText('the app')).toBeInTheDocument();
     expect(getMe).not.toHaveBeenCalled();
+  });
+});
+
+// AUTH-04: a slow session restore must not bounce a signed-in user to /login
+describe('AppBootstrap — slow session restore', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('after 3s shows "still connecting" instead of rendering the app without a session, then continues when the server answers', async () => {
+    let resolveMe!: (v: unknown) => void;
+    getMe.mockReturnValue(new Promise((r) => { resolveMe = r; }));
+    mount();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/still connecting/i);
+    expect(screen.queryByText('the app')).not.toBeInTheDocument();
+    expect(useAuthStore.getState().session).toEqual(SESSION);
+
+    await act(async () => { resolveMe({ user: { id: 'u1' }, memberships: [] }); await vi.advanceTimersByTimeAsync(500); });
+
+    expect(screen.getByText('the app')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(useAuthStore.getState().dbUser?.id).toBe('u1');
+  });
+
+  it('restores through the refresh cookie (no token in memory) and still waits past 3s', async () => {
+    useAuthStore.setState({ session: null, hasSession: true });
+    let resolveRefresh!: (v: string | null) => void;
+    const refresh = vi.fn(() => new Promise<string | null>((r) => { resolveRefresh = r; }));
+    useAuthStore.setState({ refreshAccessToken: refresh });
+    getMe.mockResolvedValue({ user: { id: 'u1' }, memberships: [] });
+    mount();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(screen.getByRole('status')).toHaveTextContent(/still connecting/i);
+    expect(screen.queryByText('the app')).not.toBeInTheDocument();
+
+    await act(async () => { resolveRefresh('fresh'); await vi.advanceTimersByTimeAsync(500); });
+    expect(screen.getByText('the app')).toBeInTheDocument();
+  });
+
+  it('does not wait at all for a visitor with no session to restore', async () => {
+    useAuthStore.setState({ session: null, hasSession: false });
+    mount();
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
