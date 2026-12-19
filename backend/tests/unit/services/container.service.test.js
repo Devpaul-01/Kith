@@ -210,6 +210,25 @@ describe('services/container.service', () => {
     });
   });
 
+  describe('updateContainer — read-only archive and date range (EP-26, EP-21f)', () => {
+    it('refuses to edit an archived container and writes nothing', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'archived', enable_money: true }, error: null });
+
+      await expect(
+        containerService.updateContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { name: 'Rewritten history' }, actorCtx: ACTOR_CTX, baseCurrency: 'USD' })
+      ).rejects.toMatchObject({ statusCode: 422 });
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+    });
+
+    it('rejects a recurrence_end before the stored recurrence_start', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'active', recurrence_start: '2026-03-01' }, error: null });
+
+      await expect(
+        containerService.updateContainer({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, data: { recurrence_end: '2026-02-01' }, actorCtx: ACTOR_CTX, baseCurrency: 'USD' })
+      ).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
+
   describe('completeContainer', () => {
     it('rejects completing a non-active container', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, status: 'completed', name: 'X' }, error: null });

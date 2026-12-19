@@ -5,7 +5,7 @@
 // RPC, and all notification/audit orchestration.
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { NotFoundError, BusinessRuleError, ConflictError } = require('../utils/errors');
+const { NotFoundError, BusinessRuleError, ConflictError, ValidationError } = require('../utils/errors');
 const { generatePublicToken } = require('../utils/crypto');
 const { generateUploadUrl, resolveStoredFile, verifyUploadedFile } = require('./storage.service');
 const notification = require('./notification.service');
@@ -179,6 +179,16 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx, baseC
 
   if (fetchErr) throw new Error(fetchErr.message);
   if (!current) throw new NotFoundError('Container not found');
+
+  // EP-26: an archived container is a closed record; renaming it or changing its budget
+  // rewrites history. (Product decision: completed ones stay editable for outcome notes
+  // and photos.)
+  if (current.status === 'archived') throw new BusinessRuleError('Archived containers are read-only');
+
+  // EP-21(f): the end date may not precede the start date already stored on the pool.
+  if (data.recurrence_end && current.recurrence_start && String(data.recurrence_end).slice(0, 10) < String(current.recurrence_start).slice(0, 10)) {
+    throw new ValidationError('End date must be on or after the start date', 'recurrence_end');
+  }
 
   if (data.enable_money === false && current.enable_money === true) {
     // Fails loud (500) on a count-query error instead of silently
