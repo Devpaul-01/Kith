@@ -11,7 +11,7 @@ const context = { userId: req.user.id, member: req.member, workspace: req.worksp
 The registry includes all seven Tier 0 tools and all 28 Tier 1 tool names
 from the architecture, with the role restrictions and data limits documented
 below. Ranked task, ledger, dispute and group searches implement the
-[approved schema extension](SEARCH_SCHEMA_PROPOSAL.md).
+approved schema extension (`search_*_ranked` functions in `migrations/001_schema.sql`).
 Chat supports JSON replies, opt-in SSE streaming, and a
 [Tier 2/3/4 proposal flow with status receipts](PROPOSALS.md) for
 one selected notification or an exact bounded set of current unread
@@ -168,7 +168,7 @@ Fault cases inject reply/audit outages around otherwise real operations.
 Reviewed resolution now locks related eligibility and both target rows inside
 `resolve_dispute_reviewed_atomic`, compares exact approved snapshots and requires
 both transitions. Receipts use its dual projections, never a later post-read.
-The [approved hardening patch](DISPUTE_EXECUTION_SCHEMA_PROPOSAL.md) also gives
+The approved hardening patch also gives
 the ordinary resolver entry-first locking and a required ledger transition.
 These changes are implemented in the consolidated schema and service branch,
 **not deployed** to any existing database. The separate
