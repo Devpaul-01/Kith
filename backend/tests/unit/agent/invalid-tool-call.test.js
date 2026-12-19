@@ -88,11 +88,15 @@ describe('model-shaped tool call failures', () => {
     const id = first.at(-1).data.data.conversation_id;
 
     provider.chat.mockResolvedValueOnce(reply);
+    // A formatting mistake is returned to the model once; the model repeating it
+    // (under new call ids) ends the turn exactly as before.
+    provider.chat.mockResolvedValueOnce({ ...reply, toolCalls: reply.toolCalls.map((call) => ({ ...call, id: `${call.id}_retry` })) });
     const response = await post({ message: 'Do it', conversation_id: id });
     const events = parseEvents(response.text);
 
-    expect(events.map((event) => event.type)).toEqual(['turn_started', 'error']);
-    expect(events[1].data).toEqual({ error: ERROR });
+    // A repaired round discards its streamed text with a text_reset; nothing else may appear.
+    expect(events.map((event) => event.type).filter((type) => type !== 'text_reset')).toEqual(['turn_started', 'error']);
+    expect(events.find((event) => event.type === 'error').data).toEqual({ error: ERROR });
     expect(response.text).not.toContain(SECRET);
     expect(logger.warn).toHaveBeenCalledWith('Agent produced an invalid tool call', {
       requestId: expect.any(String), tool, issuePaths: paths ?? expect.any(Array),

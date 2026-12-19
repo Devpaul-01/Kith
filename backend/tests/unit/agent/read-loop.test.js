@@ -196,11 +196,58 @@ describe('agent read loop', () => {
     expect(dashboardService.getDashboardData).not.toHaveBeenCalled();
   });
 
-  it.each(['{', 'null', '[]', '{"workspace_id":"other-workspace"}', '{"isAdmin":true}', '{"approved":true}'])
-  ('rejects invalid tool arguments: %s', async (args) => {
-    const provider = scriptedProvider({ toolCalls: [{ ...tool(), arguments: args }] });
+  it.each(['{"workspace_id":"other-workspace"}', '{"isAdmin":true}', '{"approved":true}'])
+  ('fails closed at once when the model sends fields the tool does not offer: %s', async (args) => {
+    const provider = scriptedProvider({ toolCalls: [{ ...tool(), arguments: args }] }, { text: 'Should never be requested.' });
     await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
+    expect(provider.chat).toHaveBeenCalledTimes(1);
     expect(dashboardService.getDashboardData).not.toHaveBeenCalled();
+  });
+
+  it.each(['{', 'null', '[]'])('fails with the same error when the model repeats malformed arguments: %s', async (args) => {
+    const bad = () => ({ toolCalls: [{ ...tool(), arguments: args }] });
+    const provider = scriptedProvider(bad(), { toolCalls: [{ ...tool('get_dashboard', 'call_2'), arguments: args }] });
+    await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
+    expect(provider.chat).toHaveBeenCalledTimes(2);
+    expect(dashboardService.getDashboardData).not.toHaveBeenCalled();
+  });
+
+  it('returns malformed arguments to the model once and finishes when the retry is valid', async () => {
+    const provider = scriptedProvider(
+      { toolCalls: [{ ...tool('find_member', 'call_1'), arguments: '{"query":"a"}' }] },
+      { toolCalls: [tool('get_dashboard', 'call_2')] },
+      { text: 'Two members.' },
+    );
+    searchService.findMembers.mockResolvedValue([]);
+    await expect(run(provider)).resolves.toMatchObject({ text: 'Two members.', modelCalls: 3 });
+    expect(searchService.findMembers).not.toHaveBeenCalled();
+    const repairMessages = provider.chat.mock.calls[1][0].messages;
+    const toolMessage = repairMessages.filter(({ role }) => role === 'tool').pop();
+    expect(JSON.parse(toolMessage.content).data).toMatchObject({ status: 'invalid_arguments', tool: 'find_member' });
+    expect(provider.chat.mock.calls[1][0].tools.map(({ name }) => name)).toContain('get_dashboard');
+  });
+
+  it('tells the model which fields to fix without echoing the values it sent', async () => {
+    const provider = scriptedProvider(
+      { toolCalls: [{ ...tool('find_member', 'call_1'), arguments: '{"query":123}' }] },
+      { text: 'Done.' },
+    );
+    await run(provider);
+    const toolMessage = provider.chat.mock.calls[1][0].messages.filter(({ role }) => role === 'tool').pop();
+    const { data } = JSON.parse(toolMessage.content);
+    expect(data.issues.length).toBeGreaterThan(0);
+    expect(data.issues[0]).toEqual({ path: expect.any(String), problem: expect.any(String) });
+    expect(toolMessage.content).not.toContain('123');
+  });
+
+  it('allows at most two repairs per turn across different tools', async () => {
+    const provider = scriptedProvider(
+      { toolCalls: [{ ...tool('get_dashboard', 'call_1'), arguments: 'null' }] },
+      { toolCalls: [{ ...tool('find_member', 'call_2'), arguments: 'null' }] },
+      { toolCalls: [{ ...tool('find_container', 'call_3'), arguments: 'null' }] },
+    );
+    await expect(run(provider)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
+    expect(provider.chat).toHaveBeenCalledTimes(3);
   });
 
   it('rejects duplicate call IDs before executing a batch', async () => {

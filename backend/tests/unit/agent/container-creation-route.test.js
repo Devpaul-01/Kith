@@ -55,11 +55,11 @@ const {
 const { chunk, toolChunks, textChunks, sseResponse, parseEvents } = require('../../helpers/agent-stream');
 
 const path = `/v1/workspaces/${context().workspace.id}/agent`;
-const toolCall = (args = creationArguments(), name = 'create_container') => ({
-  id: 'creation_call_1', type: 'function', function: { name, arguments: JSON.stringify(args) },
+const toolCall = (args = creationArguments(), name = 'create_container', id = 'creation_call_1') => ({
+  id, type: 'function', function: { name, arguments: JSON.stringify(args) },
 });
-const completion = (args = creationArguments(), name = 'create_container') => new Response(JSON.stringify({
-  choices: [{ index: 0, finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [toolCall(args, name)] } }],
+const completion = (args = creationArguments(), name = 'create_container', id = 'creation_call_1') => new Response(JSON.stringify({
+  choices: [{ index: 0, finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [toolCall(args, name, id)] } }],
 }), { headers: { 'Content-Type': 'application/json' } });
 const textCompletion = (text) => new Response(JSON.stringify({
   choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: text } }],
@@ -292,6 +292,7 @@ describe('HTTP admin event container creation proposals', () => {
     'completed_at', 'deleted_at', 'force',
   ])('rejects model control of %s before loading creation context or issuing a card', async (field) => {
     fetchSpy.mockResolvedValueOnce(completion(creationArguments({ [field]: OTHER_ID })));
+    fetchSpy.mockResolvedValueOnce(completion(creationArguments({ [field]: OTHER_ID }), 'create_container', 'creation_call_2'));
     const response = await chat(undefined, { propose: false });
     expect(response.status).toBe(502);
     expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
@@ -307,6 +308,7 @@ describe('HTTP admin event container creation proposals', () => {
     { name: 'Dinner', event_type_category: 'unknown' },
   ])('rejects invalid requested creation details: %j', async (args) => {
     fetchSpy.mockResolvedValueOnce(completion(args));
+    fetchSpy.mockResolvedValueOnce(completion(args, 'create_container', 'creation_call_2'));
     const response = await chat(undefined, { propose: false });
     expect(response.status).toBe(502);
     expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');
@@ -325,6 +327,7 @@ describe('HTTP admin event container creation proposals', () => {
     ['unpaired high surrogate in name', { name: '\uD800Dinner' }],
   ])('rejects PostgreSQL-invalid metadata before issuing a card: %s', async (_label, overrides) => {
     fetchSpy.mockResolvedValueOnce(completion(creationArguments(overrides)));
+    fetchSpy.mockResolvedValueOnce(completion(creationArguments(overrides), 'create_container', 'creation_call_2'));
     const response = await chat(undefined, { propose: false });
     expect(response.status).toBe(502);
     expect(response.body.error.code).toBe('AGENT_INVALID_TOOL_CALL');

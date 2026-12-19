@@ -151,7 +151,7 @@ it.each([
   [{ reason: 'Valid\uD800reason' }], [{ reason: null }], [{}], [[]], [null],
 ])('rejects unsupported authority, confirmation or invalid reason arguments: %j', async (args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('raise_dispute', args)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('raise_dispute', args)] }, { toolCalls: [call('raise_dispute', args, 'call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });

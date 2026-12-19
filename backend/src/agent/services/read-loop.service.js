@@ -309,16 +309,52 @@ function invalidToolCall(trace, tool, issues = []) {
   return new AppError('The assistant produced an invalid request. Please try again.', 502, 'AGENT_INVALID_TOOL_CALL');
 }
 
-function parseToolArguments(trace, call, schema) {
+/** Non-throwing argument check; failures carry zod issues (or none for bad JSON). */
+function checkToolArguments(call, schema) {
   let args;
   try {
     args = JSON.parse(call.arguments);
   } catch {
-    throw invalidToolCall(trace, call.name);
+    return { ok: false, issues: [] };
   }
   const parsed = schema.safeParse(args);
-  if (!parsed.success) throw invalidToolCall(trace, call.name, parsed.error.issues);
-  return { args, parsed: parsed.data };
+  if (!parsed.success) return { ok: false, issues: parsed.error.issues };
+  return { ok: true, args, parsed: parsed.data };
+}
+
+/**
+ * Only formatting mistakes are worth a retry. A field the tool never offered
+ * (an id, an actor, a confirmation or an authority flag) is the model reaching
+ * for something it must not control, which is how prompt injection shows up,
+ * so that call fails closed exactly as before.
+ */
+const isRepairable = (issues) => !issues.some((issue) => issue.code === 'unrecognized_keys');
+
+const REPAIR_LIMITS = Object.freeze({ perTool: 1, perTurn: 2 });
+const short = (value) => String(value).slice(0, 40);
+
+/**
+ * Turn zod issues into hints the model can act on. Only field paths and
+ * schema-defined expectations are returned, never the values the model sent,
+ * since those can hold private text.
+ */
+function repairIssues(issues) {
+  if (issues.length === 0) return [{ path: '', problem: 'arguments must be a single valid JSON object' }];
+  return issues.slice(0, 8).map((issue) => {
+    let problem = 'is invalid';
+    if (issue.code === 'invalid_type') {
+      problem = issue.received === 'undefined' ? 'is required' : `must be of type ${short(issue.expected)}`;
+    } else if (issue.code === 'invalid_enum_value') {
+      problem = `must be one of: ${issue.options.slice(0, 20).map(short).join(', ')}`;
+    } else if (issue.code === 'too_small') {
+      problem = `is too small or too short (minimum ${short(issue.minimum)})`;
+    } else if (issue.code === 'too_big') {
+      problem = `is too large or too long (maximum ${short(issue.maximum)})`;
+    } else if (issue.code === 'invalid_string' && typeof issue.validation === 'string') {
+      problem = `must be a valid ${short(issue.validation)}`;
+    }
+    return { path: issue.path.map(short).join('.'), problem };
+  });
 }
 
 /**
@@ -714,6 +750,35 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       return result;
     }
 
+    // A malformed call is usually a one-off model formatting slip. Give the
+    // model a bounded chance to correct it instead of failing the whole turn.
+    const repairs = { total: 0, byTool: new Map() };
+    async function repairBatch(batchCalls, failures, assistantText) {
+      if (!failures.every(({ issues }) => isRepairable(issues))) return false;
+      const counts = new Map();
+      for (const { call } of failures) counts.set(call.name, (counts.get(call.name) || 0) + 1);
+      const allowed = repairs.total + failures.length <= REPAIR_LIMITS.perTurn
+        && [...counts].every(([name, count]) => (repairs.byTool.get(name) || 0) + count <= REPAIR_LIMITS.perTool);
+      if (!allowed) return false;
+      repairs.total += failures.length;
+      for (const [name, count] of counts) repairs.byTool.set(name, (repairs.byTool.get(name) || 0) + count);
+      logger.warn('Agent tool call returned for repair', {
+        requestId: trace.requestId,
+        tools: failures.map(({ call, issues }) => ({ tool: call.name, issuePaths: issues.map((issue) => issue.path.join('.')) })),
+      });
+      append(assistantToolMessage(batchCalls, assistantText));
+      if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
+      const failed = new Map(failures.map((failure) => [failure.call.id, failure]));
+      for (const call of batchCalls) {
+        const failure = failed.get(call.id);
+        append(toolResultMessage(call, failure
+          ? { status: 'invalid_arguments', tool: call.name, issues: repairIssues(failure.issues),
+            instruction: 'Nothing was run. Fix these arguments and call the tool again.' }
+          : { status: 'not_run', reason: 'Another call in the same response had invalid arguments. Call this tool again if you still need it.' }));
+      }
+      return true;
+    }
+
     // The bootstrap read is not announced: it runs before the first model
     // call, and opening the stream for it would turn pre-stream HTTP errors
     // (budget, provider configuration) into in-stream errors for stateless calls.
@@ -779,7 +844,12 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
           throw new AppError('The agent provider reused a tool call ID.', 502, 'AGENT_INVALID_RESPONSE');
         }
         seenIds.add(targetCall.id);
-        const { parsed: targetArgs } = parseToolArguments(trace, targetCall, selectTargetArgsSchema);
+        const targetCheck = checkToolArguments(targetCall, selectTargetArgsSchema);
+        if (!targetCheck.ok) {
+          if (await repairBatch(reply.toolCalls, [{ call: targetCall, issues: targetCheck.issues }], reply.text)) continue;
+          throw invalidToolCall(trace, targetCall.name, targetCheck.issues);
+        }
+        const targetArgs = targetCheck.parsed;
         append(assistantToolMessage(reply.toolCalls, reply.text));
         if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
         assertNotCancelled(signal);
@@ -832,6 +902,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       }
 
       // Validate the entire batch's identities and arguments before invoking any service.
+      const argumentFailures = [];
       const calls = reply.toolCalls.map((call) => {
         if (!allowedNames.has(call.name)) throw invalidToolCall(trace, call.name);
         if (seenIds.has(call.id)) {
@@ -840,9 +911,17 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         seenIds.add(call.id);
         const definition = available.find((tool) => tool.name === call.name);
         // Services receive the arguments as sent and apply their own parsing.
-        const { args } = parseToolArguments(trace, call, definition.parameterSchema);
-        return { ...call, args };
+        const checked = checkToolArguments(call, definition.parameterSchema);
+        if (!checked.ok) {
+          argumentFailures.push({ call, issues: checked.issues });
+          return null;
+        }
+        return { ...call, args: checked.args };
       });
+      if (argumentFailures.length > 0) {
+        if (await repairBatch(reply.toolCalls, argumentFailures, reply.text)) continue;
+        throw invalidToolCall(trace, argumentFailures[0].call.name, argumentFailures[0].issues);
+      }
 
       append(assistantToolMessage(reply.toolCalls, reply.text));
       if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });

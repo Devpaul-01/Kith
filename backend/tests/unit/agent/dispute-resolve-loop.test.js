@@ -181,7 +181,7 @@ it.each([
   [{ resolution_note: 'Valid\uD800resolution note' }], [{ resolution_note: null }], [{}], [[]], [null],
 ])('rejects IDs, financial changes, authority or invalid closing-note arguments: %j', async (args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('resolve_dispute', args)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('resolve_dispute', args)] }, { toolCalls: [call('resolve_dispute', args, 'resolution_call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });

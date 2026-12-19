@@ -151,11 +151,21 @@ it.each([
 
 describe('guardrails', () => {
   it.each([
-    ['an identifier', { purpose: 'update_task', task_id: TASK_ID }], ['an unknown purpose', { purpose: 'drop_table' }],
-    ['a one-character query', { purpose: 'update_task', query: 'a' }],
+    ['an identifier', { purpose: 'update_task', task_id: TASK_ID }],
   ])('rejects %s without searching', async (_label, args) => {
     const proposalSupport = support(async () => ({}));
     await expect(run(model({ toolCalls: [call(args)] }), proposalSupport)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
+    expect(proposalSupport.resolveTarget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown purpose', { purpose: 'drop_table' }],
+    ['a one-character query', { purpose: 'update_task', query: 'a' }],
+  ])('rejects %s without searching once the model has had one repair', async (_label, args) => {
+    const proposalSupport = support(async () => ({}));
+    const provider = model({ toolCalls: [call(args)] }, { toolCalls: [call(args, 'call_2')] });
+    await expect(run(provider, proposalSupport)).rejects.toMatchObject({ code: 'AGENT_INVALID_TOOL_CALL' });
+    expect(provider.chat).toHaveBeenCalledTimes(2);
     expect(proposalSupport.resolveTarget).not.toHaveBeenCalled();
   });
 

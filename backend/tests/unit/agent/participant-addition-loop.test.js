@@ -123,7 +123,7 @@ it.each([
   [{ money_enabled: 'true' }], [{ tasks_enabled: 1 }], [[]], [null],
 ])('rejects model-controlled fields or invalid tracking arguments: %j', async (args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('add_participants', args)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('add_participants', args)] }, { toolCalls: [call('add_participants', args, 'call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });

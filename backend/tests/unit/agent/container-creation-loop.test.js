@@ -138,7 +138,7 @@ it.each([
   ['date', { name: 'Picnic', event_date: 'next Monday' }], ['non-object arguments', []],
 ])('rejects invalid or model-controlled %s before requesting a creation card', async (_label, args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('create_container', args)] }), { proposalSupport: proposals })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
+  await expect(run(model({ toolCalls: [call('create_container', args)] }, { toolCalls: [call('create_container', args, 'call_2')] }), { proposalSupport: proposals })).rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(containers.createContainer).not.toHaveBeenCalled();
 });
@@ -310,7 +310,7 @@ describe('recurring pool creation', () => {
     ['event date', { event_date: '2099-02-01' }], ['past-looking bad date', { recurrence_start: 'last week' }],
   ])('rejects invalid pool arguments (%s) before requesting a card', async (_label, changes) => {
     const proposals = support();
-    await expect(run(model({ toolCalls: [poolCall(recurringArguments(changes))] }), { proposalSupport: proposals }))
+    await expect(run(model({ toolCalls: [poolCall(recurringArguments(changes))] }, { toolCalls: [{ ...poolCall(recurringArguments(changes)), id: 'call_2' }] }), { proposalSupport: proposals }))
       .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
     expect(proposals.create).not.toHaveBeenCalled();
     expect(containers.createContainer).not.toHaveBeenCalled();

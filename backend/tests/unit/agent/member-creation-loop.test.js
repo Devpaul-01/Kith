@@ -100,7 +100,7 @@ it.each([
   ['relative birth date', { display_name: 'Chika', date_of_birth: 'last April' }],
 ])('rejects %s before requesting a member creation card', async (_label, args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('create_member', args)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('create_member', args)] }, { toolCalls: [call('create_member', args, 'call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(members.createMember).not.toHaveBeenCalled();

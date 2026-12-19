@@ -197,7 +197,7 @@ it.each([
   ['force', { force: true }], ['non-object arguments', []],
 ])('rejects model control of %s before requesting a card', async (_label, args) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('confirm_ledger_entry', args)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('confirm_ledger_entry', args)] }, { toolCalls: [call('confirm_ledger_entry', args, 'call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
   expect(ledger.confirmEntry).not.toHaveBeenCalled();

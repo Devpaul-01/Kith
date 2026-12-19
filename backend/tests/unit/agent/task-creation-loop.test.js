@@ -161,7 +161,7 @@ it.each([
   [{ title: 'Buy groceries', due_date: '2026-12-24T00:00:00Z' }], [{ title: '  ' }], [{}], [[]], [null],
 ])('rejects controlled authority fields and invalid task details before issuing a card: %j', async (fields) => {
   const proposals = support();
-  await expect(run(model({ toolCalls: [call('create_task', fields)] }), { proposalSupport: proposals }))
+  await expect(run(model({ toolCalls: [call('create_task', fields)] }, { toolCalls: [call('create_task', fields, 'call_2')] }), { proposalSupport: proposals }))
     .rejects.toHaveProperty('code', 'AGENT_INVALID_TOOL_CALL');
   expect(proposals.create).not.toHaveBeenCalled();
 });
