@@ -44,9 +44,10 @@ export default function LoginPage() {
       setDbUser(d.user, d.memberships);
 
       if (!d.user) {
-        // This happens when email confirmation is ON and user hasn't verified email
-        // Or when there's an issue with the user profile
-        showToast.error('Unable to load profile. Please contact support.');
+        // The account exists but has no profile row (a sign-up that failed half way). The session
+        // is valid, so finish setup on the profile page instead of leaving the user stuck here.
+        // The pending invite is kept; the invite is resumed after setup completes sign-in.
+        nav('/register');
         return;
       }
 
