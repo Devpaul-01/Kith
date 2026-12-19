@@ -19,6 +19,9 @@ export const authService={
   resetPassword:(password:string)=>api.post('/v1/auth/reset-password',{password}).then(r=>r.data),
   changePassword:(p:{current_password:string;new_password:string})=>api.post('/v1/auth/change-password',p).then(r=>r.data),
   getGoogleUrl:(redirectTo?:string)=>{const p=redirectTo?`?redirect_to=${encodeURIComponent(redirectTo)}`:'';return api.get(`/v1/auth/google/url${p}`).then(r=>r.data);},
+  // Hands the refresh token from an e-mail-link / Google callback to the backend once, so it
+  // sets the httpOnly cookie. Returns a fresh access token (the refresh token is rotated).
+  establishSession:(refresh_token:string)=>api.post('/v1/auth/session',{refresh_token}).then(r=>r.data as {access_token:string;expires_in?:number}),
   googleCallback:(code:string)=>api.post('/v1/auth/google/callback',{code}).then(r=>r.data),
   register:(p?:{full_name?:string;country_of_residence?:string})=>api.post('/v1/auth/register',p??{}).then(r=>r.data),
   getMe:()=>api.get('/v1/auth/me').then(r=>r.data),
