@@ -19,7 +19,7 @@ Frontend work, uploads, Tier 5 and lower-priority expansion remain excluded.
   is not a CI run. The remaining integration/rate-limit suites were not run.
 - Real-model behavior, target database ranked-search definitions/indexes/ACLs
   and deployment correctness: **unverified**. No production data or paid calls.
-- The [approved resolution SQL patch](DISPUTE_EXECUTION_SCHEMA_PROPOSAL.md)
+- The approved resolution SQL patch
   is implemented in `migrations/001_schema.sql` and the reviewed service branch.
   It has **not been deployed** to an existing database. The real
   `dispute-resolution-atomic.test.js` race/rollback/ACL suite passed locally;
@@ -102,7 +102,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Dispute broadening to recurring-cycle entries (approved schema patch applied).
 - [ ] Dispute broadening to proxy-owned entries: needs a product rule for the disputing party; excluded.
 - [x] Tier 4 `set_target` (base-currency base target via `set_contributor_target_atomic`; certified previous/new rows; `container.target_set` audit; no schema change; never claims existing cycle targets changed).
-- [x] Tier 4 `override_cycle` (pause/skip/adjust on an existing cycle via the new `apply_cycle_override_atomic` RPC ([patch](OVERRIDE_CYCLE_SCHEMA_PROPOSAL.md), approved, **not deployed**); certified override/cycle/target rows; `cycle.override_applied` audit; RPC integration suite written but not run).
+- [x] Tier 4 `override_cycle` (pause/skip/adjust on an existing cycle via the new `apply_cycle_override_atomic` RPC (approved, **not deployed**); certified override/cycle/target rows; `cycle.override_applied` audit; RPC integration suite written but not run).
 - [x] Tier 4 `override_task_status` (reviewed transition with cleared stale completion/confirmation fields; single conditional update; `task.status_overridden` audit; no schema change).
 - [x] Tier 4 `complete_container` (reviewed completion with server-counted effects; single conditional update; `container.completed` audit; best-effort milestone and notification with an honest receipt; no files; no schema change).
 - [x] Tier 4 `delete_container` (reviewed soft delete with paid-entry restriction re-checked at execution; single conditional update; `container.deleted` audit; everything preserved; no schema change; check/write race documented).
@@ -120,7 +120,7 @@ spoken/chat “confirm” do not grant selection or approval.
 - [ ] Other money/target/destructive transactional checks beyond disputes.
   Include ordinary HTTP/job writers in lock/race tests.
 - [x] Reviewed dispute **raise** transactional hardening implemented in the
-  schema and service ([patch](DISPUTE_RAISE_SCHEMA_PROPOSAL.md)); local real-stack
+  schema and service; local real-stack
   integration passed. CI and target deployment remain pending.
 - [x] Separate read-only `viewed_container_id` context; never action selection.
 - [ ] Service-calculated monthly summaries after date/timezone/status semantics
