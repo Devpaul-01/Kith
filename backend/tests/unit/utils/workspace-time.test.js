@@ -29,4 +29,16 @@ describe('utils/workspace-time', () => {
     expect(addMonths('2026-01-01', 1)).toBe('2026-02-01');
     expect(addYears('2026-01-01', 1)).toBe('2027-01-01');
   });
+
+  it('addMonthsAnchored clamps to month end and returns to the anchor day (EP-23)', () => {
+    const { addMonthsAnchored } = require('../../../src/utils/workspace-time');
+    expect(addMonthsAnchored('2026-01-31', 1, 31)).toBe('2026-02-28');
+    expect(addMonthsAnchored('2028-01-31', 1, 31)).toBe('2028-02-29');
+    expect(addMonthsAnchored('2026-02-28', 1, 31)).toBe('2026-03-31');
+    expect(addMonthsAnchored('2026-11-30', 3, 30)).toBe('2027-02-28');
+    expect(addMonthsAnchored('2026-12-15', 1, 15)).toBe('2027-01-15');
+    expect(addMonthsAnchored('2028-02-29', 12, 29)).toBe('2029-02-28');
+    // January -> previous-year arithmetic
+    expect(addMonthsAnchored('2026-01-10', -1, 10)).toBe('2025-12-10');
+  });
 });

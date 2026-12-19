@@ -72,6 +72,56 @@ describe('services/cycle_generation.service — generateCycles', () => {
     expect(upsertCall.args[0].cycle_start).toBe('2026-02-01');
   });
 
+  const cycleUpserts = () => mockSupabaseInstance.getCalls()
+    .filter((c) => c.method === 'upsert' && c.args[0]?.container_id === CONTAINER_ID && c.args[0]?.cycle_number)
+    .map((c) => c.args[0]);
+
+  async function generate(container, lastCycle = null, months = 6) {
+    mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1', ...container }, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: lastCycle, error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+    await generateCycles({ container_id: CONTAINER_ID, generate_months_ahead: months });
+    return cycleUpserts();
+  }
+
+  // EP-23: Jan 31 + 1 month used to overflow to Mar 3, and the drift never recovered.
+  it('EP-23: a monthly pool started on the 31st keeps month-end boundaries without drifting', async () => {
+    jest.setSystemTime(new Date('2026-01-31T00:00:00Z'));
+    const cycles = await generate({ recurrence_cadence: 'monthly', recurrence_start: '2026-01-31' }, null, 4);
+
+    expect(cycles.slice(0, 4).map((c) => [c.cycle_start, c.cycle_end])).toEqual([
+      ['2026-01-31', '2026-02-27'],
+      ['2026-02-28', '2026-03-30'],
+      ['2026-03-31', '2026-04-29'],
+      ['2026-04-30', '2026-05-30'],
+    ]);
+    // consecutive cycles never overlap and never leave a gap
+    cycles.slice(1).forEach((c, i) => {
+      const prevEnd = new Date(`${cycles[i].cycle_end}T00:00:00Z`).getTime();
+      expect(new Date(`${c.cycle_start}T00:00:00Z`).getTime() - prevEnd).toBe(86400000);
+    });
+  });
+
+  it('EP-23: quarterly and yearly cadences anchor on the start day too (Feb 29)', async () => {
+    jest.setSystemTime(new Date('2028-02-29T00:00:00Z'));
+    const q = await generate({ recurrence_cadence: 'quarterly', recurrence_start: '2027-11-30' }, null, 9);
+    expect(q.map((c) => c.cycle_start).slice(0, 3)).toEqual(['2027-11-30', '2028-02-29', '2028-05-30']);
+
+    mockSupabaseInstance.reset();
+    const y = await generate({ recurrence_cadence: 'yearly', recurrence_start: '2028-02-29' }, null, 36);
+    expect(y.map((c) => c.cycle_start).slice(0, 2)).toEqual(['2028-02-29', '2029-02-28']);
+  });
+
+  // EP-22: a far-past start must not make one run write thousands of cycles.
+  it('EP-22: one run is capped, and continues from the last stored cycle next time', async () => {
+    jest.setSystemTime(new Date('2026-01-15T00:00:00Z'));
+    const cycles = await generate({ recurrence_cadence: 'weekly', recurrence_start: '1990-01-01' }, null, 3);
+    expect(cycles).toHaveLength(520);
+    expect(cycles[0].cycle_number).toBe(1);
+    expect(cycles[519].cycle_number).toBe(520);
+  });
+
   it('recurrence_end earlier than the default cutoff stops generation there', async () => {
     mockSupabaseInstance.mockNextResponse({
       data: { id: CONTAINER_ID, recurrence_cadence: 'monthly', recurrence_start: '2026-01-01', recurrence_end: '2026-01-31', created_by: 'admin-1' },

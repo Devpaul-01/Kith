@@ -6,7 +6,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
-const { todayInZone, addDays, addMonths, addYears, getWorkspaceTimezone } = require('../utils/workspace-time');
+const { todayInZone, addDays, addMonths, addMonthsAnchored, getWorkspaceTimezone } = require('../utils/workspace-time');
 
 // EP-05/06: member-level overrides for one (cycle_start, member). The LATEST one wins
 // (an "adjust" after a "skip" un-skips; a second "adjust" replaces the first), matching
@@ -20,6 +20,12 @@ function latestMemberOverrides(overrides) {
     .forEach(({ o }) => latest.set(`${o.cycle_start}:${o.member_id}`, o));
   return latest;
 }
+
+// EP-22: one run never writes more than this many cycles (about 10 years of weekly
+// cycles), so a pool with a far-past start cannot hold a worker for minutes. Whatever
+// is left is picked up by the next run (the daily maintenance job continues from the
+// last stored cycle).
+const MAX_CYCLES_PER_RUN = 520;
 
 async function generateCycles({ container_id, generate_months_ahead = 3 }) {
   logger.info('Generating cycles', { container_id, generate_months_ahead });
@@ -88,16 +94,25 @@ async function generateCycles({ container_id, generate_months_ahead = 3 }) {
     .eq('container_id', container_id)
     .eq('money_enabled', true);
 
+  // Month-based cadences keep the day-of-month of the pool's start date (EP-23).
+  const anchorDay = Number(String(container.recurrence_start).slice(8, 10)) || undefined;
+  let generated = 0;
+
   while (nextStart <= cutoffDate) {
+    if (generated >= MAX_CYCLES_PER_RUN) {
+      logger.warn('Cycle generation hit the per-run cap; the rest continues on the next run', { container_id, cap: MAX_CYCLES_PER_RUN });
+      break;
+    }
+    generated++;
     let cycleEnd;
 
     switch (container.recurrence_cadence) {
       case 'weekly':    cycleEnd = addDays(nextStart, 6); break;
-      case 'monthly':   cycleEnd = addDays(addMonths(nextStart, 1), -1); break;
-      case 'quarterly': cycleEnd = addDays(addMonths(nextStart, 3), -1); break;
-      case 'yearly':    cycleEnd = addDays(addYears(nextStart, 1), -1); break;
+      case 'monthly':   cycleEnd = addDays(addMonthsAnchored(nextStart, 1, anchorDay), -1); break;
+      case 'quarterly': cycleEnd = addDays(addMonthsAnchored(nextStart, 3, anchorDay), -1); break;
+      case 'yearly':    cycleEnd = addDays(addMonthsAnchored(nextStart, 12, anchorDay), -1); break;
       case 'custom':    cycleEnd = addDays(nextStart, (container.recurrence_days || 30) - 1); break;
-      default:          cycleEnd = addDays(addMonths(nextStart, 1), -1);
+      default:          cycleEnd = addDays(addMonthsAnchored(nextStart, 1, anchorDay), -1);
     }
 
     const cycleStartStr = nextStart;

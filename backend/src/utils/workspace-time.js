@@ -47,6 +47,22 @@ function addMonths(dateStr, months) {
   return fromDate(d);
 }
 
+/**
+ * Calendar months that keep an ANCHOR day-of-month and clamp to the end of short
+ * months (Jan 31 + 1 month -> Feb 28/29, then + 1 more -> Mar 31), instead of
+ * overflowing into the next month like addMonths does (EP-23). Chaining cycle
+ * boundaries with plain addMonths drifted a monthly pool started on the 31st to
+ * the 3rd, then the 3rd forever.
+ */
+function addMonthsAnchored(dateStr, months, anchorDay) {
+  const d = toDate(dateStr);
+  const total = d.getUTCFullYear() * 12 + d.getUTCMonth() + months;
+  const year = Math.floor(total / 12);
+  const month = ((total % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return fromDate(new Date(Date.UTC(year, month, Math.min(anchorDay || d.getUTCDate(), lastDay))));
+}
+
 function addYears(dateStr, years) {
   const d = toDate(dateStr);
   d.setUTCFullYear(d.getUTCFullYear() + years);
@@ -64,4 +80,4 @@ async function getWorkspaceTimezone(workspaceId) {
   return isValidTimeZone(data?.timezone) ? data.timezone : DEFAULT_TIMEZONE;
 }
 
-module.exports = { DEFAULT_TIMEZONE, isValidTimeZone, todayInZone, addDays, addMonths, addYears, getWorkspaceTimezone };
+module.exports = { DEFAULT_TIMEZONE, isValidTimeZone, todayInZone, addDays, addMonths, addMonthsAnchored, addYears, getWorkspaceTimezone };
