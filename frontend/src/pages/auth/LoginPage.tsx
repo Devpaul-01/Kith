@@ -9,10 +9,9 @@ import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import showToast from '@/lib/toast';
-import { getErrorMessage } from '@/utils/errors';
+import { getErrorMessage, parseApiError } from '@/utils/errors';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { ApiError } from '@/types/api';
 import type { User, Membership } from '@/types/models';
 import { authService } from '@/services/auth.service';
 import { takePendingInvitePath } from '@/utils/pendingInvite';
@@ -61,7 +60,9 @@ export default function LoginPage() {
       nav('/workspace/select');
     },
     onError: (e: unknown, variables: Form) => {
-      const err = e as ApiError;
+      // The error that reaches here is the raw AxiosError: status and message live under
+      // response, so read them through parseApiError (reading err.status directly never matched).
+      const err = parseApiError(e);
       if (err.status === 422 && err.message.toLowerCase().includes('verify')) { setUnverifiedEmail(variables.email); setShowVerifyBanner(true); return; }
       showToast.error(getErrorMessage(e));
     },
