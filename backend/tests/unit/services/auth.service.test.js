@@ -6,6 +6,7 @@ jest.mock('../../../src/config/supabase', () => {
     supabaseAdmin: instance.client,
     supabase: instance.client,
     supabaseAuth: instance.client,
+    createStatelessAuthClient: jest.fn(() => instance.client),
     __mockInstance: instance,
   };
 });
@@ -23,6 +24,7 @@ const {
 } = require('../../../src/utils/errors');
 const { mintTestJWT } = require('../../helpers/authHelper');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
+const { createStatelessAuthClient } = require('../../../src/config/supabase');
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -244,6 +246,18 @@ describe('services/auth.service', () => {
       await expect(authService.refreshToken({ refresh_token: 'rt' })).rejects.toMatchObject({
         statusCode: 503, code: 'SERVICE_UNAVAILABLE',
       });
+    });
+
+    // AUTH-23: refreshes must not queue behind one shared client.
+    it('uses a fresh stateless auth client for every refresh', async () => {
+      const ok = { data: { session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } }, error: null };
+      mockSupabaseInstance.client.auth.refreshSession.mockResolvedValue(ok);
+      createStatelessAuthClient.mockClear();
+
+      await authService.refreshToken({ refresh_token: 'a' });
+      await authService.refreshToken({ refresh_token: 'b' });
+
+      expect(createStatelessAuthClient).toHaveBeenCalledTimes(2);
     });
 
     it('success returns new tokens', async () => {

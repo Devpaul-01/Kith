@@ -6,7 +6,7 @@
 // cookie, which stays in the controller since it's an HTTP-transport
 // concern, not a business rule).
 
-const { supabaseAdmin, supabaseAuth } = require('../config/supabase');
+const { supabaseAdmin, supabaseAuth, createStatelessAuthClient } = require('../config/supabase');
 const {
   AppError, ValidationError, UnauthorizedError, ForbiddenError, ConflictError, BusinessRuleError, NotFoundError,
 } = require('../utils/errors');
@@ -216,7 +216,10 @@ async function refreshToken({ refresh_token }) {
     throw new UnauthorizedError('No refresh token provided');
   }
 
-  const client = getAuthClient();
+  // A client per call (see createStatelessAuthClient): the shared one queues
+  // every user's refresh behind whichever call is slowest.
+  getAuthClient(); // keeps the "auth is not configured" 503 for a missing anon key
+  const client = createStatelessAuthClient();
   const { data: refreshData, error } = await client.auth.refreshSession({ refresh_token });
 
   // Only a rejected token ends the session (401). A provider outage or rate
