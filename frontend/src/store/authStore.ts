@@ -4,6 +4,14 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Membership } from '@/types/models';
 import { classifyBootError } from '@/pwa/bootError';
+import { queryClient } from '@/lib/queryClient';
+
+// Everything react-query has cached belongs to whoever was signed in. Left in place, the next
+// person to sign in on this browser sees it (notifications and workspaces share one cache key
+// for every user) until their own requests finish.
+function dropCachedServerData() {
+  queryClient.clear();
+}
 
 let refreshInFlight: Promise<string | null> | null = null;
 
@@ -42,7 +50,10 @@ export const useAuthStore = create<AuthState>()(
       setDbUser: (dbUser, memberships) => 
         set({ dbUser, memberships }),
       
-      clear: () => set({ session: null, hasSession: false, dbUser: null, memberships: [] }),
+      clear: () => {
+        set({ session: null, hasSession: false, dbUser: null, memberships: [] });
+        dropCachedServerData();
+      },
       
       // Exchanges the httpOnly refresh cookie for a new access token.
       // Resolves to the new token, or null if it could not be refreshed. Only a
@@ -102,6 +113,7 @@ if (typeof window !== 'undefined') {
     }
     if (stillSignedIn) return;
     useAuthStore.setState({ session: null, hasSession: false, dbUser: null, memberships: [] });
+    dropCachedServerData();
     window.location.href = '/login?reason=signed_out';
   });
 }
