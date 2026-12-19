@@ -29,6 +29,23 @@ describe('validators/auth.validator', () => {
       expect(() => signupSchema.parse(validSignup)).not.toThrow();
     });
 
+    // AUTH-28
+    it('rejects a full name made only of spaces', () => {
+      expect(() => signupSchema.parse({ ...validSignup, full_name: '     ' })).toThrow(ZodError);
+    });
+
+    it('trims surrounding spaces from the name and country before checking length', () => {
+      const parsed = signupSchema.parse({ ...validSignup, full_name: '  Bob Smith  ', country_of_residence: ' US ' });
+      expect(parsed.full_name).toBe('Bob Smith');
+      expect(parsed.country_of_residence).toBe('US');
+      expect(() => signupSchema.parse({ ...validSignup, full_name: ' a ' })).toThrow(ZodError);
+    });
+
+    it('rejects a whitespace-only name on profile update and register too', () => {
+      expect(() => updateProfileSchema.parse({ full_name: '   ' })).toThrow(ZodError);
+      expect(() => registerSchema.parse({ full_name: '   ' })).toThrow(ZodError);
+    });
+
     it('rejects a password with no uppercase letter', () => {
       expect(() => signupSchema.parse({ ...validSignup, password: 'alllowercase1' })).toThrow(ZodError);
     });

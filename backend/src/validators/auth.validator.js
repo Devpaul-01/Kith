@@ -15,8 +15,8 @@ const signupSchema = z.object({
     .max(72, 'Password too long')
     .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
     .regex(/[0-9]/, 'Password must contain at least one number'),
-  full_name: z.string().min(2, 'Name must be at least 2 characters').max(100),
-  country_of_residence: z.string().min(2).max(100),
+  full_name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  country_of_residence: z.string().trim().min(2).max(100),
 });
 
 // ── Login (email + password) ─────────────────────────────────────
@@ -29,8 +29,8 @@ const loginSchema = z.object({
 // full_name is optional here because Google OAuth users auto-populate
 // it from their Google profile. Email/password users have it from signup.
 const registerSchema = z.object({
-  full_name: z.string().min(2).max(100).optional(),
-  country_of_residence: z.string().min(2).max(100).optional(),
+  full_name: z.string().trim().min(2).max(100).optional(),
+  country_of_residence: z.string().trim().min(2).max(100).optional(),
 });
 
 // ── Forgot password ───────────────────────────────────────────────
@@ -67,7 +67,7 @@ const changePasswordSchema = z.object({
 // ── Profile update ────────────────────────────────────────────────
 
 const updateProfileSchema = z.object({
-  full_name: z.string().min(2).max(100).optional(),
+  full_name: z.string().trim().min(2).max(100).optional(),
   bio: z.string().max(500).optional(),
   country_of_residence: z.string().max(100).optional(),
   timezone: z.string().max(100).optional(),
