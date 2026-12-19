@@ -436,4 +436,20 @@ describe('validators/ledger.validator', () => {
       expect(result.milestone_type).toBeUndefined();
     });
   });
+
+  // EP-21(h): set-target and add-participant targets follow the same money bounds as the ledger.
+  describe('EP-21(h) target amounts', () => {
+    const { setTargetSchema, addParticipantsSchema, cycleOverrideSchema } = require('../../../src/validators/ledger.validator');
+    it('rejects sub-cent and overflowing targets, accepts normal ones', () => {
+      expect(setTargetSchema.safeParse({ amount: 0.001 }).success).toBe(false);
+      expect(setTargetSchema.safeParse({ amount: 1e15 }).success).toBe(false);
+      expect(setTargetSchema.safeParse({ amount: 25.5 }).success).toBe(true);
+      expect(cycleOverrideSchema.safeParse({ override_type: 'adjust_target', member_id: '11111111-1111-4111-8111-111111111111', new_target: 1e15 }).success).toBe(false);
+      expect(addParticipantsSchema.safeParse({ participants: [{ workspace_member_id: '11111111-1111-4111-8111-111111111111', target: { amount: 0.001 } }] }).success).toBe(false);
+    });
+    it('rejects an out-of-range due date', () => {
+      expect(setTargetSchema.safeParse({ amount: 10, due_date: '0000-01-01' }).success).toBe(false);
+      expect(setTargetSchema.safeParse({ amount: 10, due_date: '2026-03-01' }).success).toBe(true);
+    });
+  });
 });

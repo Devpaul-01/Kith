@@ -395,5 +395,58 @@ describe('workspace timezone (RISK-004)', () => {
     expect(JSON.stringify(r.error.issues)).toMatch(/valid timezone/i);
     expect(updateWorkspaceSchema.safeParse({ timezone: '' }).success).toBe(false);
   });
-});
 
+  // ── EP-21: inputs the database cannot store must be readable 400s ─────────────
+  describe('EP-21 input bounds', () => {
+    const ev = (over) => ({ container_type: 'event', enable_money: true, ...over });
+    const pool = (over) => ({ container_type: 'recurring', recurrence_cadence: 'weekly', recurrence_start: '2026-01-01', ...over });
+    const bad = (schema, payload) => schema.safeParse(payload).success === false;
+
+    it('(a) a whitespace-only name is rejected and names are stored trimmed', () => {
+      expect(bad(createContainerSchema, ev({ name: '     ' }))).toBe(true);
+      expect(bad(updateContainerSchema, { name: '   ' })).toBe(true);
+      expect(createContainerSchema.parse(ev({ name: '  Reunion  ' })).name).toBe('Reunion');
+    });
+
+    it('(b) a sub-cent budget is rejected, not stored as 0.00', () => {
+      expect(bad(createContainerSchema, ev({ name: 'Trip', budget_target: 0.001 }))).toBe(true);
+      expect(bad(createContainerSchema, ev({ name: 'Trip', budget_target: 10.555 }))).toBe(true);
+      expect(createContainerSchema.safeParse(ev({ name: 'Trip', budget_target: 10.5 })).success).toBe(true);
+      expect(createContainerSchema.safeParse(ev({ name: 'Trip', budget_target: 0.01 })).success).toBe(true);
+    });
+
+    it('(c) a budget that overflows numeric(15,2) is rejected', () => {
+      expect(bad(createContainerSchema, ev({ name: 'Trip', budget_target: 1e15 }))).toBe(true);
+      expect(bad(updateContainerSchema, { budget_target: 1e15 })).toBe(true);
+      expect(createContainerSchema.safeParse(ev({ name: 'Trip', budget_target: 999999999999.99 })).success).toBe(true);
+    });
+
+    it('(d) a NUL character in any text field is rejected', () => {
+      expect(bad(createContainerSchema, ev({ name: 'ab\u0000cd' }))).toBe(true);
+      expect(bad(createContainerSchema, ev({ name: 'ok name', description: 'x\u0000y' }))).toBe(true);
+      expect(bad(completeContainerSchema, { outcome_details: 'a\u0000b' })).toBe(true);
+      expect(bad(createMemberSchema, { display_name: 'a\u0000b' })).toBe(true);
+    });
+
+    it('(e) an impossible event_date such as year 0000 is rejected', () => {
+      expect(bad(createContainerSchema, ev({ name: 'Trip', event_date: '0000-01-01' }))).toBe(true);
+      expect(bad(createContainerSchema, ev({ name: 'Trip', event_date: '9999-12-31' }))).toBe(true);
+      expect(createContainerSchema.safeParse(ev({ name: 'Trip', event_date: '2026-06-01' })).success).toBe(true);
+    });
+
+    it('(f) a recurrence_end before recurrence_start is rejected on create and on convert', () => {
+      const r = createContainerSchema.safeParse(pool({ name: 'Dues', recurrence_end: '2025-12-31' }));
+      expect(r.success).toBe(false);
+      expect(JSON.stringify(r.error.issues)).toMatch(/on or after the start date/);
+      expect(createContainerSchema.safeParse(pool({ name: 'Dues', recurrence_end: '2026-01-01' })).success).toBe(true);
+      expect(bad(convertToRecurringSchema, { recurrence_cadence: 'monthly', recurrence_start: '2026-02-01', recurrence_end: '2026-01-01' })).toBe(true);
+    });
+
+    it('(g) recurrence_days must be a whole number of days, at most 366', () => {
+      expect(bad(createContainerSchema, pool({ name: 'Dues', recurrence_cadence: 'custom', recurrence_days: 1e12 }))).toBe(true);
+      expect(bad(createContainerSchema, pool({ name: 'Dues', recurrence_cadence: 'custom', recurrence_days: 2.5 }))).toBe(true);
+      expect(bad(convertToRecurringSchema, { recurrence_cadence: 'custom', recurrence_days: 400, recurrence_start: '2026-01-01' })).toBe(true);
+      expect(createContainerSchema.safeParse(pool({ name: 'Dues', recurrence_cadence: 'custom', recurrence_days: 14 })).success).toBe(true);
+    });
+  });
+});

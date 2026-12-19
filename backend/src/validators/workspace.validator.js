@@ -2,12 +2,16 @@
 const { z } = require('zod');
 const { SUPPORTED_CURRENCIES } = require('./auth.validator');
 const { ALLOWED_TYPES, MAX_SIZES } = require('../constants/file-types');
+const { moneyAmount, requiredName, freeText, calendarDate } = require('./common.validator');
 
 // ── Workspace ──────────────────────────────────────────────────────
 
 const FAMILY_TYPES = ['nuclear','extended','blended','community','association','other'];
 
 const RECURRENCE_CADENCES = ['monthly', 'weekly', 'quarterly', 'yearly', 'custom'];
+
+// A custom cadence repeats every N days; a year is the longest period that makes sense.
+const RECURRENCE_DAYS = z.number().int('Days must be a whole number').min(1).max(366, 'Days must be 366 or fewer');
 
 const { isValidTimeZone } = require('../utils/workspace-time');
 
@@ -17,7 +21,7 @@ const timezoneSchema = z.string().max(64).refine(isValidTimeZone, 'Choose a vali
 
 const createWorkspaceSchema = z.object({
   timezone:      timezoneSchema.optional(),
-  name:          z.string().min(2).max(80),
+  name:          requiredName(2, 80),
   base_currency: z.enum(SUPPORTED_CURRENCIES),
   family_type:   z.enum(FAMILY_TYPES).optional().default('extended'),
   description:   z.string().max(500).optional(),
@@ -25,7 +29,7 @@ const createWorkspaceSchema = z.object({
 
 const updateWorkspaceSchema = z.object({
   timezone:      timezoneSchema.optional(),
-  name:          z.string().min(2).max(80).optional(),
+  name:          requiredName(2, 80).optional(),
   base_currency: z.enum(SUPPORTED_CURRENCIES).optional(),
   family_type:   z.enum(FAMILY_TYPES).optional(),
   description:   z.string().max(500).optional().nullable(),
@@ -63,7 +67,7 @@ const announceSchema = z.object({
 // ── Member ─────────────────────────────────────────────────────────
 
 const createMemberSchema = z.object({
-  display_name:          z.string().min(2).max(80),
+  display_name:          requiredName(2, 80, 'Name'),
   is_proxy:              z.boolean().default(false),
   proxy_managed_by:      z.string().uuid().optional().nullable(),
   role:                  z.enum(['admin', 'member']).optional().default('member'),
@@ -77,7 +81,7 @@ const createMemberSchema = z.object({
 });
 
 const updateMemberSchema = z.object({
-  display_name:          z.string().min(2).max(80).optional(),
+  display_name:          requiredName(2, 80, 'Name').optional(),
   relationship_to_head:  z.string().max(100).optional().nullable(),
   relationship_category: z
     .enum(['blood', 'marriage', 'in_law', 'friend', 'other'])
@@ -95,13 +99,13 @@ const updateMemberSchema = z.object({
 // ── Group ──────────────────────────────────────────────────────────
 
 const createGroupSchema = z.object({
-  name:        z.string().min(1).max(80),
-  description: z.string().max(300).optional(),
+  name:        requiredName(1, 80),
+  description: freeText(300).optional(),
   member_ids:  z.array(z.string().uuid()).optional().default([]),
 });
 
 const updateGroupSchema = z.object({
-  name:        z.string().min(1).max(80).optional(),
+  name:        requiredName(1, 80).optional(),
   description: z.string().max(300).optional().nullable(),
 });
 
@@ -113,27 +117,27 @@ const addGroupMembersSchema = z.object({
 
 const createContainerSchema = z
   .object({
-    name:                z.string().min(2).max(100),
-    subtitle:            z.string().max(200).optional(),
-    description:         z.string().max(2000).optional(),
+    name:                requiredName(2, 100),
+    subtitle:            freeText(200).optional(),
+    description:         freeText(2000).optional(),
     container_type:      z.enum(['event', 'recurring']),
     enable_money:        z.boolean().default(false),
     enable_tasks:        z.boolean().default(false),
     // Event
-    event_date:          z.string().date().optional().nullable(),
-    event_type: z.string().max(80).optional().nullable(),
+    event_date:          calendarDate.optional().nullable(),
+    event_type: freeText(80).optional().nullable(),
     event_type_category: z
       .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
       .optional()
       .default('other'),
     // Recurring — accepts null, matching how the frontend serializes "unused"
     recurrence_cadence:  z.enum(RECURRENCE_CADENCES).optional().nullable(),
-    recurrence_days:     z.number().int().min(1).optional().nullable(),
-    recurrence_start:    z.string().date().optional().nullable(),
-    recurrence_end:      z.string().date().optional().nullable(),
+    recurrence_days:     RECURRENCE_DAYS.optional().nullable(),
+    recurrence_start:    calendarDate.optional().nullable(),
+    recurrence_end:      calendarDate.optional().nullable(),
     carry_forward_unpaid: z.boolean().optional().default(false),
     // Money
-    budget_target:       z.number().positive().optional().nullable(),
+    budget_target:       moneyAmount.optional().nullable(),
     budget_currency:     z.string().min(3).max(5).optional().nullable(),
   })
   .superRefine((data, ctx) => {
@@ -145,25 +149,28 @@ const createContainerSchema = z
         ctx.addIssue({ path: ['recurrence_start'], message: 'Required for recurring containers', code: 'custom' });
       }
     }
+    if (data.recurrence_start && data.recurrence_end && data.recurrence_end < data.recurrence_start) {
+      ctx.addIssue({ path: ['recurrence_end'], message: 'End date must be on or after the start date', code: 'custom' });
+    }
     if (data.enable_money === false && data.budget_target != null) {
       ctx.addIssue({ path: ['budget_target'], message: 'budget_target requires enable_money=true', code: 'custom' });
     }
   });
 
 const updateContainerSchema = z.object({
-  name:                z.string().min(2).max(100).optional(),
-  subtitle:            z.string().max(200).optional().nullable(),
-  description:         z.string().max(2000).optional().nullable(),
-  event_date:          z.string().date().optional().nullable(),
-  event_type:          z.string().max(80).optional().nullable(),
+  name:                requiredName(2, 100).optional(),
+  subtitle:            freeText(200).optional().nullable(),
+  description:         freeText(2000).optional().nullable(),
+  event_date:          calendarDate.optional().nullable(),
+  event_type:          freeText(80).optional().nullable(),
   event_type_category: z
     .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
     .optional(),
-  budget_target:        z.number().positive().optional().nullable(),
+  budget_target:        moneyAmount.optional().nullable(),
   budget_currency:      z.string().min(3).max(5).optional().nullable(),
   public_show_names:    z.boolean().optional(),
   carry_forward_unpaid: z.boolean().optional(),
-  recurrence_end:       z.string().date().optional().nullable(),
+  recurrence_end:       calendarDate.optional().nullable(),
   enable_tasks:         z.boolean().optional(),
   enable_money:         z.boolean().optional(),
   // Only the storage PATH is trusted; the service re-derives the URL from it and rejects
@@ -189,7 +196,7 @@ const outcomeFileSchema = z
   .refine((f) => f.url !== undefined || f.path !== undefined, { message: 'A file path or url is required', path: ['path'] });
 
 const completeContainerSchema = z.object({
-  outcome_details: z.string().max(5000).optional(),
+  outcome_details: freeText(5000).optional(),
   outcome_files: z
     .array(outcomeFileSchema)
     .max(10)
@@ -197,14 +204,20 @@ const completeContainerSchema = z.object({
     .default([]),
 });
 
-const convertToRecurringSchema = z.object({
-  recurrence_cadence:   z.enum(RECURRENCE_CADENCES),
-  recurrence_days:      z.number().int().min(1).optional(),
-  recurrence_start:     z.string().date(),
-  recurrence_end:       z.string().date().optional().nullable(),
-  carry_forward_unpaid: z.boolean().optional().default(false),
-  new_name:             z.string().min(2).max(100).optional(),
-});
+const convertToRecurringSchema = z
+  .object({
+    recurrence_cadence:   z.enum(RECURRENCE_CADENCES),
+    recurrence_days:      RECURRENCE_DAYS.optional().nullable(),
+    recurrence_start:     calendarDate,
+    recurrence_end:       calendarDate.optional().nullable(),
+    carry_forward_unpaid: z.boolean().optional().default(false),
+    new_name:             requiredName(2, 100).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.recurrence_end && data.recurrence_end < data.recurrence_start) {
+      ctx.addIssue({ path: ['recurrence_end'], message: 'End date must be on or after the start date', code: 'custom' });
+    }
+  });
 
 module.exports = {
   createWorkspaceSchema,

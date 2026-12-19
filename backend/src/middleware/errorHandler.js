@@ -58,6 +58,18 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
+  // EP-21 backstop: input the database itself rejects (numeric overflow, NUL byte,
+  // out-of-range date or integer, over-long text). Validators catch these first; this keeps
+  // any path that slips past them a 400 instead of a 500. The raw database text is not
+  // echoed back (SEC-008).
+  const DATA_ERROR_CODES = ['22003', '22001', '22007', '22008', '22021', '22P02', '22P05'];
+  const DATA_ERROR_TEXT  = /numeric field overflow|out of range for type|date\/time field value out of range|invalid byte sequence for encoding|unsupported Unicode escape sequence|value too long for type|invalid input syntax for type/i;
+  if (DATA_ERROR_CODES.includes(err.code) || (err.code === undefined && DATA_ERROR_TEXT.test(err.message || ''))) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION_FAILED', message: 'One of the values you entered is not valid or is out of range.' },
+    });
+  }
+
   // Unhandled / unexpected errors
   logger.error('Unhandled error', {
     request_id: req.requestId,

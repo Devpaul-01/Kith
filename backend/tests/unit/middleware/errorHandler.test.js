@@ -206,4 +206,27 @@ describe('middleware/errorHandler', () => {
       expect(res.status).toHaveBeenCalledWith(500);
     });
   });
+
+  // EP-21 backstop
+  describe('database data errors', () => {
+    it.each([
+      ['code 22003', Object.assign(new Error('numeric field overflow'), { code: '22003' })],
+      ['code 22021 (NUL byte)', Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { code: '22021' })],
+      ['bare message from service rethrow', new Error('date/time field value out of range: "0000-01-01"')],
+      ['bare overflow message', new Error('numeric field overflow')],
+    ])('maps %s to 400 without echoing database text', (_label, err) => {
+      const res = mockRes();
+      errorHandler(err, mockReq(), res, mockNext());
+      expect(res.status).toHaveBeenCalledWith(400);
+      const body = res.json.mock.calls[0][0];
+      expect(body.error.code).toBe('VALIDATION_FAILED');
+      expect(JSON.stringify(body)).not.toMatch(/overflow|0x00|0000-01-01/);
+    });
+
+    it('still returns 500 for unrelated unexpected errors', () => {
+      const res = mockRes();
+      errorHandler(new Error('connection reset'), mockReq(), res, mockNext());
+      expect(res.status).toHaveBeenCalledWith(500);
+    });
+  });
 });

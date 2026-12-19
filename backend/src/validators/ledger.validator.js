@@ -1,13 +1,14 @@
 // src/validators/ledger.validator.js
 const { z } = require('zod');
+const { MAX_AMOUNT, moneyAmount, calendarDate } = require('./common.validator');
 
 // ── Participants ──────────────────────────────────────────────────
 
 const targetSchema = z.object({
-  amount: z.number().positive(),
+  amount: moneyAmount,
   // Optional and never trusted: targets are always in the workspace currency.
   currency: z.string().min(3).max(5).nullish(),
-  due_date: z.string().date().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
 });
 
 const addParticipantsSchema = z.object({
@@ -40,23 +41,13 @@ const updateParticipantSchema = z.object({
 });
 
 const setTargetSchema = z.object({
-  amount: z.number().positive(),
+  amount: moneyAmount,
   // Optional and never trusted: targets are always in the workspace currency.
   currency: z.string().min(3).max(5).nullish(),
-  due_date: z.string().date().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
 });
 
 // ── Ledger ────────────────────────────────────────────────────────
-
-// Money amounts are stored as numeric(15,2). Reject anything the column would
-// silently round (0.001 -> 0.00, 10.555 -> 10.56) or overflow (1e13 -> 500),
-// with a message the user can act on.
-const MAX_AMOUNT = 999999999999.99;
-const moneyAmount = z
-  .number({ invalid_type_error: 'Enter an amount as a number' })
-  .min(0.01, 'Amount must be at least 0.01')
-  .max(MAX_AMOUNT, 'Amount is too large')
-  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Amount can have at most 2 decimal places');
 
 const createLedgerEntrySchema = z.object({
   entry_type: z.enum(['contribution', 'expense']),
@@ -162,7 +153,7 @@ const createTaskSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
   assigned_to: z.string().uuid().optional().nullable(),
-  due_date: z.string().date().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
 });
 
 const bulkCreateTasksSchema = z.object({
@@ -173,7 +164,7 @@ const updateTaskSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional().nullable(),
   assigned_to: z.string().uuid().optional().nullable(),
-  due_date: z.string().date().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
   status: z
     .enum(['pending', 'in_progress', 'completed', 'overdue', 'cancelled'])
     .optional(),
@@ -195,7 +186,7 @@ const overrideTaskStatusSchema = z.object({
 const cycleOverrideSchema = z.object({
   override_type: z.enum(['pause_pool', 'skip_member', 'adjust_target']),
   member_id: z.string().uuid().optional(),
-  new_target: z.number().positive().optional(),
+  new_target: moneyAmount.optional(),
   new_currency: z.string().min(3).max(5).nullish(),
   reason: z.string().max(500).optional(),
 });
