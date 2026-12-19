@@ -4,6 +4,7 @@ const { getRedis } = require('../config/redis');
 const { UnauthorizedError } = require('../utils/errors');
 const { TTL, lastSeenKey } = require('../config/redis-keys');
 const logger = require('../utils/logger');
+const { toAuthProviderAppError } = require('../utils/authProviderError');
 
 // last_seen_at is debounced via a Redis `SET ... NX EX` claim so only the
 // request that successfully claims the key across the whole fleet
@@ -49,7 +50,7 @@ async function requireAuth(req, res, next) {
         errorMessage: error.message,
         errorStatus: error.status,
       });
-      throw new UnauthorizedError('Invalid or expired token');
+      throw toAuthProviderAppError(error, 'Invalid or expired token');
     }
 
     if (!user) {
