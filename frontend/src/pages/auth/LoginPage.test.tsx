@@ -35,6 +35,12 @@ async function signIn() {
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
+// What the axios interceptor actually rejects with: an AxiosError, not a hand-built {status, message}.
+const axiosError = (status: number, message: string) => Object.assign(new Error(`Request failed with status code ${status}`), {
+  isAxiosError: true,
+  response: { status, data: { error: { code: 'BUSINESS_RULE_VIOLATION', message } } },
+});
+
 const user = { id: 'u1' };
 const membership = (id: string) => ({ workspace_id: id });
 const loginResponse = (memberships: unknown[], u: unknown = user) => ({
@@ -110,7 +116,7 @@ describe('<LoginPage /> after a successful sign-in', () => {
 
 describe('<LoginPage /> when the email is not verified yet', () => {
   it('passes the typed email to the resend page so it does not have to be retyped', async () => {
-    auth.login.mockRejectedValue({ status: 422, message: 'Please verify your email address before logging in.' });
+    auth.login.mockRejectedValue(axiosError(422, 'Please verify your email address before logging in.'));
 
     function VerifyEmailStub() {
       const email = (useLocation().state as { email?: string } | null)?.email;
@@ -132,5 +138,26 @@ describe('<LoginPage /> when the email is not verified yet', () => {
     await userEvent.click(await screen.findByRole('link', { name: /resend link/i }));
 
     expect(await screen.findByTestId('resend-email')).toHaveTextContent('chi@example.com');
+  });
+
+  // AUTH-06: the banner never appeared because the page read err.status off the raw AxiosError
+  it('shows the "Resend link" banner for a real AxiosError 422 from the API', async () => {
+    auth.login.mockRejectedValue(axiosError(422, 'Please verify your email address before logging in.'));
+    renderLogin();
+
+    await signIn();
+
+    expect(await screen.findByRole('link', { name: /resend link/i })).toBeInTheDocument();
+    expect(screen.getByText(/please verify your email before logging in/i)).toBeInTheDocument();
+  });
+
+  it('does not show the banner for a wrong password (401)', async () => {
+    auth.login.mockRejectedValue(axiosError(401, 'Invalid email or password.'));
+    renderLogin();
+
+    await signIn();
+
+    await vi.waitFor(() => expect(auth.login).toHaveBeenCalled());
+    expect(screen.queryByRole('link', { name: /resend link/i })).not.toBeInTheDocument();
   });
 });
