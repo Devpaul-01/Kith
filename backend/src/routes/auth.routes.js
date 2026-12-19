@@ -9,6 +9,7 @@ const { authLimiter, refreshLimiter, accountLimiter, uploadLimiter, pushTestLimi
 router.post('/signup', authLimiter, ctrl.signup);
 router.post('/login', authLimiter, accountLimiter, ctrl.login);
 router.post('/refresh', refreshLimiter, ctrl.refreshToken);
+router.post('/session', refreshLimiter, ctrl.establishSession);
 router.post('/forgot-password', authLimiter, accountLimiter, ctrl.forgotPassword);
 router.post('/resend-verification', authLimiter, accountLimiter, ctrl.resendVerification);
 router.get('/google/url', ctrl.getGoogleAuthUrl);

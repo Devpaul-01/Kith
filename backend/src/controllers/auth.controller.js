@@ -11,7 +11,7 @@ const { sendTestPush } = require('../services/push_test.service');
 const {
   signupSchema, loginSchema, registerSchema, forgotPasswordSchema, resendVerificationSchema,
   resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
-  notificationPrefsSchema,
+  notificationPrefsSchema, refreshTokenSchema,
 } = require('../validators/auth.validator');
 const { uploadFileSchema } = require('../validators/ledger.validator');
 const authService = require('../services/auth.service');
@@ -73,6 +73,25 @@ async function refreshToken(req, res, next) {
     const result = await authService.refreshToken({ refresh_token: req.cookies.refresh_token });
     const { refresh_token, ...responsePayload } = result;
     setRefreshCookie(res, refresh_token);
+    success(res, responsePayload);
+  } catch (err) { next(err); }
+}
+
+// ── Establish cookie session (e-mail link / Google callback) ──────
+//
+// Sessions that start at Supabase (the e-mail verification link and Google
+// sign-in) reach the browser as tokens in the URL fragment, so the refresh
+// cookie that password login sets was never created for them. The callback
+// page posts that refresh token here once. It is validated by rotating it
+// with the auth server, so the cookie always holds a freshly issued token
+// and the (briefly URL-exposed) original is dead afterwards.
+
+async function establishSession(req, res, next) {
+  try {
+    const { refresh_token } = refreshTokenSchema.parse(req.body);
+    const result = await authService.refreshToken({ refresh_token });
+    const { refresh_token: rotated, ...responsePayload } = result;
+    setRefreshCookie(res, rotated);
     success(res, responsePayload);
   } catch (err) { next(err); }
 }
@@ -317,6 +336,7 @@ module.exports = {
   logout,
   logoutAllDevices,
   refreshToken,
+  establishSession,
   forgotPassword,
   resendVerification,
   resetPassword,
