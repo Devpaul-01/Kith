@@ -4,7 +4,7 @@ const ctrl   = require('../controllers/auth.controller');
 const { requireAuth, loadDbUser } = require('../middleware/auth');
 const {
   authLimiter, refreshLimiter, accountLimiter, forgotPasswordAccountLimiter, resendAccountLimiter,
-  uploadLimiter, pushTestLimiter,
+  changePasswordLimiter, uploadLimiter, pushTestLimiter,
 } = require('../middleware/rateLimiter');
 
 // ── Public (no JWT required) ──────────────────────────────────────
@@ -24,7 +24,7 @@ router.post('/verify-email', authLimiter, ctrl.verifyEmail);
 router.post('/logout', requireAuth, ctrl.logout);
 router.post('/logout-all-devices', requireAuth, ctrl.logoutAllDevices);
 router.post('/reset-password', requireAuth, ctrl.resetPassword);
-router.post('/change-password', requireAuth, ctrl.changePassword);
+router.post('/change-password', requireAuth, changePasswordLimiter, ctrl.changePassword);
 router.post('/register', requireAuth, ctrl.register);
 router.get('/me', requireAuth, loadDbUser, ctrl.getMe);
 router.patch('/profile', requireAuth, loadDbUser, ctrl.updateProfile);

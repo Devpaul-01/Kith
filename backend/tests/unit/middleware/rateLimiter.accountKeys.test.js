@@ -46,4 +46,13 @@ describe('per-account rate limiter keys', () => {
   it('keeps login at 10 attempts per 15 minutes per account', () => {
     expect(limiters.accountLimiter.opts).toMatchObject({ max: 10, windowMs: 15 * 60 * 1000 });
   });
+
+  // AUTH-24
+  it('limits change-password attempts per signed-in user, not per address', () => {
+    const { changePasswordLimiter } = limiters;
+
+    expect(changePasswordLimiter.opts).toMatchObject({ max: 5, windowMs: 15 * 60 * 1000 });
+    expect(changePasswordLimiter.opts.keyGenerator({ ip: '203.0.113.9', user: { id: 'u1' } })).toBe('u1');
+    expect(changePasswordLimiter.opts.keyGenerator({ ip: '203.0.113.9', user: { id: 'u2' } })).toBe('u2');
+  });
 });
