@@ -14,8 +14,13 @@ const ERRORS = Object.freeze({
   AGENT_BUDGET_CONFIGURATION: [503, 'The workspace agent allowance is not configured correctly.'],
   AGENT_BUDGET_UNAVAILABLE: [503, 'The workspace agent allowance could not be checked. Please try again.'],
   AGENT_BUDGET_EXHAUSTED: [429, 'This workspace has reached its agent token allowance. Try again after it resets.'],
+  AGENT_BUDGET_MEMBER_EXHAUSTED: [429, 'You have used your share of the workspace assistant allowance. Try again after it resets.'],
+  AGENT_BUDGET_CAPACITY: [503, 'The assistant is at capacity right now. Please try again later.'],
   AGENT_BUDGET_REQUEST_TOO_LARGE: [422, 'This request needs more tokens than the workspace allowance permits. Please narrow it down.'],
 });
+
+// Denials that tell the caller when to try again.
+const RESET_AWARE = new Set(['AGENT_BUDGET_EXHAUSTED', 'AGENT_BUDGET_MEMBER_EXHAUSTED', 'AGENT_BUDGET_CAPACITY']);
 
 function providerError(code = 'AGENT_PROVIDER_UNAVAILABLE', usage, resetAtMs) {
   const known = Object.hasOwn(ERRORS, code) ? code : 'AGENT_PROVIDER_UNAVAILABLE';
@@ -26,7 +31,7 @@ function providerError(code = 'AGENT_PROVIDER_UNAVAILABLE', usage, resetAtMs) {
     // Internal metadata, separate from client-facing error details.
     Object.defineProperty(error, 'usage', { value: Object.freeze(parsed.data) });
   }
-  if (known === 'AGENT_BUDGET_EXHAUSTED' && Number.isSafeInteger(resetAtMs)
+  if (RESET_AWARE.has(known) && Number.isSafeInteger(resetAtMs)
       && resetAtMs > 0 && resetAtMs <= 8640000000000000) {
     Object.defineProperty(error, 'resetAtMs', { value: resetAtMs });
   }

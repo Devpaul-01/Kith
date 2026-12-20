@@ -795,6 +795,31 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(logger.warn).toHaveBeenCalledWith('Agent read turn failed', expect.objectContaining({ modelCalls: 0, usage: expect.objectContaining({ unreportedModelCalls: 0 }) }));
   });
 
+  it('returns 429 with its own code and Retry-After when one member has used their share', async () => {
+    getRedis.mockReturnValue({ status: 'ready', eval: jest.fn().mockResolvedValue(['member_exhausted']), set: jest.fn().mockResolvedValue(null) });
+    const res = await postChat();
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('AGENT_BUDGET_MEMBER_EXHAUSTED');
+    expect(res.body.error.message).toMatch(/your share/i);
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 with a capacity message, distinct from an exhausted workspace, when the global ceiling is hit', async () => {
+    process.env.AGENT_GLOBAL_TOKEN_LIMIT = '1000';
+    try {
+      const evalCommand = jest.fn().mockResolvedValue(['day_capacity']);
+      getRedis.mockReturnValue({ status: 'ready', eval: evalCommand, set: jest.fn().mockResolvedValue(null) });
+      const res = await postChat();
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('AGENT_BUDGET_CAPACITY');
+      expect(res.body.error.message).toMatch(/at capacity/i);
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect(evalCommand).toHaveBeenCalledTimes(1); // the workspace counter is never touched
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally { delete process.env.AGENT_GLOBAL_TOKEN_LIMIT; }
+  });
+
   it('honors server budget settings and rejects an oversized reservation before Groq', async () => {
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '500';
     process.env.AGENT_BUDGET_PERIOD = 'month';

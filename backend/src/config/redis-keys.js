@@ -26,8 +26,9 @@ const membershipKey = (workspaceId, userId) => `kith:membership:${workspaceId}:$
 const dashboardKey      = (workspaceId, isAdmin) => `kith:dashboard:v2:${workspaceId}:${isAdmin ? 'admin' : 'member'}`;
 const overdueSummaryKey = (workspaceId) => `kith:overdue-summary:v2:${workspaceId}`;
 const agentBudgetKey = (workspaceId, period, windowStartMs) => `kith:agent-budget:v1:${workspaceId}:${period}:${windowStartMs}`;
+const agentGlobalBudgetKey = (windowStartMs) => `kith:agent-budget:v1:global:day:${windowStartMs}`;
 // The scope hashes the authenticated user, membership, workspace and role.
 // Data and lease keys share a Redis Cluster hash slot for atomic updates.
 const agentProposalKey = (scope, proposalId) => `kith:agent-proposal:v1:${scope}:${proposalId}`;
 
-module.exports = { TTL, lastSeenKey, membershipKey, dashboardKey, overdueSummaryKey, agentBudgetKey, agentProposalKey };
+module.exports = { TTL, lastSeenKey, membershipKey, dashboardKey, overdueSummaryKey, agentBudgetKey, agentGlobalBudgetKey, agentProposalKey };

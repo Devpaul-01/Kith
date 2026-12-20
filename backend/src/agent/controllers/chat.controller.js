@@ -13,7 +13,8 @@ function heartbeatInterval() {
 }
 
 function retryAfter(err) {
-  return err.code === 'AGENT_BUDGET_EXHAUSTED' && Number.isSafeInteger(err.resetAtMs)
+  return ['AGENT_BUDGET_EXHAUSTED', 'AGENT_BUDGET_MEMBER_EXHAUSTED', 'AGENT_BUDGET_CAPACITY'].includes(err.code)
+    && Number.isSafeInteger(err.resetAtMs)
     ? Math.max(1, Math.ceil((err.resetAtMs - Date.now()) / 1000)) : undefined;
 }
 
