@@ -24,7 +24,7 @@ describe('mark_notification_read', () => {
     spy('notification-proposal.service', 'selectNotification', async ({ notificationId }) => ({ id: notificationId }));
   });
 
-  it('lists the member\'s own unread notifications when nothing is described, as a picker (never auto-bound)', async () => {
+  it('lists the member\'s own unread notifications when several are unread and nothing is described', async () => {
     const result = await resolveTarget({ context: actor, purpose: 'mark_notification_read' });
     expect(executeReadTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_notifications', context: actor, args: expect.objectContaining({ is_read: false }) }));
     expect(result.kind).toBe('choose');
@@ -33,10 +33,21 @@ describe('mark_notification_read', () => {
     expect(accepted('selected_notification_id', result.request.candidates[0].selection)).toBe(true);
   });
 
-  it('filters by what the user described', async () => {
+  it('binds the notification directly when it is the only unread one, without a picker', async () => {
+    executeReadTool.mockResolvedValue({ notifications: [notifications[0]], pagination: { next_page: null } });
+    const result = await resolveTarget({ context: actor, purpose: 'mark_notification_read' });
+    expect(result).toMatchObject({ kind: 'bound', tool: 'mark_notification_read', selectionKey: 'selection', selection: { id: id(1) },
+      label: { title: 'Rent due' } });
+  });
+
+  it('binds the one notification that matches what the user described', async () => {
     const result = await resolveTarget({ context: actor, purpose: 'mark_notification_read', query: 'rent' });
-    expect(result.request.candidates).toHaveLength(1);
-    expect(result.request).toMatchObject({ status: 'single_match', candidates: [{ selection: id(1), title: 'Rent due' }] });
+    expect(result).toMatchObject({ kind: 'bound', selection: { id: id(1) }, label: { title: 'Rent due' } });
+  });
+
+  it('shows a picker when the one unread notification is not the whole inbox page', async () => {
+    executeReadTool.mockResolvedValue({ notifications: [notifications[0]], pagination: { next_page: 2 } });
+    expect((await resolveTarget({ context: actor, purpose: 'mark_notification_read' })).kind).toBe('choose');
   });
 
   it('reports not_found when nothing matches', async () => {

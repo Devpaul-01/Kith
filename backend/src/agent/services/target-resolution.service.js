@@ -181,6 +181,10 @@ function table() {
   const memberSearch = ({ context, query }) => search.findMembers({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
 
   // autoBind is true only for Tier 2/3 tools. Tier 4 always needs an explicit tap.
+  // bindSingle (low-risk Tier 2 tools that touch no money and delete nothing) goes further: when
+  // the search found exactly one record at all and it passed the selector, bind it even if the
+  // match is only fuzzy or the user named nothing. The proposal card still names the target
+  // before anything runs, so the user is never asked to pick from a list of one.
   return {
     reassign_task: { tool: tool('reassign_task'), field: 'selected_task_reassignment', key: 'taskReassignmentSelection', autoBind: true,
       primary: tasks, primaryLabel: 'task', secondary: memberSearch, secondaryRequired: true,
@@ -194,7 +198,7 @@ function table() {
       primary: containerSearch, primaryLabel: 'container', secondary: memberSearch, secondaryRequired: true,
       select: (context, container, member) => selectParticipantAddition({ context, containerId: container.id, memberId: member.id }),
       payload: (container, member) => ({ container_id: container.id, member_id: member.id }), describe: describeParticipant },
-    update_task: { tool: tool('update_task'), field: 'selected_task', key: 'taskSelection', autoBind: true, list: true,
+    update_task: { tool: tool('update_task'), field: 'selected_task', key: 'taskSelection', autoBind: true, bindSingle: true, list: true,
       search: tasks, select: (context, c) => selectTask({ context, containerId: c.container_id, taskId: c.id }),
       payload: taskPayload, describe: describeTask },
     admin_confirm_task: { tool: tool('admin_confirm_task'), field: 'selected_task_confirmation', key: 'taskConfirmationSelection', autoBind: true,
@@ -203,7 +207,7 @@ function table() {
     delete_contact: { tool: tool('delete_contact'), field: 'selected_contact_id', key: 'contactSelection', autoBind: true, list: true,
       strong: ['exact'], search: searchContacts, select: (context, c) => selectContact({ context, contactId: c.id }),
       payload: (c) => c.id, describe: describeContact },
-    add_dispute_note: { tool: tool('add_dispute_note'), field: 'selected_dispute_note', key: 'disputeNoteSelection', autoBind: true,
+    add_dispute_note: { tool: tool('add_dispute_note'), field: 'selected_dispute_note', key: 'disputeNoteSelection', autoBind: true, bindSingle: true,
       search: ({ context, query }) => search.findDisputes({ ...caller(context), query }),
       select: (context, c) => selectDisputeNote({ context, disputeId: c.id }), payload: disputePayload, describe: describeDispute },
     resolve_dispute: { tool: tool('resolve_dispute'), field: 'selected_dispute_resolution', key: 'disputeResolutionSelection', autoBind: false,
@@ -264,7 +268,7 @@ function table() {
     update_group: { tool: tool('update_group'), field: 'selected_group', key: 'groupSelections', autoBind: false,
       search: groupSearch, select: (context, g) => groupProposals.selectGroup({ context, groupId: g.id }),
       payload: (g) => ({ group_id: g.id }), describe: describeGroup },
-    mark_notification_read: { tool: tool('mark_notification_read'), field: 'selected_notification_id', key: 'selection', autoBind: false, list: true,
+    mark_notification_read: { tool: tool('mark_notification_read'), field: 'selected_notification_id', key: 'selection', autoBind: true, bindSingle: true, list: true,
       search: sources.searchNotifications, select: (context, n) => selectNotification({ context, notificationId: n.id }),
       payload: (n) => n.id, describe: describeNotification },
     revoke_invite: { tool: tool('revoke_invite'), field: 'selected_invite', key: 'inviteSelection', autoBind: false, list: true,
@@ -476,8 +480,9 @@ async function resolveTarget({ context, purpose, query, memberQuery }) {
 
   const [top] = eligible;
   const strong = config.strong || STRONG;
-  if (config.autoBind && query && eligible.length === 1 && top.index === 0 && !found.has_more
-      && strong.includes(top.candidate.match_type)) {
+  const onlyRecord = config.bindSingle && found.candidates.length === 1 && !found.has_more;
+  if (config.autoBind && eligible.length === 1 && top.index === 0 && !found.has_more
+      && ((query && strong.includes(top.candidate.match_type)) || onlyRecord)) {
     return { kind: 'bound', purpose, tool: config.tool.name, selectionKey: config.key, selection: top.selection,
       label: config.describe(top.candidate, await containerNames(context, [top.candidate.container_id])) };
   }

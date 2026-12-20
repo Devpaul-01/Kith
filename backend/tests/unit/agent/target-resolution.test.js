@@ -70,8 +70,24 @@ describe('automatic binding (Tier 2/3)', () => {
     await expect(resolveTarget({ context: actor, purpose: 'update_task', query: 'tent' })).resolves.toMatchObject({ kind: 'bound' });
   });
 
+  it('binds the only open task when the member names none', async () => {
+    search.listOpenTasksForMember.mockResolvedValue([task(1, { match_type: null })]);
+    await expect(resolveTarget({ context: actor, purpose: 'update_task' })).resolves.toMatchObject({ kind: 'bound', selection: { id: id(1) } });
+  });
+
+  it('binds the only task found even on a weak fuzzy match, since updating a task is low risk', async () => {
+    search.findTasks.mockResolvedValue(found([task(1, { match_type: 'fuzzy' })]));
+    await expect(resolveTarget({ context: actor, purpose: 'update_task', query: 'tent' })).resolves.toMatchObject({
+      kind: 'bound', tool: 'update_task', selection: { id: id(1) } });
+  });
+
+  it('still shows a picker for a fuzzy match when other records matched, even if they are ineligible', async () => {
+    search.findTasks.mockResolvedValue(found([task(1, { match_type: 'fuzzy' }), task(2, { match_type: 'fuzzy' })]));
+    taskProposal.selectTask.mockImplementation(async ({ taskId }) => { if (taskId === id(2)) throw ineligible(); return { id: taskId }; });
+    await expect(resolveTarget({ context: actor, purpose: 'update_task', query: 'tent' })).resolves.toMatchObject({ kind: 'choose' });
+  });
+
   it.each([
-    ['a weak fuzzy match', found([task(1, { match_type: 'fuzzy' })])],
     ['more matches than were returned', found([task(1)], { has_more: true })],
     ['an eligible record ranked below an ineligible one', found([task(2), task(1)])],
   ])('shows a picker, not a binding, for %s', async (_label, result) => {
@@ -127,15 +143,13 @@ describe('picker', () => {
     expect(request.candidates[0].subtitle).toBe('pending · due 2026-12-03');
   });
 
-  it('lists the member\'s own open tasks when no details were given, and never binds', async () => {
+  it('lists the member\'s own open tasks when no details were given and several are open', async () => {
     search.listOpenTasksForMember.mockResolvedValue([task(1, { match_type: null }), task(2, { match_type: null })]);
     const { kind, request } = await resolveTarget({ context: actor, purpose: 'update_task' });
     expect(kind).toBe('choose');
     expect(request).toMatchObject({ status: 'listing', query: null });
     expect(search.listOpenTasksForMember).toHaveBeenCalledWith({ memberId: actor.member.id, limit: 10 });
     expect(search.findTasks).not.toHaveBeenCalled();
-    search.listOpenTasksForMember.mockResolvedValue([task(1, { match_type: null })]);
-    expect((await resolveTarget({ context: actor, purpose: 'update_task' })).kind).toBe('choose');
   });
 
   it('lists a member\'s contacts when no details were given', async () => {
@@ -179,6 +193,20 @@ describe('other outcomes', () => {
     await expect(resolveTarget({ context: actor, purpose: 'admin_confirm_task', query: 'tent' })).resolves.toEqual({ kind: 'unavailable', reason: 'admin_required' });
     expect(search.findDisputes).not.toHaveBeenCalled();
     expect(search.findTasks).not.toHaveBeenCalled();
+  });
+
+  it('binds the only dispute found on a weak match for a note, but never a weak money or delete target', async () => {
+    jest.spyOn(noteProposal, 'selectDisputeNote').mockImplementation(async ({ disputeId }) => ({ dispute: { dispute_id: disputeId } }));
+    search.findDisputes.mockResolvedValue(found([{ id: id(30), raised_by_name: 'Ada', reason: 'Wrong amount', status: 'open', match_type: 'fuzzy' }]));
+    await expect(resolveTarget({ context: actor, purpose: 'add_dispute_note', query: 'amnt' })).resolves.toMatchObject({ kind: 'bound' });
+
+    // Money and deletion keep their stricter rules.
+    search.findContainers.mockResolvedValue(found([{ id: CONTAINER, name: 'Wedding', container_type: 'event', status: 'active', match_type: 'fuzzy' }]));
+    jest.spyOn(ledgerProposal, 'selectLedgerContainer').mockResolvedValue({ picked: true });
+    await expect(resolveTarget({ context: actor, purpose: 'create_ledger_entry', query: 'wedng' })).resolves.toMatchObject({ kind: 'choose' });
+    auth.getUserContacts.mockResolvedValue([{ id: id(20), type: 'email', value: 'ada@example.com', label: 'Ada', is_primary: false }]);
+    jest.spyOn(contactProposal, 'selectContact').mockImplementation(async ({ contactId }) => ({ id: contactId }));
+    await expect(resolveTarget({ context: actor, purpose: 'delete_contact', query: 'ad' })).resolves.toMatchObject({ kind: 'choose' });
   });
 
   it('routes dispute notes through the note selector and a dispute-id payload', async () => {
