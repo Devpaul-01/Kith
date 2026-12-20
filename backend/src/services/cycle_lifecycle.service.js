@@ -3,6 +3,7 @@
 // Preserves the per-participant target fix (each participant is sent
 // their own cycle_started target amount, not participant #1's).
 
+const { selectAll } = require('../utils/select-all');
 const { supabaseAdmin } = require('../config/supabase');
 const { getQueue }      = require('../queues');
 const notification      = require('./notification.service');
@@ -119,11 +120,11 @@ async function carryForwardUnpaid(cycle) {
     .eq('container_id', cycle.container_id)
     .eq('money_enabled', true);
 
-  const { data: ledger } = await supabaseAdmin
+  const { data: ledger } = await selectAll(() => supabaseAdmin
     .from('ledger_entries')
     .select('contributor_id, base_amount, status, cycle_id, entry_type')
     .eq('cycle_id', cycle.id)
-    .in('status', PAID_STATUSES);
+    .in('status', PAID_STATUSES));
 
   const { data: nextCycle } = await supabaseAdmin
     .from('container_cycles')

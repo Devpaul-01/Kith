@@ -19,6 +19,7 @@ const { sumMoney, toMoney, subtractMoney, compareMoney } = require('../utils/mon
 const { resolveCurrency } = require('../utils/workspace-currency');
 const { sumCredits, sumSpend } = require('../utils/ledger-math');
 const { withCycleTotals } = require('./cycle_totals.service');
+const { selectAll } = require('../utils/select-all');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
@@ -451,10 +452,10 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
 
   if (pErr) throw new Error(pErr.message);
 
-  const { data: ledger, error: lErr } = await supabaseAdmin
+  const { data: ledger, error: lErr } = await selectAll(() => supabaseAdmin
     .from('ledger_entries')
     .select('contributor_id, base_amount, status, entry_type, cycle_id')
-    .eq('container_id', containerId);
+    .eq('container_id', containerId));
 
   if (lErr) throw new Error(lErr.message);
 
@@ -614,8 +615,8 @@ async function getPublicContainer({ publicToken }) {
   // EP-20: an archived event is withdrawn from public view (deleted ones already are).
   if (!container || container.status === 'archived') throw new NotFoundError('Public page not found');
 
-  const { data: ledger } = await supabaseAdmin
-    .from('ledger_entries').select('base_amount, contributor_id, entry_type').eq('container_id', container.id).in('status', PAID_STATUSES);
+  const { data: ledger } = await selectAll(() => supabaseAdmin
+    .from('ledger_entries').select('base_amount, contributor_id, entry_type').eq('container_id', container.id).in('status', PAID_STATUSES));
 
   const total       = sumCredits(ledger);
   const progressPct = container.budget_target ? Math.round((total / container.budget_target) * 100) : null;
