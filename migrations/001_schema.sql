@@ -248,7 +248,7 @@ CREATE TABLE public.containers (
     budget_target numeric(15,2),
     budget_currency text,
     public_token text,
-    public_show_names boolean DEFAULT true NOT NULL,
+    public_show_names boolean DEFAULT false NOT NULL,
     status text DEFAULT 'active'::text NOT NULL,
     outcome_details text,
     outcome_files jsonb DEFAULT '[]'::jsonb NOT NULL,
@@ -373,6 +373,9 @@ CREATE TABLE IF NOT EXISTS public.cycle_carry_forwards (
     currency text NOT NULL,
     resulting_target_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- Debt later covered by a late-confirmed payment (amount stays the audit record;
+    -- amount - released_amount is what is still owed).
+    released_amount numeric(15,2) DEFAULT 0 NOT NULL,
     CONSTRAINT cycle_carry_forwards_pkey PRIMARY KEY (id),
     CONSTRAINT cycle_carry_forwards_amount_positive CHECK (amount > 0),
     CONSTRAINT cycle_carry_forwards_container_id_fkey FOREIGN KEY (container_id)
@@ -830,62 +833,72 @@ CREATE FUNCTION public.create_workspace_with_admin(p_name text, p_base_currency 
                                                                                                                                                                                                                                                                                                 END;
                                                                                                                                                                                                                                                                                                 $$;
 
-CREATE FUNCTION public.convert_event_to_recurring_atomic(p_source_container_id uuid, p_workspace_id uuid, p_new_name text, p_recurrence_cadence text, p_recurrence_days integer, p_recurrence_start date, p_recurrence_end date, p_carry_forward_unpaid boolean, p_created_by uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    AS $$
+CREATE FUNCTION public.convert_event_to_recurring_atomic(
+  p_source_container_id uuid, p_workspace_id uuid, p_new_name text, p_recurrence_cadence text,
+  p_recurrence_days integer, p_recurrence_start date, p_recurrence_end date,
+  p_carry_forward_unpaid boolean, p_created_by uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+AS $$
 DECLARE
-    v_source    public.containers;
-    v_new       public.containers;
+  v_source public.containers;
+  v_new    public.containers;
 BEGIN
-    SELECT * INTO v_source
-    FROM public.containers
-    WHERE id = p_source_container_id
-      AND workspace_id = p_workspace_id
-      AND deleted_at IS NULL
-    FOR UPDATE;
+  SELECT * INTO v_source
+  FROM public.containers
+  WHERE id = p_source_container_id
+    AND workspace_id = p_workspace_id
+    AND deleted_at IS NULL
+  FOR UPDATE;
 
-    IF v_source.id IS NULL THEN
-        RAISE EXCEPTION 'Source container % not found', p_source_container_id;
-    END IF;
+  IF v_source.id IS NULL THEN
+    RAISE EXCEPTION 'Source container % not found', p_source_container_id;
+  END IF;
 
-    INSERT INTO public.containers (
-        workspace_id, name, subtitle, description, container_type,
-        enable_money, enable_tasks,
-        event_type_category,
-        recurrence_cadence, recurrence_days, recurrence_start, recurrence_end,
-        carry_forward_unpaid, auto_generate_cycles,
-        budget_target, budget_currency,
-        converted_from_id, created_by
-    )
-    VALUES (
-        p_workspace_id, p_new_name, v_source.subtitle, v_source.description, 'recurring',
-        v_source.enable_money, v_source.enable_tasks,
-        v_source.event_type_category,
-        p_recurrence_cadence, p_recurrence_days, p_recurrence_start, p_recurrence_end,
-        p_carry_forward_unpaid, true,
-        v_source.budget_target, v_source.budget_currency,
-        p_source_container_id, p_created_by
-    )
-    RETURNING * INTO v_new;
+  -- EP-15: one live conversion per event.
+  IF EXISTS (
+    SELECT 1 FROM public.containers
+    WHERE converted_from_id = p_source_container_id AND deleted_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'This event has already been converted to a recurring pool';
+  END IF;
 
-    -- Copy participants across (targets are intentionally NOT copied —
-    -- the new recurring container's per-cycle targets are set up by the
-    -- normal set-target flow / cycle-generation worker, not carried over
-    -- verbatim from the one-off event's targets).
-    INSERT INTO public.container_participants (
-        container_id, workspace_member_id, role, money_enabled, tasks_enabled,
-        notes, exclude_from_public, added_by
-    )
-    SELECT
-        v_new.id, cp.workspace_member_id, cp.role, cp.money_enabled, cp.tasks_enabled,
-        cp.notes, cp.exclude_from_public, p_created_by
-    FROM public.container_participants cp
-    WHERE cp.container_id = p_source_container_id;
+  INSERT INTO public.containers (
+    workspace_id, name, subtitle, description, container_type,
+    enable_money, enable_tasks,
+    event_type_category,
+    recurrence_cadence, recurrence_days, recurrence_start, recurrence_end,
+    carry_forward_unpaid, auto_generate_cycles,
+    budget_target, budget_currency,
+    converted_from_id, created_by
+  )
+  VALUES (
+    p_workspace_id, p_new_name, v_source.subtitle, v_source.description, 'recurring',
+    v_source.enable_money, v_source.enable_tasks,
+    v_source.event_type_category,
+    p_recurrence_cadence, p_recurrence_days, p_recurrence_start, p_recurrence_end,
+    p_carry_forward_unpaid, true,
+    v_source.budget_target, v_source.budget_currency,
+    p_source_container_id, p_created_by
+  )
+  RETURNING * INTO v_new;
 
-    RETURN to_jsonb(v_new);
+  -- Copy participants across (targets are intentionally NOT copied: the new pool's
+  -- per-cycle targets come from the normal set-target flow / cycle generation).
+  INSERT INTO public.container_participants (
+    container_id, workspace_member_id, role, money_enabled, tasks_enabled,
+    notes, exclude_from_public, added_by
+  )
+  SELECT
+    v_new.id, cp.workspace_member_id, cp.role, cp.money_enabled, cp.tasks_enabled,
+    cp.notes, cp.exclude_from_public, p_created_by
+  FROM public.container_participants cp
+  WHERE cp.container_id = p_source_container_id;
+
+  RETURN to_jsonb(v_new);
 EXCEPTION
-    WHEN OTHERS THEN
-        RAISE EXCEPTION 'Failed to convert container to recurring: %', SQLERRM;
+  WHEN OTHERS THEN
+    RAISE EXCEPTION 'Failed to convert container to recurring: %', SQLERRM;
 END;
 $$;
 
@@ -936,83 +949,73 @@ CREATE FUNCTION public.create_ledger_entry_checked(p_workspace_id uuid, p_contai
                                                                                                                                                                                                                                                                                                       END;
                                                                                                                                                                                                                                                                                                       $$;
 
-CREATE FUNCTION public.set_contributor_target_atomic(p_container_participant_id uuid, p_container_id uuid, p_workspace_member_id uuid, p_target_amount numeric, p_target_currency text, p_due_date date, p_set_by uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    AS $$
-                                    DECLARE
-                                        v_previous   public.contributor_targets;
-                                            v_new        public.contributor_targets;
-                                                v_attempts   int := 0;
-                                                    v_max_retries CONSTANT int := 5;
-                                                    BEGIN
-                                                        LOOP
-                                                                v_attempts := v_attempts + 1;
+CREATE FUNCTION public.set_contributor_target_atomic(
+  p_container_participant_id uuid, p_container_id uuid, p_workspace_member_id uuid,
+  p_target_amount numeric, p_target_currency text, p_due_date date, p_set_by uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+AS $$
+DECLARE
+  v_previous    public.contributor_targets;
+  v_new         public.contributor_targets;
+  v_attempts    int := 0;
+  v_max_retries CONSTANT int := 5;
+BEGIN
+  LOOP
+    v_attempts := v_attempts + 1;
 
-                                                                        -- Lock and supersede the current event-level target (cycle_id IS NULL),
-                                                                                -- matching how getSummary/getContributionSummary read "current" targets.
-                                                                                        SELECT * INTO v_previous
-                                                                                                FROM public.contributor_targets
-                                                                                                        WHERE container_participant_id = p_container_participant_id
-                                                                                                                  AND cycle_id IS NULL
-                                                                                                                            AND is_current = true
-                                                                                                                                    FOR UPDATE;
+    -- Lock and supersede the current event-level target (cycle_id IS NULL).
+    SELECT * INTO v_previous
+    FROM public.contributor_targets
+    WHERE container_participant_id = p_container_participant_id
+      AND cycle_id IS NULL
+      AND is_current = true
+    FOR UPDATE;
 
-                                                                                                                                            BEGIN
-                                                                                                                                                        IF v_previous.id IS NOT NULL THEN
-                                                                                                                                                                        UPDATE public.contributor_targets
-                                                                                                                                                                                        SET is_current    = false,
-                                                                                                                                                                                                            superseded_at = now()
-                                                                                                                                                                                                                            WHERE id = v_previous.id;
-                                                                                                                                                                                                                                        END IF;
+    BEGIN
+      IF v_previous.id IS NOT NULL THEN
+        UPDATE public.contributor_targets
+        SET is_current = false, superseded_at = now()
+        WHERE id = v_previous.id;
+      END IF;
 
-                                                                                                                                                                                                                                                    INSERT INTO public.contributor_targets (
-                                                                                                                                                                                                                                                                    container_participant_id, container_id, workspace_member_id,
-                                                                                                                                                                                                                                                                                    cycle_id, target_amount, target_currency, due_date,
-                                                                                                                                                                                                                                                                                                    is_current, set_by
-                                                                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                                                                                            VALUES (
-                                                                                                                                                                                                                                                                                                                                            p_container_participant_id, p_container_id, p_workspace_member_id,
-                                                                                                                                                                                                                                                                                                                                                            NULL, p_target_amount, p_target_currency, p_due_date,
-                                                                                                                                                                                                                                                                                                                                                                            true, p_set_by
-                                                                                                                                                                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                                                                                                                                                                                    RETURNING * INTO v_new;
+      INSERT INTO public.contributor_targets (
+        container_participant_id, container_id, workspace_member_id,
+        cycle_id, target_amount, target_currency, due_date, is_current, set_by
+      ) VALUES (
+        p_container_participant_id, p_container_id, p_workspace_member_id,
+        NULL, p_target_amount, p_target_currency, p_due_date, true, p_set_by
+      ) RETURNING * INTO v_new;
 
-                                                                                                                                                                                                                                                                                                                                                                                                                -- Success: fall through to the superseded_by backfill below.
-                                                                                                                                                                                                                                                                                                                                                                                                                            EXIT;
-                                                                                                                                                                                                                                                                                                                                                                                                                                    EXCEPTION
-                                                                                                                                                                                                                                                                                                                                                                                                                                                WHEN unique_violation THEN
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- Lost the race: another transaction committed a new current
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- target between our SELECT ... FOR UPDATE wakeup and our
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- INSERT (the row we locked was already superseded by the
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- time we re-checked it under READ COMMITTED). Retry: the
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- next loop iteration will SELECT ... FOR UPDATE the
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -- now-current row (the winner's) and supersede that instead.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                IF v_attempts >= v_max_retries THEN
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    RAISE EXCEPTION
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            'set_contributor_target_atomic: exceeded % retries resolving concurrent target update for participant %',
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    v_max_retries, p_container_participant_id;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    END IF;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    -- loop and retry
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            END;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                END LOOP;
+      EXIT;
+    EXCEPTION
+      WHEN unique_violation THEN
+        -- Lost a race with a concurrent target write; retry against the winner's row.
+        IF v_attempts >= v_max_retries THEN
+          RAISE EXCEPTION 'set_contributor_target_atomic: exceeded % retries resolving concurrent target update for participant %',
+            v_max_retries, p_container_participant_id;
+        END IF;
+    END;
+  END LOOP;
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    IF v_previous.id IS NOT NULL THEN
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            UPDATE public.contributor_targets
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    SET superseded_by = v_new.id
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            WHERE id = v_previous.id;
+  IF v_previous.id IS NOT NULL THEN
+    UPDATE public.contributor_targets SET superseded_by = v_new.id WHERE id = v_previous.id;
+    v_previous.superseded_by := v_new.id;
+  END IF;
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    v_previous.superseded_by := v_new.id;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        END IF;
+  -- EP-07: bring the participant's UPCOMING cycles in line (open and closed cycles keep
+  -- the amount members were billed). No-op for events, which have no cycles.
+  PERFORM public.resync_upcoming_cycle_targets(p_container_participant_id, p_set_by);
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            RETURN jsonb_build_object(
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    'new_target',      to_jsonb(v_new),
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            'previous_target', CASE WHEN v_previous.id IS NULL THEN NULL ELSE to_jsonb(v_previous) END
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                );
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                EXCEPTION
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    WHEN OTHERS THEN
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            RAISE EXCEPTION 'Failed to set contributor target: %', SQLERRM;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            END;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            $$;
+  RETURN jsonb_build_object(
+    'new_target',      to_jsonb(v_new),
+    'previous_target', CASE WHEN v_previous.id IS NULL THEN NULL ELSE to_jsonb(v_previous) END
+  );
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE EXCEPTION 'Failed to set contributor target: %', SQLERRM;
+END;
+$$;
 
 -- Called by cycle_lifecycle.service.js#carryForwardUnpaid with exactly
 -- these parameters. Supersedes (not mutates) the participant's current
@@ -1285,3 +1288,420 @@ EXCEPTION
 END;
 $$;
 
+-- =====================================================================
+-- Audit fixes folded in from former migrations 005-009
+-- =====================================================================
+
+-- ── EP-01 / EP-03: a container's participants and overrides must belong to the
+--    SAME workspace as the container (former migration 005) ────────────────────
+CREATE OR REPLACE FUNCTION public.enforce_participant_same_workspace()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.containers c
+    JOIN public.workspace_members m ON m.workspace_id = c.workspace_id
+    WHERE c.id = NEW.container_id
+      AND m.id = NEW.workspace_member_id
+  ) THEN
+    RAISE EXCEPTION 'container_participants: member % does not belong to the workspace of container %',
+      NEW.workspace_member_id, NEW.container_id
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_participant_same_workspace
+  BEFORE INSERT OR UPDATE OF container_id, workspace_member_id ON public.container_participants
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_participant_same_workspace();
+
+CREATE OR REPLACE FUNCTION public.enforce_override_member_same_workspace()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.member_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.containers c
+    JOIN public.workspace_members m ON m.workspace_id = c.workspace_id
+    WHERE c.id = NEW.container_id
+      AND m.id = NEW.member_id
+  ) THEN
+    RAISE EXCEPTION 'pool_cycle_overrides: member % does not belong to the workspace of container %',
+      NEW.member_id, NEW.container_id
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_override_member_same_workspace
+  BEFORE INSERT OR UPDATE OF container_id, member_id ON public.pool_cycle_overrides
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_override_member_same_workspace();
+
+-- ── EP-11: no new money on a closed / deleted / money-off container
+--    (former migration 006) ───────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.enforce_container_open_for_money()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_status       text;
+  v_deleted_at   timestamptz;
+  v_enable_money boolean;
+BEGIN
+  IF NEW.entry_type NOT IN ('contribution', 'expense') THEN
+    RETURN NEW;
+  END IF;
+
+  -- FOR SHARE: a concurrent "complete" / "delete" (which updates the container row)
+  -- either finishes first and we see its result, or waits for this insert.
+  SELECT status, deleted_at, enable_money
+    INTO v_status, v_deleted_at, v_enable_money
+  FROM public.containers
+  WHERE id = NEW.container_id
+  FOR SHARE;
+
+  IF NOT FOUND
+     OR v_deleted_at IS NOT NULL
+     OR v_status <> 'active'
+     OR NOT v_enable_money THEN
+    RAISE EXCEPTION 'Container % is not open for new money entries', NEW.container_id
+      USING ERRCODE = 'KT409';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ledger_container_open
+  BEFORE INSERT ON public.ledger_entries
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_container_open_for_money();
+
+-- ── EP-05/06/07/09: pool cycle target consistency (former migration 007).
+--    set_contributor_target_atomic above already includes the EP-07 resync. ────
+
+CREATE FUNCTION public.resync_cycle_target(p_participant uuid, p_cycle uuid, p_set_by uuid)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_cp       public.container_participants;
+  v_cycle    public.container_cycles;
+  v_standing public.contributor_targets;
+  v_current  public.contributor_targets;
+  v_ov       record;
+  v_base     numeric;
+  v_cur      text;
+  v_carry    numeric;
+  v_desired  numeric;
+  v_new_id   uuid;
+BEGIN
+  SELECT * INTO v_cp FROM public.container_participants WHERE id = p_participant;
+  IF NOT FOUND OR NOT v_cp.money_enabled THEN RETURN; END IF;
+
+  SELECT * INTO v_cycle FROM public.container_cycles
+  WHERE id = p_cycle AND container_id = v_cp.container_id;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT * INTO v_standing FROM public.contributor_targets
+  WHERE container_participant_id = p_participant AND cycle_id IS NULL AND is_current = true;
+
+  SELECT * INTO v_current FROM public.contributor_targets
+  WHERE container_participant_id = p_participant AND cycle_id = p_cycle AND is_current = true
+  FOR UPDATE;
+
+  -- The latest member-level override for this cycle decides (an "adjust" after a "skip"
+  -- therefore un-skips, and a later adjust replaces an earlier one).
+  SELECT override_type, new_target, new_currency INTO v_ov
+  FROM public.pool_cycle_overrides
+  WHERE container_id = v_cp.container_id
+    AND cycle_start  = v_cycle.cycle_start
+    AND member_id    = v_cp.workspace_member_id
+    AND override_type IN ('skip_member', 'adjust_target')
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1;
+
+  IF v_ov.override_type = 'skip_member' THEN
+    IF v_current.id IS NOT NULL THEN
+      UPDATE public.contributor_targets SET is_current = false, superseded_at = now() WHERE id = v_current.id;
+    END IF;
+    RETURN;
+  END IF;
+
+  IF v_ov.override_type = 'adjust_target' THEN
+    v_base := v_ov.new_target;
+    v_cur  := COALESCE(v_ov.new_currency, v_standing.target_currency, v_current.target_currency);
+  ELSIF v_standing.id IS NOT NULL THEN
+    v_base := v_standing.target_amount;
+    v_cur  := v_standing.target_currency;
+  ELSE
+    RETURN;  -- nothing to derive a target from
+  END IF;
+
+  -- Debt carried INTO this cycle that has not been released stays on top of the base.
+  SELECT COALESCE(SUM(amount - released_amount), 0) INTO v_carry
+  FROM public.cycle_carry_forwards
+  WHERE container_participant_id = p_participant AND to_cycle_id = p_cycle AND currency = v_cur;
+
+  v_desired := v_base + v_carry;
+
+  IF v_current.id IS NOT NULL
+     AND v_current.target_amount = v_desired
+     AND v_current.target_currency = v_cur THEN
+    RETURN;  -- already correct
+  END IF;
+
+  IF v_current.id IS NOT NULL THEN
+    UPDATE public.contributor_targets SET is_current = false, superseded_at = now() WHERE id = v_current.id;
+  END IF;
+
+  INSERT INTO public.contributor_targets (
+    container_participant_id, container_id, workspace_member_id,
+    cycle_id, target_amount, target_currency, due_date, is_current, set_by
+  ) VALUES (
+    p_participant, v_cp.container_id, v_cp.workspace_member_id,
+    p_cycle, v_desired, v_cur, COALESCE(v_current.due_date, v_cycle.cycle_end), true, p_set_by
+  ) RETURNING id INTO v_new_id;
+
+  IF v_current.id IS NOT NULL THEN
+    UPDATE public.contributor_targets SET superseded_by = v_new_id WHERE id = v_current.id;
+  END IF;
+END;
+$$;
+
+CREATE FUNCTION public.resync_upcoming_cycle_targets(p_participant uuid, p_set_by uuid)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT cy.id
+    FROM public.container_cycles cy
+    JOIN public.container_participants cp ON cp.container_id = cy.container_id
+    WHERE cp.id = p_participant AND cy.status = 'upcoming'
+    ORDER BY cy.cycle_number
+  LOOP
+    PERFORM public.resync_cycle_target(p_participant, r.id, p_set_by);
+  END LOOP;
+END;
+$$;
+
+CREATE FUNCTION public.apply_cycle_override_atomic(
+  p_container_id  uuid,
+  p_cycle_id      uuid,
+  p_override_type text,
+  p_member_id     uuid,
+  p_new_target    numeric,
+  p_new_currency  text,
+  p_reason        text,
+  p_created_by    uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_cycle    public.container_cycles;
+  v_cp       public.container_participants;
+  v_override public.pool_cycle_overrides;
+  v_owed_in  numeric;
+BEGIN
+  -- Serialise every override on this cycle.
+  SELECT * INTO v_cycle FROM public.container_cycles
+  WHERE id = p_cycle_id AND container_id = p_container_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Cycle not found' USING ERRCODE = 'KT404'; END IF;
+  IF v_cycle.status NOT IN ('upcoming', 'open') THEN
+    RAISE EXCEPTION 'Can only override upcoming or open cycles' USING ERRCODE = 'KT422';
+  END IF;
+
+  IF p_override_type = 'pause_pool' THEN
+    INSERT INTO public.pool_cycle_overrides (container_id, cycle_start, override_type, reason, created_by)
+    VALUES (p_container_id, v_cycle.cycle_start, 'pause_pool', p_reason, p_created_by)
+    RETURNING * INTO v_override;
+    UPDATE public.container_cycles SET status = 'skipped' WHERE id = p_cycle_id;
+    RETURN jsonb_build_object('override', to_jsonb(v_override));
+  END IF;
+
+  IF p_override_type NOT IN ('skip_member', 'adjust_target') THEN
+    RAISE EXCEPTION 'Unknown override type' USING ERRCODE = 'KT422';
+  END IF;
+
+  SELECT * INTO v_cp FROM public.container_participants
+  WHERE container_id = p_container_id AND workspace_member_id = p_member_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Participant not found in this container' USING ERRCODE = 'KT404'; END IF;
+
+  IF p_override_type = 'adjust_target' AND (p_new_target IS NULL OR p_new_target <= 0) THEN
+    RAISE EXCEPTION 'new_target must be greater than zero' USING ERRCODE = 'KT422';
+  END IF;
+
+  IF p_override_type = 'skip_member' THEN
+    -- Excusing someone must not hide money that is already in flight or owed.
+    IF EXISTS (
+      SELECT 1 FROM public.ledger_entries
+      WHERE cycle_id = p_cycle_id AND contributor_id = p_member_id
+        AND entry_type <> 'expense' AND status <> 'reversed'
+    ) THEN
+      RAISE EXCEPTION 'This member already has payments recorded for this cycle. Adjust the target instead of skipping.'
+        USING ERRCODE = 'KT409';
+    END IF;
+
+    SELECT COALESCE(SUM(amount - released_amount), 0) INTO v_owed_in
+    FROM public.cycle_carry_forwards
+    WHERE container_participant_id = v_cp.id AND to_cycle_id = p_cycle_id;
+    IF v_owed_in > 0 THEN
+      RAISE EXCEPTION 'This cycle includes % carried forward from an earlier cycle. Adjust the target instead of skipping.', v_owed_in
+        USING ERRCODE = 'KT409';
+    END IF;
+  END IF;
+
+  -- clock_timestamp(), not the column default now(): "latest override wins" must stay
+  -- deterministic even when two overrides are written inside one transaction.
+  INSERT INTO public.pool_cycle_overrides (
+    container_id, cycle_start, override_type, member_id, new_target, new_currency, reason, created_by, created_at
+  ) VALUES (
+    p_container_id, v_cycle.cycle_start, p_override_type, p_member_id,
+    CASE WHEN p_override_type = 'adjust_target' THEN p_new_target END,
+    CASE WHEN p_override_type = 'adjust_target' THEN p_new_currency END,
+    p_reason, p_created_by, clock_timestamp()
+  ) RETURNING * INTO v_override;
+
+  -- The point of the whole function: change the amount members are actually billed.
+  PERFORM public.resync_cycle_target(v_cp.id, p_cycle_id, p_created_by);
+
+  RETURN jsonb_build_object('override', to_jsonb(v_override));
+END;
+$$;
+
+CREATE FUNCTION public.reconcile_carry_forward(p_cycle uuid, p_contributor uuid)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_cf          public.cycle_carry_forwards;
+  v_target      numeric;
+  v_paid        numeric;
+  v_outstanding numeric;
+  v_delta       numeric;
+  v_to          public.contributor_targets;
+  v_new_id      uuid;
+BEGIN
+  -- The row lock makes concurrent confirmations take turns, so one payment can never
+  -- release the same debt twice.
+  SELECT * INTO v_cf FROM public.cycle_carry_forwards
+  WHERE from_cycle_id = p_cycle AND workspace_member_id = p_contributor
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT target_amount INTO v_target FROM public.contributor_targets
+  WHERE container_participant_id = v_cf.container_participant_id AND cycle_id = p_cycle AND is_current = true;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  -- Same definition of "paid" as the lifecycle job: PAID statuses, credits only.
+  SELECT COALESCE(SUM(base_amount), 0) INTO v_paid
+  FROM public.ledger_entries
+  WHERE cycle_id = p_cycle AND contributor_id = p_contributor
+    AND status IN ('confirmed', 'resolved') AND entry_type <> 'expense';
+
+  v_outstanding := GREATEST(v_target - v_paid, 0);
+  -- Debt the member no longer owes = what was carried minus what is still outstanding.
+  v_delta := GREATEST(v_cf.amount - v_outstanding, 0) - v_cf.released_amount;
+  IF v_delta <= 0 THEN RETURN; END IF;
+
+  SELECT * INTO v_to FROM public.contributor_targets
+  WHERE container_participant_id = v_cf.container_participant_id AND cycle_id = v_cf.to_cycle_id AND is_current = true
+  FOR UPDATE;
+
+  UPDATE public.cycle_carry_forwards SET released_amount = released_amount + v_delta WHERE id = v_cf.id;
+
+  IF v_to.id IS NOT NULL THEN
+    UPDATE public.contributor_targets SET is_current = false, superseded_at = now() WHERE id = v_to.id;
+
+    INSERT INTO public.contributor_targets (
+      container_participant_id, container_id, workspace_member_id,
+      cycle_id, target_amount, target_currency, due_date, is_current, set_by
+    ) VALUES (
+      v_to.container_participant_id, v_to.container_id, v_to.workspace_member_id,
+      v_to.cycle_id, GREATEST(v_to.target_amount - v_delta, 0), v_to.target_currency, v_to.due_date, true, v_to.set_by
+    ) RETURNING id INTO v_new_id;
+
+    UPDATE public.contributor_targets SET superseded_by = v_new_id WHERE id = v_to.id;
+
+    -- If that cycle has itself closed and carried ITS shortfall on, that shortfall just
+    -- shrank too: follow the chain.
+    PERFORM public.reconcile_carry_forward(v_cf.to_cycle_id, p_contributor);
+  END IF;
+END;
+$$;
+
+CREATE FUNCTION public.trg_reconcile_carry_forward()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.cycle_id IS NOT NULL
+     AND NEW.contributor_id IS NOT NULL
+     AND NEW.entry_type <> 'expense'
+     AND NEW.status IN ('confirmed', 'resolved') THEN
+    PERFORM public.reconcile_carry_forward(NEW.cycle_id, NEW.contributor_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ledger_reconcile_carry_forward
+  AFTER INSERT OR UPDATE OF status, base_amount, cycle_id ON public.ledger_entries
+  FOR EACH ROW EXECUTE FUNCTION public.trg_reconcile_carry_forward();
+
+-- ── EP-15: one live conversion per source event (former migration 008).
+--    convert_event_to_recurring_atomic above already refuses a repeat conversion. ─
+CREATE UNIQUE INDEX IF NOT EXISTS uq_containers_one_live_conversion
+  ON public.containers (converted_from_id)
+  WHERE converted_from_id IS NOT NULL AND deleted_at IS NULL;
+
+-- (EP-19, former migration 009: containers.public_show_names now defaults to false,
+--  see the containers table definition above.)
+
+-- ── SEC-001: lock down the public schema (former migration 002) ───────────────
+-- All data access goes through the Express API with the service_role key, which
+-- bypasses RLS. Enabling RLS (no policies) and removing anon/authenticated access
+-- stops the public anon key from reading/writing tables or calling RPCs through
+-- PostgREST. This block must stay LAST so it covers every object created above.
+-- Row level security works on any Postgres; the role-based grants only run where the
+-- Supabase roles exist (plain Postgres in CI has no anon/authenticated/service_role).
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', r.relname);
+  END LOOP;
+
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')) = 3 THEN
+    REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM anon, authenticated;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+    REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;
+
+    GRANT ALL ON ALL TABLES    IN SCHEMA public TO service_role;
+    GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+    GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES    FROM anon, authenticated;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+    ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+  END IF;
+END $$;

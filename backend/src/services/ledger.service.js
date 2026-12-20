@@ -118,7 +118,7 @@ async function getEntry({ containerId, entryId, isAdmin, callerId }) {
 // was a proxy member (bypassing the proxy-admin-only rule that createEntry
 // enforces up front).
 // EP-11: new money may only be recorded on a live, active container that has money
-// tracking on. (migrations/006 enforces the same rule in the database for the race
+// tracking on. (migrations/001_schema.sql enforces the same rule in the database for the race
 // where the container closes between this check and the insert.) Settling money that
 // already exists — confirm, reject, corrections, disputes — is not blocked by this.
 function assertContainerOpenForMoney(container) {
@@ -130,7 +130,7 @@ function assertContainerOpenForMoney(container) {
   if (!container.enable_money) throw new BusinessRuleError('Money tracking is not enabled for this container');
 }
 
-// Postgres raises KT409 (migrations/006) when the container closed mid-request. The
+// Postgres raises KT409 (migrations/001_schema.sql) when the container closed mid-request. The
 // checked-insert RPC re-raises every error as a plain P0001 with the original message
 // embedded, so match on the message too.
 function rethrowContainerClosed(error) {

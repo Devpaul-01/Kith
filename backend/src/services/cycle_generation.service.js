@@ -10,7 +10,7 @@ const { todayInZone, addDays, addMonths, addMonthsAnchored, getWorkspaceTimezone
 
 // EP-05/06: member-level overrides for one (cycle_start, member). The LATEST one wins
 // (an "adjust" after a "skip" un-skips; a second "adjust" replaces the first), matching
-// resync_cycle_target() in migration 007. Ties keep insertion order.
+// resync_cycle_target() in migrations/001_schema.sql. Ties keep insertion order.
 function latestMemberOverrides(overrides) {
   const latest = new Map();
   (overrides || [])

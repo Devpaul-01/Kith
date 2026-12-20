@@ -143,7 +143,7 @@ async function resolveDispute({ workspaceId, disputeId, resolutionNote, outcome,
 
   const now = new Date().toISOString();
   // payment_invalid also writes a reversal row in the same transaction so the
-  // disputed money stops counting as paid (migrations/003).
+  // disputed money stops counting as paid (migrations/001_schema.sql).
   const { data: updatedData, error: rpcErr } = await supabaseAdmin.rpc('resolve_dispute_with_outcome_atomic', {
     p_dispute_id:      disputeId,
     p_resolution_note: resolutionNote,

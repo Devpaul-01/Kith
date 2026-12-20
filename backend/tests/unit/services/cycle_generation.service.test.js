@@ -288,7 +288,7 @@ describe('services/cycle_generation.service — ensureCycleTargets (BUG-008: lat
   });
 
   // EP-05/06: with several overrides for one (cycle, member) the LATEST wins, in
-  // agreement with resync_cycle_target() in migration 007.
+  // agreement with resync_cycle_target() in migrations/001_schema.sql.
   describe('override precedence (latest wins)', () => {
     const run = async (overrides) => {
       mockSupabaseInstance.mockNextResponse({ data: { id: CONTAINER_ID, created_by: 'admin-1' }, error: null });
