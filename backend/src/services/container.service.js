@@ -232,7 +232,7 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx, baseC
   return container;
 }
 
-async function completeContainer({ workspaceId, containerId, data, actorMemberId, actorCtx }) {
+async function completeContainer({ workspaceId, containerId, data, actorCtx }) {
   const { data: container, error: fetchErr } = await supabaseAdmin
     .from('containers').select('*').eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
 
