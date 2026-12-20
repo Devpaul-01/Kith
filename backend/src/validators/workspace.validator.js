@@ -118,18 +118,20 @@ const addGroupMembersSchema = z.object({
 const createContainerSchema = z
   .object({
     name:                requiredName(2, 100),
-    subtitle:            freeText(200).optional(),
-    description:         freeText(2000).optional(),
+    // The client serializes unused optional fields as null, so these accept null too.
+    subtitle:            freeText(200).optional().nullable(),
+    description:         freeText(2000).optional().nullable(),
     container_type:      z.enum(['event', 'recurring']),
     enable_money:        z.boolean().default(false),
     enable_tasks:        z.boolean().default(false),
     // Event
     event_date:          calendarDate.optional().nullable(),
     event_type: freeText(80).optional().nullable(),
+    // A recurring pool has no category: the client sends null, which falls back to 'other'.
     event_type_category: z
       .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'])
-      .optional()
-      .default('other'),
+      .nullish()
+      .transform((v) => v ?? 'other'),
     // Recurring — accepts null, matching how the frontend serializes "unused"
     recurrence_cadence:  z.enum(RECURRENCE_CADENCES).optional().nullable(),
     recurrence_days:     RECURRENCE_DAYS.optional().nullable(),
