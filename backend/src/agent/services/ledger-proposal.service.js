@@ -3,6 +3,7 @@ const { AppError, BusinessRuleError, ForbiddenError, ValidationError } = require
 const { normalizeSelfLedgerAmount, selfLedgerAnySubmissionDataSchema, selfLedgerAnyContextSchema } = require('../../validators/ledger.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
+const { assertNoRecentDuplicate } = require('./ledger-duplicate.service');
 const {
   selfLedgerArgumentsSchema, selfLedgerResultSchema,
   selfLedgerParametersFromArgs, selfLedgerAfter, SELF_LEDGER_SUMMARY, SELF_LEDGER_RECURRING_SUMMARY, proposalSchema,
@@ -89,6 +90,9 @@ async function createProposalDraft({ context, tool, selection, args, id, expires
   await assertCurrentActor(context);
   await revalidateOne({ context, selection: selected.data });
   const parameters = selfLedgerParametersFromArgs(selected.data, requested.data);
+  await assertNoRecentDuplicate({
+    containerId: parameters.container_id, contributorId: context.member.id, amount: parameters.original_amount, own: true,
+  });
   return proposalSchema.parse({
     id, tool, tier: 2, summary: selected.data.cycle_id ? SELF_LEDGER_RECURRING_SUMMARY : SELF_LEDGER_SUMMARY, parameters,
     before: selected.data, after: selfLedgerAfter(parameters), expires_at: expiresAt,

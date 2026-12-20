@@ -2,6 +2,7 @@ const { AppError, ForbiddenError, ValidationError } = require('../../utils/error
 const { normalizeSelfLedgerAmount } = require('../../validators/ledger.validator');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
+const { assertNoRecentDuplicate } = require('./ledger-duplicate.service');
 const {
   PROPOSAL_LIMITS, onBehalfTargetSchema, onBehalfArgumentsSchema, onBehalfContextSchema,
   onBehalfResultSchema, onBehalfContextMatches, onBehalfParametersFromArgs, onBehalfPlan, onBehalfResultMatches,
@@ -89,6 +90,9 @@ async function createProposalDraft({ context, tool, selection, args, id, expires
   }
   await assertCurrentActor(context);
   await revalidateSelection({ context, selection: selected.data });
+  await assertNoRecentDuplicate({
+    containerId: parameters.container_id, contributorId: parameters.contributor_id, amount: parameters.amount, own: false,
+  });
   const proposal = proposalSchema.parse({ id, tool, tier: 4, summary: RECORD_FOR_MEMBER_SUMMARY, parameters,
     before: selected.data, after: onBehalfPlan(selected.data, parameters), secondary_confirmation: SECONDARY_CONFIRMATION,
     expires_at: expiresAt });

@@ -1,5 +1,5 @@
 jest.mock('../../../src/services/member.service', () => ({ getActiveMembership: jest.fn() }));
-jest.mock('../../../src/services/ledger.service', () => ({ getSelfSubmissionContext: jest.fn(), createEntry: jest.fn() }));
+jest.mock('../../../src/services/ledger.service', () => ({ getSelfSubmissionContext: jest.fn(), createEntry: jest.fn(), assertNoRecentDuplicate: jest.fn() }));
 jest.mock('../../../src/services/audit.service', () => ({ log: jest.fn() }));
 
 const Redis = require('ioredis-mock');
@@ -30,6 +30,7 @@ describe('recurring self contribution proposals', () => {
   beforeEach(() => {
     redis = new Redis();
     members.getActiveMembership.mockReset().mockResolvedValue(member());
+    ledger.assertNoRecentDuplicate.mockReset().mockResolvedValue();
     ledger.getSelfSubmissionContext.mockReset().mockResolvedValue(recurringLedgerContext());
     ledger.createEntry.mockReset().mockImplementation(async ({ data, idempotencyKey }) => ({
       entry: recurringSubmittedEntry({ ...data, idempotency_key: idempotencyKey }), idempotent: false,

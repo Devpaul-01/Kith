@@ -1913,6 +1913,7 @@ async function exportLedger({ workspaceId, containerId, from, to }) {
 }
 
 module.exports = {
+  assertNoRecentDuplicate,
   listEntries,
   getEntry,
   getSelfSubmissionContext,

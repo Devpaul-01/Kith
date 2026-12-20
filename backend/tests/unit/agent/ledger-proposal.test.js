@@ -1,5 +1,5 @@
 jest.mock('../../../src/services/member.service', () => ({ getActiveMembership: jest.fn() }));
-jest.mock('../../../src/services/ledger.service', () => ({ getSelfSubmissionContext: jest.fn(), createEntry: jest.fn() }));
+jest.mock('../../../src/services/ledger.service', () => ({ getSelfSubmissionContext: jest.fn(), createEntry: jest.fn(), assertNoRecentDuplicate: jest.fn() }));
 jest.mock('../../../src/services/audit.service', () => ({ log: jest.fn() }));
 
 const Redis = require('ioredis-mock');
@@ -29,6 +29,7 @@ describe('self contribution proposals', () => {
   beforeEach(() => {
     redis = new Redis();
     members.getActiveMembership.mockReset().mockResolvedValue(member());
+    ledger.assertNoRecentDuplicate.mockReset().mockResolvedValue();
     ledger.getSelfSubmissionContext.mockReset().mockResolvedValue(ledgerContext());
     ledger.createEntry.mockReset().mockImplementation(async ({ data, idempotencyKey }) => ({
       entry: submittedEntry({ ...data, idempotency_key: idempotencyKey }), idempotent: false,
@@ -62,6 +63,23 @@ describe('self contribution proposals', () => {
     await expect(ledgerProposals.selectLedgerContainer({ context: context(), containerId: CONTAINER_ID }))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(ledger.createEntry).not.toHaveBeenCalled();
+  });
+
+  it('refuses to prepare a card for an amount the ledger would reject as a recent duplicate', async () => {
+    const { ConflictError } = require('../../../src/utils/errors');
+    ledger.assertNoRecentDuplicate.mockRejectedValue(new ConflictError('Possible duplicate contribution detected', { existing_entry_id: 'e1' }));
+    await expect(create({ ...ledgerArguments(), amount: '5000' })).rejects.toMatchObject({
+      code: 'BUSINESS_RULE_VIOLATION', message: expect.stringMatching(/already submitted this amount.*last 10 minutes/),
+    });
+    expect(ledger.assertNoRecentDuplicate).toHaveBeenCalledWith({
+      containerId: CONTAINER_ID, contributorId: context().member.id, amount: '5000.00',
+    });
+    expect(ledger.createEntry).not.toHaveBeenCalled();
+  });
+
+  it('does not hide an unexpected failure of the duplicate check', async () => {
+    ledger.assertNoRecentDuplicate.mockRejectedValue(new Error('database down'));
+    await expect(create()).rejects.toThrow('database down');
   });
 
   it('creates a reviewed pending card with equal exact amounts and no ledger write', async () => {

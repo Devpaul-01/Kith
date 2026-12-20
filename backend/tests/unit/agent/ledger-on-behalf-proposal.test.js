@@ -1,5 +1,5 @@
 jest.mock('../../../src/services/member.service', () => ({ getActiveMembership: jest.fn() }));
-jest.mock('../../../src/services/ledger.service', () => ({ getOnBehalfContext: jest.fn(), createReviewedOnBehalfEntry: jest.fn() }));
+jest.mock('../../../src/services/ledger.service', () => ({ getOnBehalfContext: jest.fn(), createReviewedOnBehalfEntry: jest.fn(), assertNoRecentDuplicate: jest.fn() }));
 jest.mock('../../../src/services/audit.service', () => ({ log: jest.fn() }));
 
 const Redis = require('ioredis-mock');
@@ -31,6 +31,7 @@ const status = (proposal) => getProposalStatus({ context: actor, proposalId: pro
 beforeEach(() => {
   redis = new Redis();
   members.getActiveMembership.mockReset().mockResolvedValue(adminMember());
+  ledger.assertNoRecentDuplicate.mockReset().mockResolvedValue();
   ledger.getOnBehalfContext.mockReset().mockResolvedValue(onBehalfContext());
   ledger.createReviewedOnBehalfEntry.mockReset().mockImplementation(async ({ entryId, reviewedOnBehalf }) => ({
     entry: entryRow({ entryId, proxy: reviewedOnBehalf.expected.contributor_is_proxy }), idempotent: false }));
@@ -88,6 +89,16 @@ it.each([
 
 describe.each([[false], [true]])('proxy=%s', (proxy) => {
   beforeEach(() => ledger.getOnBehalfContext.mockResolvedValue(onBehalfContext({ proxy })));
+
+  it('refuses to prepare a card for an amount recently recorded for the same member', async () => {
+    const { ConflictError } = require('../../../src/utils/errors');
+    ledger.assertNoRecentDuplicate.mockRejectedValue(new ConflictError('Possible duplicate contribution detected', { existing_entry_id: 'e1' }));
+    await expect(create(proxy)).rejects.toMatchObject({
+      code: 'BUSINESS_RULE_VIOLATION', message: expect.stringMatching(/already recorded for this member.*last 10 minutes/),
+    });
+    expect(ledger.assertNoRecentDuplicate).toHaveBeenCalledWith(expect.objectContaining({ contributorId: expect.any(String), containerId: expect.any(String) }));
+    expect(ledger.createReviewedOnBehalfEntry).not.toHaveBeenCalled();
+  });
 
   it('shows a truthful Tier 4 card: confirmed immediately, with the proxy action noted', async () => {
     const proposal = await create(proxy);
