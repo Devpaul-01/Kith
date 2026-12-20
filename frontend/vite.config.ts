@@ -13,7 +13,6 @@ export default defineConfig({
           'vendor-query':    ['@tanstack/react-query'],
           'vendor-charts':   ['recharts'],
           'vendor-radix':    ['@radix-ui/react-dialog','@radix-ui/react-dropdown-menu','@radix-ui/react-select'],
-          'vendor-supabase': ['@supabase/supabase-js'],
           'vendor-forms':    ['react-hook-form','zod'],
         },
       },
