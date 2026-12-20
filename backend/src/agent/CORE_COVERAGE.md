@@ -122,7 +122,6 @@ spoken/chat “confirm” do not grant selection or approval.
 - [x] Reviewed dispute **raise** transactional hardening implemented in the
   schema and service; local real-stack
   integration passed. CI and target deployment remain pending.
-- [x] Separate read-only `viewed_container_id` context; never action selection.
 - [ ] Service-calculated monthly summaries after date/timezone/status semantics
   are settled; no model arithmetic.
 - [ ] Groq STT/TTS after availability, audio limits, privacy and modality contract

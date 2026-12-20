@@ -1,5 +1,4 @@
 const { assertAgentContext } = require('./context.service');
-const { getViewedContainerContext } = require('./read-tools.service');
 const { ValidationError } = require('../../utils/errors');
 const { chatInputSchema } = require('../validators/read-turn.validator');
 const { runReadTurn, runReadTurnWithHistory } = require('./read-loop.service');
@@ -70,9 +69,6 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   });
   const provider = createAgentProvider({ budget });
   const turnData = { message: input.data.message };
-  const viewedContainer = input.data.viewed_container_id === undefined ? undefined
-    : await getViewedContainerContext({ context: actorContext, containerId: input.data.viewed_container_id });
-  // Viewport context is informational only and is not an action selection.
   // Selection is explicit client input, validated through domain services. It
   // is scoped to this request and never restored from conversation history.
   async function buildProposalSupport() {
@@ -312,7 +308,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
   const deferSelections = input.data.conversation_id !== undefined && input.data.client_turn_id !== undefined;
   if (!deferSelections) await prepareProposalSupport();
   if (input.data.conversation_id === undefined) {
-    return runReadTurn({ data: turnData, context: actorContext, provider, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer });
+    return runReadTurn({ data: turnData, context: actorContext, provider, onEvent, signal, proposalSupport, loadActionReceipts });
   }
   const selectionInput = Object.fromEntries(Object.entries(input.data)
     .filter(([key, value]) => key.startsWith('selected_') && value !== undefined));
@@ -323,7 +319,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     ...(deferSelections ? { resolveSelections: prepareProposalSupport } : {}),
     runTurn: ({ history, conversationId, turnId }) => {
       proposalConversationId = conversationId;
-      return runReadTurnWithHistory({ data: turnData, context: actorContext, provider, history, onEvent, signal, proposalSupport, loadActionReceipts, viewedContainer, turnId });
+      return runReadTurnWithHistory({ data: turnData, context: actorContext, provider, history, onEvent, signal, proposalSupport, loadActionReceipts, turnId });
     },
   });
 }

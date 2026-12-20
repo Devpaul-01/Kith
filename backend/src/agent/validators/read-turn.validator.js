@@ -15,7 +15,8 @@ const READ_TURN_LIMITS = Object.freeze({
 });
 
 // Client text and structured IDs are untrusted. Auth identity and provider
-// configuration are server-owned; a viewed ID never supplies action selection.
+// configuration are server-owned, and no client field supplies action selection
+// except the explicit selected_* targets validated below.
 const readTurnInputSchema = z.object({
   message: z.string().max(READ_TURN_LIMITS.messageChars).trim().min(1),
 }).strict();
@@ -27,7 +28,6 @@ const chatInputSchema = readTurnInputSchema.extend({
   // Client-generated per send attempt. A retry with the same value replays the
   // saved reply instead of running (and charging) the turn twice.
   client_turn_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
-  viewed_container_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_notification_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_contact_id: z.string().uuid().transform((id) => id.toLowerCase()).optional(),
   selected_task: taskTargetSchema.optional(),
