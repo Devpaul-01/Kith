@@ -32,6 +32,15 @@
 // 'test'`, confirmed set by tests/setup.integration.js), so these tests
 // do not need to account for rate limiting.
 
+// refresh and change-password use a per-call stateless auth client (see
+// createStatelessAuthClient in config/supabase.js); stub it the same way the
+// shared client is stubbed below, so no test reaches a real Auth server.
+const mockStatelessAuth = { auth: { refreshSession: jest.fn(), signInWithPassword: jest.fn() } };
+jest.mock('../../../src/config/supabase', () => ({
+  ...jest.requireActual('../../../src/config/supabase'),
+  createStatelessAuthClient: () => mockStatelessAuth,
+}));
+
 const request = require('supertest');
 const crypto  = require('crypto');
 const { getTestApp } = require('../../helpers/testApp');
@@ -193,7 +202,7 @@ describe('auth.routes.js — /v1/auth', () => {
   describe('POST /v1/auth/refresh', () => {
     it('valid refresh_token cookie -> 200 with new access_token and a rotated refresh_token cookie', async () => {
       installAuthSpy(supabaseAdmin);
-      jest.spyOn(supabaseAuth.auth, 'refreshSession').mockResolvedValueOnce({
+      mockStatelessAuth.auth.refreshSession.mockResolvedValueOnce({
         data: { session: { access_token: 'at-new', refresh_token: 'rt-new', expires_in: 3600 } },
         error: null,
       });
@@ -215,7 +224,7 @@ describe('auth.routes.js — /v1/auth', () => {
 
     it('invalid/expired refresh_token -> 401', async () => {
       installAuthSpy(supabaseAdmin);
-      jest.spyOn(supabaseAuth.auth, 'refreshSession').mockResolvedValueOnce({
+      mockStatelessAuth.auth.refreshSession.mockResolvedValueOnce({
         data: {}, error: { message: 'Invalid refresh token' },
       });
 
@@ -343,6 +352,10 @@ describe('auth.routes.js — /v1/auth', () => {
       const user = await seedUser();
       const { authHeader } = mockAuthenticatedRequest({ supabaseAdmin, userId: user.id, email: user.email });
       jest.spyOn(supabaseAuth.auth, 'signInWithPassword').mockResolvedValueOnce({ data: {}, error: null });
+      mockStatelessAuth.auth.signInWithPassword.mockResolvedValueOnce({
+        data: { session: { access_token: 'at-after-change', refresh_token: 'rt-after-change', expires_in: 3600 } },
+        error: null,
+      });
       jest.spyOn(supabaseAdmin.auth.admin, 'updateUserById').mockResolvedValueOnce({ data: {}, error: null });
 
       const res = await request(app)
@@ -351,6 +364,9 @@ describe('auth.routes.js — /v1/auth', () => {
         .send({ current_password: 'correct-password', new_password: 'Hijklmn2' });
 
       expect(res.status).toBe(200);
+      // This device keeps a session: a fresh access token and a rotated refresh cookie
+      expect(res.body.data.access_token).toBe('at-after-change');
+      expect((res.headers['set-cookie'] || []).some((c) => c.startsWith('refresh_token=rt-after-change'))).toBe(true);
     });
 
     it('weak new_password is rejected 400 by the validator before any Supabase Auth call', async () => {
