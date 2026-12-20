@@ -1,7 +1,7 @@
 import { api } from '@/lib/axios';
 import { AGENT_LIMITS } from '@/constants/agent';
 import type {
-  ConversationList, ConversationPage, ConversationSummary, ProposalDecision, ProposalStatus,
+  AgentUsage, ConversationList, ConversationPage, ConversationSummary, ProposalDecision, ProposalStatus,
 } from '@/types/agent';
 
 const base = (workspaceId: string) => `/v1/workspaces/${workspaceId}/agent`;
@@ -22,6 +22,9 @@ export const agentService = {
 
   deleteConversation: (w: string, id: string) =>
     api.delete(`${base(w)}/conversations/${id}`).then(() => undefined),
+
+  usage: (w: string, signal?: AbortSignal) =>
+    api.get(`${base(w)}/usage`, { signal }).then((r) => r.data as AgentUsage),
 
   proposalStatus: (w: string, id: string, signal?: AbortSignal) =>
     api.get(`${base(w)}/proposals/${id}`, { signal }).then((r) => r.data as ProposalStatus),

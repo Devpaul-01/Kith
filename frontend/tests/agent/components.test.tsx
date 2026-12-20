@@ -21,6 +21,7 @@ vi.mock('@/services/agent.service', () => ({
   agentService: {
     listConversations: vi.fn(), renameConversation: vi.fn(), deleteConversation: vi.fn(),
     proposalStatus: vi.fn(), approveProposal: vi.fn(), rejectProposal: vi.fn(), confirmProposal: vi.fn(),
+    usage: vi.fn(),
   },
 }));
 

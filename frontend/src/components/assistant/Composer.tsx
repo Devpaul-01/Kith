@@ -2,12 +2,14 @@ import { ArrowUp, Square } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
-import { AGENT_LIMITS, formatWait } from '@/constants/agent';
+import { AGENT_LIMITS, allowanceMessage, formatResetTime, formatWait } from '@/constants/agent';
+import { useAgentUsage } from '@/hooks/useAgentUsage';
 import { useCountdown } from '@/hooks/useCountdown';
 import { conversationKey, useAgentTurnStore } from '@/store/agentTurnStore';
 import { cn } from '@/utils/cn';
 
 const MAX_LINES = 8;
+const USAGE_WARN_PCT = 80;
 const media = (query: string) => window.matchMedia?.(query).matches ?? false;
 
 export function Composer({ workspaceId, conversationId, busy, full, loading, liveTitle, onNewChat }: {
@@ -21,6 +23,7 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
   const cooldown = useAgentTurnStore((s) => s.cooldown);
   const wait = useCountdown(cooldown?.until);
   const field = useRef<HTMLTextAreaElement>(null);
+  const usage = useAgentUsage(workspaceId);
 
   const liveHere = live !== null && conversationKey(live.requestedConversationId) === key;
   const liveElsewhere = live !== null && !liveHere;
@@ -82,9 +85,16 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
   } else if (busy && !liveHere) {
     reason = 'A reply is still being written. This updates automatically.';
   } else if (wait > 0) {
-    reason = cooldown?.code === 'AGENT_BUDGET_EXHAUSTED'
-      ? `Your workspace has used today's assistant allowance. It resets in ${formatWait(wait)}.`
-      : `You're sending messages quickly. Try again in ${formatWait(wait)}.`;
+    reason = (cooldown && allowanceMessage(cooldown.code, wait))
+      || `You're sending messages quickly. Try again in ${formatWait(wait)}.`;
+  } else if (usage.data?.available) {
+    const { you, workspace, resets_at } = usage.data;
+    // Warn before the limit, in the viewer's own terms: their share first, then the workspace.
+    if (you.used_pct >= USAGE_WARN_PCT) {
+      reason = `You've used ${you.used_pct}% of your share of today's assistant allowance. It resets ${formatResetTime(resets_at)}.`;
+    } else if (workspace.used_pct >= USAGE_WARN_PCT) {
+      reason = `Your workspace has used ${workspace.used_pct}% of today's assistant allowance. It resets ${formatResetTime(resets_at)}.`;
+    }
   }
 
   return (

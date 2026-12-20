@@ -5,6 +5,7 @@ import { useAgentTurnStore } from '@/store/agentTurnStore';
 import { ConversationMenu } from './ConversationMenu';
 import { DeleteConversationModal } from './DeleteConversationModal';
 import { RenameField } from './RenameField';
+import { UsagePanel } from './UsagePanel';
 
 const icon = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 xl:hidden';
 
@@ -31,6 +32,7 @@ export function ConversationHeader({ workspaceId, conversationId, title, onOpenH
           {title ?? 'Kith Assistant'}
         </h1>
       )}
+      <UsagePanel workspaceId={workspaceId} />
       <button type="button" aria-label="New chat" onClick={onNewChat} className={icon}>
         <Plus size={18} aria-hidden="true" />
       </button>

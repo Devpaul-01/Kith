@@ -189,3 +189,14 @@ export interface LocalTurn {
   recovered?: boolean;
   startedAt: number;
 }
+
+/** GET /agent/usage. Percentages only; `members` is present for admins alone. */
+export type AgentUsage =
+  | { available: false }
+  | {
+      available: true;
+      resets_at: string;
+      workspace: { used_pct: number };
+      you: { used_pct: number; share_pct: number };
+      members?: { member_id: string; display_name: string; used_pct: number; share_used_pct: number }[];
+    };

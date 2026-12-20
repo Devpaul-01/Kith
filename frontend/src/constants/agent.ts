@@ -131,9 +131,26 @@ export const isSelectionRejected = (turn: LocalTurn): boolean =>
 
 export function formatWait(seconds: number): string {
   if (seconds < 60) return `${Math.max(1, Math.ceil(seconds))}s`;
-  if (seconds < 3600) return `about ${Math.ceil(seconds / 60)} minutes`;
+  if (seconds < 3600) { const minutes = Math.ceil(seconds / 60); return `about ${minutes} minute${minutes === 1 ? '' : 's'}`; }
   const hours = Math.round(seconds / 3600);
   return `about ${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** "1:00 AM" today, or "tomorrow at 1:00 AM" when the reset is on another day, in the viewer's time. */
+export function formatResetTime(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return 'soon';
+  const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return at.toDateString() === now.toDateString() ? `at ${clock}` : `tomorrow at ${clock}`;
+}
+
+/** Copy for the three allowance denials; null for any other code. */
+export function allowanceMessage(code: string, retryAfter?: number): string | null {
+  const resets = retryAfter ? ` It resets in ${formatWait(retryAfter)}.` : '';
+  if (code === 'AGENT_BUDGET_EXHAUSTED') return `Your workspace has used today's assistant allowance.${resets}`;
+  if (code === 'AGENT_BUDGET_MEMBER_EXHAUSTED') return `You've used your share of today's workspace assistant allowance.${resets}`;
+  if (code === 'AGENT_BUDGET_CAPACITY') return `The assistant is at capacity right now.${retryAfter ? ` Try again in ${formatWait(retryAfter)}.` : ' Please try again later.'}`;
+  return null;
 }
 
 export function describeTurnProblem(turn: LocalTurn): Copy {
@@ -146,12 +163,8 @@ export function describeTurnProblem(turn: LocalTurn): Copy {
   const error = turn.error;
   if (!error) return generic;
   if (isSelectionRejected(turn)) return { message: 'That item changed. Ask again to see current options.', action: 'none' };
-  if (error.code === 'AGENT_BUDGET_EXHAUSTED') {
-    return {
-      message: `Your workspace has used today's assistant allowance.${error.retryAfter ? ` It resets in ${formatWait(error.retryAfter)}.` : ''}`,
-      action: 'retry',
-    };
-  }
+  const allowance = allowanceMessage(error.code, error.retryAfter);
+  if (allowance) return { message: allowance, action: 'retry' };
   // These are about the model's work once the stream is open, never the user's permissions.
   if (!error.preStream && ['VALIDATION_FAILED', 'FORBIDDEN', 'INTERNAL_ERROR'].includes(error.code)) return rephrase;
   if (error.preStream && error.code === 'VALIDATION_FAILED') return { ...generic, action: 'edit' };

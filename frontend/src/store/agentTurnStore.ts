@@ -127,7 +127,10 @@ function cacheSettledTurn(turn: LocalTurn, result: TurnResult) {
   }
 }
 
+const WAITS_FOR_RESET = ['AGENT_BUDGET_EXHAUSTED', 'AGENT_BUDGET_MEMBER_EXHAUSTED', 'AGENT_BUDGET_CAPACITY'];
+
 function refreshConversation(workspaceId: string, conversationId: string | null) {
+  void queryClient.invalidateQueries({ queryKey: KEYS.agentUsage(workspaceId), exact: true });
   void queryClient.invalidateQueries({ queryKey: KEYS.agentConversations(workspaceId), exact: true });
   if (conversationId) {
     void queryClient.invalidateQueries({ queryKey: KEYS.agentConversation(workspaceId, conversationId), exact: true });
@@ -203,7 +206,7 @@ export const useAgentTurnStore = create<AgentTurnState>()((set, get) => {
       const live = get().live as LocalTurn;
       // An unanswered send may have reached the server: keep its record for a refresh.
       if (status === 'failed' && error.code !== 'NETWORK_ERROR') clearOutbound(turn.clientTurnId);
-      const waits = (error.code === 'RATE_LIMITED' || error.code === 'AGENT_BUDGET_EXHAUSTED') && error.retryAfter;
+      const waits = (error.code === 'RATE_LIMITED' || WAITS_FOR_RESET.includes(error.code)) && error.retryAfter;
       const problem: LocalTurn = { ...live, status, error };
       controller = null;
       set((s) => ({
