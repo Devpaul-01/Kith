@@ -229,7 +229,9 @@ describe('container.routes.js + nested participant/task routes', () => {
       await supabaseAdmin.from('containers').delete().eq('id', container.id);
     });
 
-    it('auto-creates a milestone on completion', async () => {
+    // EP-17: completing used to ALSO insert a "<name> completed" milestone, so the Timeline
+    // (which already lists completed containers) showed every event twice.
+    it('does not create a duplicate "completed" milestone on completion', async () => {
       const { workspace, adminMember, adminAuthHeader } = await seedTenant();
       const container = buildContainer({ workspace_id: workspace.id, created_by: adminMember.id });
       await supabaseAdmin.from('containers').insert(container);
@@ -240,8 +242,9 @@ describe('container.routes.js + nested participant/task routes', () => {
         .send({ outcome_details: 'It went great.' });
 
       expect(res.status).toBe(200);
+      expect(res.body.data.container.status).toBe('completed');
       const { data: milestones } = await supabaseAdmin.from('milestones').select('*').eq('workspace_id', workspace.id);
-      expect(milestones.some((m) => m.title.includes(container.name))).toBe(true);
+      expect(milestones.some((m) => m.title.includes(container.name))).toBe(false);
 
       await supabaseAdmin.from('containers').delete().eq('id', container.id);
     });
