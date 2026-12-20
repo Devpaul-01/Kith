@@ -111,36 +111,28 @@ export const containerService = {
 
   /** Create a new container (event or recurring pool) */
   create: async (workspaceId: string, payload: CreateContainerPayload): Promise<{ container: Container }> => {
-    try {
-      const formattedPayload = {
-        ...payload,
-        subtitle:             payload.subtitle             ?? null,
-        description:          payload.description          ?? null,
-        event_date:           payload.event_date           ?? null,
-        event_type:           payload.event_type           ?? null,
-        event_type_category:  payload.event_type_category  ?? null,
-        enable_money:         payload.enable_money         ?? false,
-        enable_tasks:         payload.enable_tasks         ?? false,
-        budget_target:        payload.budget_target        ?? null,
-        budget_currency:      payload.budget_currency      ?? 'USD',
-        recurrence_cadence:   payload.recurrence_cadence   ?? null,
-        recurrence_days:      payload.recurrence_days      ?? null,
-        recurrence_start:     payload.recurrence_start     ?? null,
-        recurrence_end:       payload.recurrence_end       ?? null,
-        carry_forward_unpaid: payload.carry_forward_unpaid ?? false,
-      };
-      const response = await api.post(`/v1/workspaces/${workspaceId}/containers`, formattedPayload);
-      return response.data;
-    } catch (error: any) {
-      if (error.response) {
-        const errorMessage =
-          error.response.data?.details
-            ? JSON.stringify(error.response.data.details)
-            : error.response.data?.error || error.message;
-        throw new Error(`Create container failed: ${errorMessage}`);
-      }
-      throw error;
-    }
+    const formattedPayload = {
+      ...payload,
+      subtitle:             payload.subtitle             ?? null,
+      description:          payload.description          ?? null,
+      event_date:           payload.event_date           ?? null,
+      event_type:           payload.event_type           ?? null,
+      event_type_category:  payload.event_type_category  ?? null,
+      enable_money:         payload.enable_money         ?? false,
+      enable_tasks:         payload.enable_tasks         ?? false,
+      budget_target:        payload.budget_target        ?? null,
+      budget_currency:      payload.budget_currency      ?? 'USD',
+      recurrence_cadence:   payload.recurrence_cadence   ?? null,
+      recurrence_days:      payload.recurrence_days      ?? null,
+      recurrence_start:     payload.recurrence_start     ?? null,
+      recurrence_end:       payload.recurrence_end       ?? null,
+      carry_forward_unpaid: payload.carry_forward_unpaid ?? false,
+    };
+    // Errors propagate as the original axios error so callers can read
+    // error.response.data.error.message. (This used to be wrapped in a plain Error whose
+    // message was "[object Object]", which hid every API error behind "Failed to create.")
+    const response = await api.post(`/v1/workspaces/${workspaceId}/containers`, formattedPayload);
+    return response.data;
   },
 
   /** Update an existing container */
