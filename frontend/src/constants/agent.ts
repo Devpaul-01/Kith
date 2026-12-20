@@ -39,13 +39,30 @@ export const isSelectedField = (field: string): boolean =>
 export const SELECTION_MESSAGE = 'That one.';
 export const OUTBOUND_KEY = 'kith.agent.outbound';
 
-export const STARTER_PROMPTS = [
-  "What's overdue for me this week?",
-  'Summarize my contributions this month',
-  'Show my open tasks',
-  'Mark all my notifications as read',
-] as const;
-export const ADMIN_STARTER_PROMPTS = ["Which members haven't contributed this cycle?"] as const;
+/**
+ * A starter either sends at once ("send") or opens the composer with the start
+ * of a sentence for the person to finish ("draft"), because a write needs
+ * details only they have. Every prompt maps to something the assistant can
+ * answer or propose today; add one only after checking it works end to end.
+ */
+export interface StarterPrompt { label: string; text: string; mode: 'send' | 'draft' }
+
+export const STARTER_PROMPTS: readonly StarterPrompt[] = [
+  { label: "What's happening in my workspace?", text: "What's happening in my workspace?", mode: 'send' },
+  { label: 'How many tasks do I have open or overdue?', text: 'How many tasks do I have open or overdue?', mode: 'send' },
+  { label: 'How much have I contributed so far?', text: 'How much have I contributed so far?', mode: 'send' },
+  { label: 'Mark all my notifications as read', text: 'Mark all my notifications as read', mode: 'send' },
+  { label: 'I paid … for …', text: 'I paid ', mode: 'draft' },
+];
+export const ADMIN_STARTER_PROMPTS: readonly StarterPrompt[] = [
+  { label: 'Who is overdue on their contributions?', text: 'Who is overdue on their contributions?', mode: 'send' },
+  { label: 'Add a task to …', text: 'Add a task to ', mode: 'draft' },
+];
+
+export const EMPTY_COPY = {
+  member: 'Ask about your tasks and contributions, or tell me about a payment you made. Nothing changes until you approve it.',
+  admin: 'Ask about members, tasks and contributions, or have me record payments and add tasks. Nothing changes until you approve it.',
+} as const;
 
 export type ProblemAction = 'retry' | 'edit' | 'reload' | 'none';
 

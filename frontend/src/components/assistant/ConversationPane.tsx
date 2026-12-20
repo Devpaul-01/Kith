@@ -89,7 +89,16 @@ export function ConversationPane({ conversationId, onOpenHistory, onNewChat }: {
       )}
       {empty && (
         <EmptyConversation workspaceName={workspace?.name} disabled={live !== null}
-          onPick={(message) => void useAgentTurnStore.getState().send({ workspaceId, conversationId, message })} />
+          onPick={(prompt) => {
+            if (prompt.mode === 'send') { void useAgentTurnStore.getState().send({ workspaceId, conversationId, message: prompt.text }); return; }
+            // A draft needs details only the person has: put it in the composer for them to finish.
+            useAgentTurnStore.getState().setDraft(key, prompt.text);
+            setTimeout(() => {
+              const field = document.getElementById('assistant-composer') as HTMLTextAreaElement | null;
+              field?.focus();
+              field?.setSelectionRange(prompt.text.length, prompt.text.length);
+            }, 0);
+          }} />
       )}
       {!loading && !failed && !empty && (
         <MessageList key={key} workspaceId={workspaceId} conversationId={conversationId} rows={rows}

@@ -31,6 +31,13 @@ test.describe('Assistant: conversations', () => {
     await expect(page.getByRole('button', { name: "Which members haven't contributed this cycle?" })).toHaveCount(0);
     await expectNoSeriousViolations(page, 'empty state');
 
+    // A starter that needs the member's own details opens the composer instead of sending.
+    await page.getByRole('button', { name: 'I paid … for …' }).click();
+    await expect(page.getByLabel('Message the assistant')).toHaveValue('I paid ');
+    await expect(page.getByLabel('Message the assistant')).toBeFocused();
+    expect(sent).toHaveLength(0);
+    await page.getByLabel('Message the assistant').fill('');
+
     // Steps are only shown while the reply is being written, so record them as they appear.
     await page.evaluate(() => {
       const seen: string[] = [];
@@ -40,16 +47,16 @@ test.describe('Assistant: conversations', () => {
         if (text && seen[seen.length - 1] !== text) seen.push(text);
       }).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
-    await page.getByRole('button', { name: 'Show my open tasks' }).click();
+    await page.getByRole('button', { name: 'How many tasks do I have open or overdue?' }).click();
 
     await expect(replies(page)).toContainText('Book the caterer (pending)');
     await expect(page).toHaveURL(/\/app\/assistant\/[0-9a-f-]{36}$/);
     const activity = await page.evaluate(() => (window as unknown as { __activity: string[] }).__activity);
     expect(activity.join(' | ')).toMatch(/task/i);
-    await expect(page.getByTestId('assistant-history-item')).toHaveText(/Show my open tasks/);
+    await expect(page.getByTestId('assistant-history-item')).toHaveText(/How many tasks do I have open or overdue\?/);
 
     const [[id, title, turns]] = conversations(ws.id);
-    expect([title, turns]).toEqual(['Show my open tasks', '1']);
+    expect([title, turns]).toEqual(['How many tasks do I have open or overdue?', '1']);
     expect(page.url()).toContain(id);
     expect(savedMessages(ws.id).map((m) => m[0])).toEqual(['user', 'assistant']);
 
