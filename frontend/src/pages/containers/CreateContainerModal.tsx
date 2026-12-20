@@ -16,6 +16,13 @@ import { CONTAINER_TYPES, EVENT_CATEGORIES, RECURRENCE_CADENCES } from '@/consta
 import showToast from '@/lib/toast';
 
 
+// An empty <input type="date"> is '' (and hidden, never-unregistered inputs keep their '').
+// Treat that as "not set" instead of failing z.string().date() with "Invalid date".
+const optionalDate = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z.string().date().optional().nullable(),
+);
+
 const schema = z
   .object({
     name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters'),
@@ -28,21 +35,20 @@ const schema = z
     enable_tasks: z.boolean().default(false),
 
     // ── Event fields ──
-    event_date: z.string().date().optional().nullable(),
+    event_date: optionalDate,
     event_type: z.string().max(80, 'Event type cannot exceed 80 characters').optional(),
     // E2E-17: an unchosen <select> sends '' which used to surface zod's raw enum text.
-    event_type_category: z
-      .enum(['celebration', 'memorial', 'financial', 'logistical', 'other'], {
-        errorMap: () => ({ message: 'Choose a category' }),
-      })
-      .optional()
-      .default('other'),
+    // Only an EVENT needs a category, so it is checked in superRefine below. The <select> is
+    // mounted while the form still defaults to "Event", so its '' stays in the form state after
+    // switching to "Recurring" (the field is hidden, never unregistered, see E2E-16); a field-level
+    // enum here made every recurring pool fail with "Choose a category".
+    event_type_category: z.string().optional(),
 
     // ── Recurring fields (nullable to match backend) ──
     recurrence_cadence: z.enum(RECURRENCE_CADENCES).optional().nullable(),
     recurrence_days: z.number().int().min(1, 'Recurrence days must be at least 1').optional().nullable(),
-    recurrence_start: z.string().date().optional().nullable(),
-    recurrence_end: z.string().date().optional().nullable(),
+    recurrence_start: optionalDate,
+    recurrence_end: optionalDate,
     carry_forward_unpaid: z.boolean().optional().default(false),
 
     // ── Money fields ──
@@ -69,6 +75,13 @@ const schema = z
     }
 
     // ── Event validation ──
+    if (data.container_type === 'event' && !(EVENT_CATEGORIES as readonly string[]).includes(data.event_type_category ?? '')) {
+      ctx.addIssue({
+        path: ['event_type_category'],
+        message: 'Choose a category',
+        code: z.ZodIssueCode.custom,
+      });
+    }
     if (data.container_type === 'event' && !data.event_date) {
       ctx.addIssue({
         path: ['event_date'],

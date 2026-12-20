@@ -51,6 +51,27 @@ describe('<CreateContainerModal />', () => {
     expect(screen.queryByText(/Invalid enum value/i)).not.toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
   });
+
+  // Regression: the (event-only) Category <select> registers '' while the form still defaults to
+  // "Event"; after switching to "Recurring" that hidden '' used to block submit with "Choose a category".
+  it('creates a recurring pool without asking for a category', async () => {
+    renderModal();
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'recurring');
+    expect(screen.queryByLabelText(/category/i)).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Name'), 'Monthly dues');
+    await userEvent.selectOptions(screen.getByLabelText('Recurrence Cadence'), 'monthly');
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2027-01-01' } });
+    await userEvent.click(screen.getByRole('button', { name: /^create/i }));
+
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(screen.queryByText('Choose a category')).not.toBeInTheDocument();
+    const [, body] = create.mock.calls[0];
+    expect(body.container_type).toBe('recurring');
+    expect(body.recurrence_cadence).toBe('monthly');
+    expect(body).not.toHaveProperty('event_type_category');
+    expect(body).not.toHaveProperty('event_date');
+  });
 });
 
 describe('buildPayload', () => {
