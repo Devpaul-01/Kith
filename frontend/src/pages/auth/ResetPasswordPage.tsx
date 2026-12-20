@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { supabase } from '@/lib/supabase';
+import { parseAuthFragment, scrubUrlHash } from '@/utils/authFragment';
 import { authService } from '@/services/auth.service';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -25,11 +25,15 @@ export default function ResetPasswordPage() {
   const { register, handleSubmit, watch, formState: { errors } } = useForm<Form>({ resolver: zodResolver(schema) });
   const pw = watch('password', '');
 
+  const read = useRef(false);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.access_token) { setSession(session.access_token, session.expires_in); setReady(true); }
-      else { showToast.error('Invalid or expired reset link.'); nav('/login'); }
-    });
+    if (read.current) return; // StrictMode runs effects twice in development; the URL is only readable once
+    read.current = true;
+    // The reset e-mail lands here with a short-lived session in the URL fragment.
+    const link = parseAuthFragment(window.location.hash);
+    scrubUrlHash();
+    if (link) { setSession(link.accessToken, link.expiresIn); setReady(true); }
+    else { showToast.error('Invalid or expired reset link.'); nav('/login'); }
   }, []);
 
   const { mutate, isPending } = useMutation({
