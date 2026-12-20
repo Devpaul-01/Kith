@@ -52,7 +52,7 @@ const editSchema = z.object({
   budget_target:       z.string().optional(),
   enable_money:        z.boolean(),
   enable_tasks:        z.boolean(),
-  public_show_names:   z.boolean().default(true),
+  public_show_names:   z.boolean().default(false),
 });
 type EditForm = z.infer<typeof editSchema>;
 
@@ -85,7 +85,7 @@ function EditContainerModal({
       budget_target:       container?.budget_target != null ? String(container.budget_target) : '',
       enable_money:        container?.enable_money ?? true,
       enable_tasks:        container?.enable_tasks ?? false,
-      public_show_names:   container?.public_show_names ?? true,
+      public_show_names:   container?.public_show_names ?? false,
     },
   });
 
