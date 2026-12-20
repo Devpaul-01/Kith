@@ -18,6 +18,7 @@ const READ_LABELS = Object.freeze({
   get_target_history: 'Checking contribution targets',
   find_tasks: 'Looking up tasks',
   list_tasks: 'Looking up tasks',
+  list_my_tasks: 'Looking up your tasks',
   get_task: 'Looking up tasks',
   get_overdue_summary: 'Checking overdue items',
   find_ledger_entries: 'Reading the ledger',

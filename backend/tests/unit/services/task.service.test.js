@@ -156,6 +156,41 @@ describe('services/task.service', () => {
     });
   });
 
+  describe('listAssignedTasks — one person\'s tasks across containers', () => {
+    const pagination = { page: 1, perPage: 20, offset: 0 };
+    const row = { id: 't1', container_id: 'c1', title: 'Book venue', status: 'pending', due_date: '2026-12-24',
+      containers: { name: 'Wedding', workspace_id: WORKSPACE_ID, deleted_at: null }, proofs: ['PRIVATE'], admin_note: 'PRIVATE' };
+    const filters = () => mockSupabaseInstance.getCalls().map((call) => [call.method, ...call.args.map((arg) => (Array.isArray(arg) ? arg.join(',') : (arg !== null && typeof arg === 'object' ? JSON.stringify(arg) : String(arg))))].join(':'));
+
+    it('is limited to the assignee, the workspace and live containers and tasks, open tasks by default', async () => {
+      mockSupabaseInstance.mockResponses({ data: [row], error: null, count: 1 });
+      const result = await taskService.listAssignedTasks({ workspaceId: WORKSPACE_ID, assigneeId: 'm1', pagination });
+      expect(result).toEqual({ count: 1, tasks: [{ id: 't1', container_id: 'c1', container_name: 'Wedding', title: 'Book venue', status: 'pending', due_date: '2026-12-24' }] });
+      expect(filters()).toEqual(expect.arrayContaining([
+        'from:container_tasks', 'eq:assigned_to:m1', `eq:containers.workspace_id:${WORKSPACE_ID}`,
+        'is:containers.deleted_at:null', 'is:deleted_at:null', 'in:status:pending,in_progress,overdue',
+        'order:due_date:{"ascending":true,"nullsFirst":false}', 'range:0:19',
+      ]));
+    });
+
+    it('uses the requested status instead of the open-task default, and filters by due date', async () => {
+      mockSupabaseInstance.mockResponses({ data: [], error: null, count: 0 });
+      await taskService.listAssignedTasks({ workspaceId: WORKSPACE_ID, assigneeId: 'm1', statusFilter: 'completed', dueBefore: '2026-12-31', pagination });
+      expect(filters()).toEqual(expect.arrayContaining(['eq:status:completed', 'lte:due_date:2026-12-31']));
+      expect(filters().some((entry) => entry.startsWith('in:status'))).toBe(false);
+    });
+
+    it.each([
+      [{ data: null, error: { message: 'db' }, count: null }],
+      [{ data: [], error: null, count: null }],
+      [{ data: {}, error: null, count: 0 }],
+    ])('fails closed as unavailable on a bad database response %j', async (response) => {
+      mockSupabaseInstance.mockResponses(response);
+      await expect(taskService.listAssignedTasks({ workspaceId: WORKSPACE_ID, assigneeId: 'm1', pagination }))
+        .rejects.toMatchObject({ code: 'TASKS_UNAVAILABLE', statusCode: 503 });
+    });
+  });
+
   describe('updateTask — two-layer authorization (schema allows more than service does)', () => {
     it('non-admin, non-assignee -> ForbiddenError', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: TASK_ID, assigned_to: 'someone-else', status: 'pending', title: 'X' }, error: null });

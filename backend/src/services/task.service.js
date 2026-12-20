@@ -112,6 +112,46 @@ async function listTasks({ workspaceId, containerId, isAdmin, callerId, assigned
   return pagination ? { tasks, count } : tasks;
 }
 
+/**
+ * One person's tasks across every live container of the workspace, soonest due first (undated last).
+ * The workspace is enforced through the container join, so a foreign assignee id returns nothing.
+ * Without an explicit status, finished and cancelled tasks are left out.
+ */
+async function listAssignedTasks({ workspaceId, assigneeId, statusFilter, dueBefore, pagination }) {
+  let query = supabaseAdmin
+    .from('container_tasks')
+    .select(
+      'id, container_id, title, status, due_date, containers!container_tasks_container_id_fkey!inner(name, workspace_id, deleted_at)',
+      { count: 'exact' }
+    )
+    .eq('assigned_to', assigneeId)
+    .eq('containers.workspace_id', workspaceId)
+    .is('containers.deleted_at', null)
+    .is('deleted_at', null);
+
+  query = statusFilter ? query.eq('status', statusFilter) : query.in('status', ['pending', 'in_progress', 'overdue']);
+  if (dueBefore) query = query.not('due_date', 'is', null).lte('due_date', dueBefore);
+
+  const { data, error, count } = await query
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(pagination.offset, pagination.offset + pagination.perPage - 1);
+  if (error || !Array.isArray(data) || !Number.isSafeInteger(count) || count < 0) {
+    throw new AppError('Tasks are unavailable. Please try again.', 503, 'TASKS_UNAVAILABLE');
+  }
+  return {
+    count,
+    tasks: data.map((task) => ({
+      id: task.id,
+      container_id: task.container_id,
+      container_name: task.containers?.name ?? null,
+      title: task.title,
+      status: task.status,
+      due_date: task.due_date,
+    })),
+  };
+}
+
 async function getTask({ workspaceId, containerId, taskId, isAdmin, callerId }) {
   await assertWorkspaceContainer({ workspaceId, containerId });
   const task = await fetchTask(containerId, taskId);
@@ -1153,6 +1193,7 @@ async function deleteTask({ containerId, taskId }) {
 
 module.exports = {
   listTasks,
+  listAssignedTasks,
   getTask,
   createTask,
   getTaskCreationContext,

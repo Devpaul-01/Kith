@@ -9,8 +9,8 @@ const { getContainerSummary, getLedgerSummary, getMemberContributionSummary, get
 const { containerSummaryArgsSchema, memberSummaryArgsSchema, memberEngagementArgsSchema } = require('../validators/summary-tools.validator');
 const { listCycles } = require('./cycle-tools.service');
 const { listCyclesArgsSchema } = require('../validators/cycle-tools.validator');
-const { listTasks, getTask } = require('./task-tools.service');
-const { listTasksArgsSchema, getTaskArgsSchema } = require('../validators/task-tools.validator');
+const { listTasks, listMyTasks, getTask } = require('./task-tools.service');
+const { listMyTasksArgsSchema, listTasksArgsSchema, getTaskArgsSchema } = require('../validators/task-tools.validator');
 const { listLedgerEntries, getLedgerEntry } = require('./ledger-tools.service');
 const { listLedgerEntriesArgsSchema, getLedgerEntryArgsSchema } = require('../validators/ledger-tools.validator');
 const { listNotifications, getUnreadCount } = require('./notification-tools.service');
@@ -160,6 +160,14 @@ const tools = Object.freeze([
     minRole: 'member',
     tier: 1,
     handler: listTasks,
+  }),
+  Object.freeze({
+    name: 'list_my_tasks',
+    description: 'List your own tasks across every container in one call: container name, title, status and due date, soonest due first. Without a status it returns only open tasks (pending, in_progress, overdue). due_before (YYYY-MM-DD) keeps tasks due on or before that date. Admins may pass assigned_to (a member ID from find_member) to see someone else\'s. Use list_tasks for one container\'s full list. Use next_page to continue (null means the last page).',
+    parameterSchema: listMyTasksArgsSchema,
+    minRole: 'member',
+    tier: 1,
+    handler: listMyTasks,
   }),
   Object.freeze({
     name: 'get_task',
