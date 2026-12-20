@@ -4,7 +4,7 @@ const { chatInputSchema } = require('../validators/read-turn.validator');
 const { runReadTurn, runReadTurnWithHistory } = require('./read-loop.service');
 const { runConversationTurn } = require('./conversation.service');
 const { createAgentProvider } = require('../providers');
-const { createWorkspaceBudget } = require('./budget.service');
+const { createAgentBudget } = require('./usage.service');
 const {
   selectNotification, markNotificationReadDefinition, markAllNotificationsReadDefinition,
 } = require('./notification-proposal.service');
@@ -61,12 +61,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
     member: Object.freeze({ ...context.member }), workspace: Object.freeze({ ...context.workspace }),
   });
   // Initialize lazily: an unconfigured provider must not prevent API startup.
-  const budget = createWorkspaceBudget({
-    context: actorContext,
-    limit: process.env.AGENT_WORKSPACE_TOKEN_LIMIT ?? 2000000,
-    period: process.env.AGENT_BUDGET_PERIOD ?? 'day',
-    timeoutMs: process.env.AGENT_BUDGET_TIMEOUT_MS ?? 3000,
-  });
+  const budget = createAgentBudget(actorContext);
   const provider = createAgentProvider({ budget });
   const turnData = { message: input.data.message };
   // Selection is explicit client input, validated through domain services. It

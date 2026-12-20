@@ -4,10 +4,13 @@ const { agentLimiter, agentActionLimiter, agentHistoryLimiter } = require('../..
 const { chat } = require('../controllers/chat.controller');
 const { approve, reject, confirm, status } = require('../controllers/proposal.controller');
 const conversations = require('../controllers/conversation.controller');
+const usage = require('../controllers/usage.controller');
 
 // Model turns have the tightest allowance; card actions and history reads
 // never call the model and have their own, so polling cannot block chatting.
 router.post('/chat', agentLimiter, chat);
+// Reads one Redis hash and never calls the model, so it shares the history allowance.
+router.get('/usage', agentHistoryLimiter, usage.show);
 router.get('/proposals/:proposalId', agentActionLimiter, status);
 router.post('/proposals/:proposalId/approve', agentActionLimiter, approve);
 router.post('/proposals/:proposalId/reject', agentActionLimiter, reject);
