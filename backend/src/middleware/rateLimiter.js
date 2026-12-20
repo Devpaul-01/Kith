@@ -35,6 +35,43 @@ const { withTimeout } = require('../utils/withTimeout');
 // request through (see passOnStoreError below).
 const STORE_COMMAND_TIMEOUT_MS = 1500;
 
+// The store methods are bounded, not the raw commands: rate-limit-redis loads its
+// Lua scripts (SCRIPT LOAD) from the constructor and keeps the promise. A timeout on
+// that command would reject it with nobody listening, which crashes the process on
+// a slow start (unhandled rejection), and would leave the script promise rejected forever.
+function boundStoreMethods(store, prefix) {
+  const scriptLoads = ['incrementScriptSha', 'getScriptSha'];
+  const loaders = { incrementScriptSha: 'loadIncrementScript', getScriptSha: 'loadGetScript' };
+  const failed = new Set();
+
+  const watch = (prop) => {
+    // Observing the promise also marks it handled, so a failed load cannot crash the process.
+    store[prop].catch((err) => {
+      failed.add(prop);
+      logger.warn(`Rate limiter [${prefix}]: could not load a Redis script, will retry`, { error: err.message });
+    });
+  };
+  const reloadFailedScripts = () => {
+    for (const prop of scriptLoads) {
+      if (!failed.has(prop)) continue;
+      failed.delete(prop);
+      store[prop] = store[loaders[prop]]();
+      watch(prop);
+    }
+  };
+  scriptLoads.forEach(watch);
+
+  for (const method of ['increment', 'decrement', 'resetKey', 'get']) {
+    if (typeof store[method] !== 'function') continue;
+    const original = store[method].bind(store);
+    store[method] = (...args) => {
+      reloadFailedScripts();
+      return withTimeout(Promise.resolve().then(() => original(...args)), STORE_COMMAND_TIMEOUT_MS, 'rate-limit store command');
+    };
+  }
+  return store;
+}
+
 function buildStore(prefix) {
   try {
     const redis = getRedis();
@@ -42,10 +79,8 @@ function buildStore(prefix) {
       logger.warn(`Rate limiter [${prefix}]: Redis client unavailable or missing .call() — falling back to in-memory store. Rate limits will NOT be shared across instances.`);
       return undefined;
     }
-    return new RedisStore({
-      sendCommand: (...args) => withTimeout(redis.call(...args), STORE_COMMAND_TIMEOUT_MS, 'rate-limit store command'),
-      prefix,
-    });
+    const store = new RedisStore({ sendCommand: (...args) => redis.call(...args), prefix });
+    return boundStoreMethods(store, prefix);
   } catch (err) {
     logger.warn(`Rate limiter [${prefix}]: failed to initialize Redis store — falling back to in-memory store`, { error: err.message });
     return undefined;
