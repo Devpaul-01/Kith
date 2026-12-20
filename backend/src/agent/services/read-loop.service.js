@@ -17,6 +17,7 @@ const {
   markNotificationReadDefinition,
 } = require('./notification-proposal.service');
 const { definitions: proposalDefinitions } = require('./proposal-registry.service');
+const { compactTurnsForReplay } = require('./history-replay.service');
 const { deleteContactDefinition } = require('./contact-proposal.service');
 const { updateTaskDefinition } = require('./task-proposal.service');
 const { adminConfirmTaskDefinition } = require('./task-confirmation-proposal.service');
@@ -645,15 +646,25 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       { role: 'user', content: input.data.message },
       assistantToolMessage([bootstrap]),
     ];
-    const messages = [{ role: 'system', content: proposalSupport ? buildProposalPrompt(new Set(offeredProposalDefinitions.map((definition) => definition.name))) : SYSTEM_PROMPT }, ...priorTurns.flat(), ...turn];
+    // The model is shown a compacted replay; priorTurns stays complete for receipts and for saving.
+    const replayTurns = compactTurnsForReplay(priorTurns, { keepFull: new Set([...proposalDefinitions.map((definition) => definition.name), selectTargetDefinition.name]) });
+    const messages = [{ role: 'system', content: proposalSupport ? buildProposalPrompt(new Set(offeredProposalDefinitions.map((definition) => definition.name))) : SYSTEM_PROMPT }, ...replayTurns.flat(), ...turn];
+    if (priorTurns.length > 0) {
+      logger.info('Agent history replayed', { requestId: trace.requestId, turns: priorTurns.length,
+        savedBytes: Buffer.byteLength(JSON.stringify(priorTurns), 'utf8'), replayedBytes: Buffer.byteLength(JSON.stringify(replayTurns), 'utf8') });
+    }
 
     function append(message) {
       turn.push(message);
       messages.push(message);
       // Evict complete old turns, never half of a tool-call/result exchange.
+      // The saved conversation has its own size limit, and it holds the full turns, so
+      // that is checked too: a compact replay alone no longer guarantees it fits.
       while (priorTurns.length && (messages.length > READ_TURN_LIMITS.providerMessages
-          || Buffer.byteLength(JSON.stringify(messages), 'utf8') > READ_TURN_LIMITS.conversationBytes)) {
-        messages.splice(1, priorTurns.shift().length);
+          || Buffer.byteLength(JSON.stringify(messages), 'utf8') > READ_TURN_LIMITS.conversationBytes
+          || Buffer.byteLength(JSON.stringify([...priorTurns, turn]), 'utf8') > READ_TURN_LIMITS.conversationBytes)) {
+        messages.splice(1, replayTurns.shift().length);
+        priorTurns.shift();
       }
       assertConversationSize(messages);
     }
