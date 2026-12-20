@@ -59,6 +59,27 @@ function mapSupabaseAuthError(error) {
 
 // ── Signup ────────────────────────────────────────────────────────
 
+// A user created longer ago than this is not the account this sign-up just made.
+const REPEAT_SIGNUP_AFTER_MS = 15 * 1000;
+
+// Sends the confirmation e-mail again for a repeat sign-up. The caller must not be able to tell
+// a repeat sign-up from a new one, so the only failure it may see is the same send limit a new
+// sign-up can hit. For an address that is already confirmed this does nothing.
+async function resendAfterRepeatSignup({ client, email }) {
+  const { error } = await client.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: `${process.env.FRONTEND_URL}/auth/callback` },
+  });
+  if (!error) return;
+
+  const mapped = mapSupabaseAuthError(error);
+  // "you can only request this once every 60 seconds": the sign-up call itself just sent one.
+  const justSent = /once every \d+ seconds/i.test(error.message || '');
+  if (mapped.statusCode === 429 && !justSent) throw mapped;
+  if (!justSent) logger.warn('Confirmation e-mail was not re-sent on repeat sign-up', { code: error.code, status: error.status });
+}
+
 async function signup(data) {
   const client = getAuthClient();
 
@@ -83,6 +104,17 @@ async function signup(data) {
   // error. It has no real auth row, so there is nothing to write a profile
   // for, and the caller must see exactly what a brand-new sign-up sees.
   const isObfuscatedExistingUser = Array.isArray(authData?.user?.identities) && authData.user.identities.length === 0;
+
+  // Someone signing up again with an address whose confirmation link they never used.
+  // GoTrue answers exactly as it does for a new account (same user, no session) and, depending
+  // on its settings, may not send another e-mail, which leaves the person waiting for one that
+  // never comes. Make sure a link goes out (see resendAfterRepeatSignup).
+  const createdAt = Date.parse(authData?.user?.created_at ?? '');
+  const isRepeatSignup = !authData?.session && (
+    isObfuscatedExistingUser ||
+    (Number.isFinite(createdAt) && Date.now() - createdAt > REPEAT_SIGNUP_AFTER_MS)
+  );
+  if (isRepeatSignup) await resendAfterRepeatSignup({ client, email: data.email });
 
   if (authData?.user?.id && !isObfuscatedExistingUser) {
     // Insert-only (ignoreDuplicates): a repeat sign-up for an address that is

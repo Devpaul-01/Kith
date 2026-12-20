@@ -166,6 +166,67 @@ describe('services/auth.service', () => {
       expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'upsert')).toBe(false);
     });
 
+    // Signing up again with an address whose confirmation link was never used must send a link.
+    describe('repeat sign-up for an address that was never confirmed', () => {
+      const resend = () => mockSupabaseInstance.client.auth.resend;
+      const longAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+      beforeEach(() => resend().mockClear());
+
+      it('sends the confirmation e-mail again', async () => {
+        mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'user-1', created_at: longAgo, identities: [{ id: 'i1' }] }, session: null }, error: null,
+        });
+        mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+        const result = await authService.signup(signupData);
+
+        expect(resend()).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email: signupData.email }));
+        expect(result.status).toBe('pending_verification');
+      });
+
+      it('does not send a second e-mail for a brand-new account', async () => {
+        mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'user-1', created_at: new Date().toISOString(), identities: [{ id: 'i1' }] }, session: null }, error: null,
+        });
+        mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+        await authService.signup(signupData);
+
+        expect(resend()).not.toHaveBeenCalled();
+      });
+
+      it('also re-sends when GoTrue answers with a made-up user, and the answer looks the same as for a new account', async () => {
+        mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'fake-id', identities: [] }, session: null }, error: null,
+        });
+
+        const result = await authService.signup(signupData);
+
+        expect(resend()).toHaveBeenCalledTimes(1);
+        expect(result.status).toBe('pending_verification');
+      });
+
+      it('treats "once every 60 seconds" as already sent, not as an error', async () => {
+        mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'user-1', created_at: longAgo, identities: [{ id: 'i1' }] }, session: null }, error: null,
+        });
+        mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+        resend().mockResolvedValueOnce({ data: {}, error: { code: 'over_email_send_rate_limit', status: 429, message: 'For security purposes, you can only request this once every 60 seconds' } });
+
+        await expect(authService.signup(signupData)).resolves.toMatchObject({ status: 'pending_verification' });
+      });
+
+      it('tells the person when the project-wide e-mail limit is hit', async () => {
+        mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'user-1', created_at: longAgo, identities: [{ id: 'i1' }] }, session: null }, error: null,
+        });
+        resend().mockResolvedValueOnce({ data: {}, error: { code: 'over_email_send_rate_limit', status: 429, message: 'email rate limit exceeded' } });
+
+        await expect(authService.signup(signupData)).rejects.toMatchObject({ statusCode: 429 });
+      });
+    });
+
     it('REGRESSION (Issue H3): profile row insert fails -> signup still succeeds, flags profile_setup_required:true', async () => {
       mockSupabaseInstance.client.auth.signUp.mockResolvedValueOnce({
         data: { user: { id: 'user-1' }, session: { access_token: 'at', refresh_token: 'rt', expires_in: 3600 } },
