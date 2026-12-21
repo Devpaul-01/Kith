@@ -16,6 +16,7 @@ const { processCycleGenerationJob } = require('../services/cycle_generation.serv
 const { runCycleLifecycle }        = require('../services/cycle_lifecycle.service');
 const { runTaskOverdueCheck }      = require('../services/task_overdue.service');
 const { runInviteCleanup }         = require('../services/invite_cleanup.service');
+const { purgeExpiredConversations } = require('../agent/services/retention.service');
 const { runEngagementCheck }       = require('../services/engagement_check.service');
 const { runNotificationOutboxScan } = require('../services/notification_outbox.service');
 
@@ -51,10 +52,18 @@ function createTaskOverdueWorker() {
   );
 }
 
+// Daily housekeeping: expired invites and idle assistant conversations. Each task runs
+// even if the other fails, and the job still fails so the error is visible and retried.
+async function runDailyCleanup() {
+  const results = await Promise.allSettled([runInviteCleanup(), purgeExpiredConversations()]);
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
 function createInviteCleanupWorker() {
   return new Worker(
     'invite-cleanup-queue',
-    async () => runInviteCleanup(),
+    async () => runDailyCleanup(),
     { connection: getRedis(), concurrency: 1 }
   );
 }
@@ -83,4 +92,5 @@ module.exports = {
   createInviteCleanupWorker,
   createEngagementCheckWorker,
   createNotificationOutboxWorker,
+  runDailyCleanup,
 };
