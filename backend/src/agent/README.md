@@ -1336,6 +1336,25 @@ The chat service applies **one shared allowance per workspace**, defaulting to
 | `AGENT_WORKSPACE_TOKEN_LIMIT` | `2000000` | 1–1,000,000,000 tokens |
 | `AGENT_BUDGET_PERIOD` | `day` | `day` or `month` (UTC calendar windows) |
 | `AGENT_BUDGET_TIMEOUT_MS` | `3000` | 1–10,000 milliseconds |
+| `AGENT_MEMBER_SHARE` | `0.5` | 0–1; each member's share of the workspace allowance (1 = no per-member cap) |
+| `AGENT_GLOBAL_TOKEN_LIMIT` | off | Tokens per UTC day across all workspaces (0/unset = off) |
+| `AGENT_GLOBAL_TOKENS_PER_MINUTE` | off | Tokens per minute across all workspaces (0/unset = off; a tiny value acts as a kill switch) |
+| `AGENT_MIN_TURN_TOKENS` | `20000` | Remaining tokens needed to start a turn; an unmeasured estimate, tune from real usage |
+| `AGENT_RETENTION_DAYS` | `90` | 1–3650 days an idle conversation is kept; `0` disables the purge |
+
+Notes:
+- A member who is the only person in a workspace gets only their share (50% by default)
+  unless `AGENT_MEMBER_SHARE=1`.
+- `GET /agent/usage` returns percentages only. Admins also get a per-member list; members see
+  only their own share.
+- The retention purge runs inside the daily 02:00 UTC cleanup job. It skips conversations with
+  a live lease and re-checks age at delete time. Members can delete a conversation immediately
+  with `DELETE /agent/conversations/:id`.
+- `get_contribution_report` uses UTC calendar days (workspaces have no timezone setting) and
+  echoes the exact range back; members only ever receive their own entries.
+- Model-provider data terms (for example free-tier Gemini or Mistral terms that allow
+  training on prompts) are an operator decision. Check them before sending member data to a
+  free tier; the code makes no change for this.
 
 Before every provider call, the adapter reserves the UTF-8 byte size of the entire
 serialized request divided by three (rounded up), plus its maximum completion
