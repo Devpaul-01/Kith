@@ -49,7 +49,7 @@ async function markAllAsRead(req, res, next) {
   try {
     const updatedCount = await inboxService.markAllAsRead({
       memberId: req.member.id,
-      workspaceId: req.member.workspaceId,
+      workspaceId: parseWorkspaceId(req.body?.workspace_id),
     });
     success(res, { updated_count: updatedCount });
   } catch (err) { next(err); }
