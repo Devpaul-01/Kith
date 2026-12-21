@@ -1,6 +1,6 @@
 # Kith Agent Improvement: Implementation Report
 
-Branch `feat/ai-agent`, from `1667f8d`. 21 code and docs commits plus one final commit for these documents, all authored and committed as `Devpaul-01 <oluwaseyiogunsola90@gmail.com>`, none with a co-author or session trailer. Per-item detail and statuses are in `IMPLEMENTATION_PROGRESS.md`.
+Branch `feat/ai-agent`, from `1667f8d`. every commit is listed in section 13 (the last two add the e2e setup fix and these documents); all authored and committed as `Devpaul-01 <oluwaseyiogunsola90@gmail.com>`, none with a co-author or session trailer. Per-item detail and statuses are in `IMPLEMENTATION_PROGRESS.md`.
 
 ## 1. Executive summary
 
@@ -140,7 +140,10 @@ One test-quality fix worth knowing about: my first `budget-limits` tests pinned 
 | `ffbae63` | feat(agent): run the retention purge in the daily cleanup job (B-02) |
 | `6e934d6` | docs(agent): document allowance, global limit and retention settings |
 
-Plus one final commit adding the `audit/agent-improvement-review/` documents (this report, the progress file and the review copy). The Git summary in the hand-off message lists the final hash.
+| `docs(e2e)` | docs(e2e): add the agent provider settings the scripted model needs |
+| `docs(audit)` | docs(audit): add the agent improvement review, progress tracker and implementation report |
+
+The hand-off message lists the final hashes and the push result.
 
 ## 14. Deferred and rejected
 
