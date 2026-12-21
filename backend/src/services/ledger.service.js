@@ -589,7 +589,22 @@ async function confirmProof({ workspaceId, containerId, entryId, isAdmin, caller
 
   if (newStatus === 'proof_uploaded') {
     const { data: admins } = await supabaseAdmin.from('workspace_members').select('id').eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true);
-    await notification.send({ type: 'contribution_submitted', workspaceId, recipientIds: (admins || []).map((a) => a.id), referenceType: 'container', referenceId: containerId, variables: { actor: actorDisplayName, amount: '', container: containerId } });
+    // A proof arriving on an existing pending entry is a different event from a new submission:
+    // it gets its own type, with the real amount and container name. dedupKey makes a retried
+    // request (or a double-fired confirmProof) notify each admin once per entry.
+    await notification.send({
+      type:          'proof_uploaded',
+      workspaceId,
+      recipientIds:  (admins || []).map((a) => a.id),
+      referenceType: 'container',
+      referenceId:   containerId,
+      dedupKey:      `proof_uploaded:${entryId}`,
+      variables: {
+        actor:     actorDisplayName,
+        amount:    `${entry.original_amount} ${entry.original_currency}`,
+        container: await getContainerName(containerId),
+      },
+    });
   }
 
   return updated;
