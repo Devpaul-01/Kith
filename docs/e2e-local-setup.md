@@ -73,6 +73,8 @@ SUPABASE_SERVICE_ROLE_KEY=<secret key from e2e-local/.env>
 REDIS_URL=redis://127.0.0.1:6379
 FRONTEND_URL=http://localhost:5173
 GROQ_API_KEY=test-key-not-used        # the scripted model answers instead
+GROQ_MODEL=scripted-test-model        # required by the provider, any value works
+AGENT_PROVIDERS=groq                  # the default providers are Gemini and Mistral; without this every chat returns 503
 ```
 
 Start it with the test-only preloads (section 4). Both refuse to load when
@@ -140,3 +142,6 @@ These exist only for test runs and are never loaded by the app itself.
 
 `docker-compose.test.yml` suits the backend's own integration tests. It has no
 auth service, so it cannot run this suite.
+
+If Playwright reports that its Chromium build is missing, point it at an installed one with
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
