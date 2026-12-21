@@ -17,6 +17,13 @@ interface PublicContainer {
   budget_currency?: string;
   currency?: string;   // legacy field name, kept as a fallback
   cover_photo_url?: string;
+  // Only present when the organiser turned on "show contributor names" (public_show_names).
+  contributors?: PublicContributor[];
+}
+
+interface PublicContributor {
+  display_name?: string | null;
+  status: 'paid' | 'pending';
 }
 
 export default function PublicContainerPage() {
@@ -68,6 +75,21 @@ export default function PublicContainerPage() {
             </span>
           </div>
           <ProgressBar value={c.progress_pct ?? 0} showLabel />
+        </div>
+      )}
+      {c.contributors && c.contributors.length > 0 && (
+        <div className="space-y-2" data-testid="public-contributors">
+          <h2 className="text-sm font-semibold text-text-primary">Contributors</h2>
+          <ul className="divide-y divide-border">
+            {c.contributors.map((p, i) => (
+              <li key={`${p.display_name ?? 'anon'}-${i}`} className="flex items-center justify-between py-2 text-sm">
+                <span className="text-text-primary">{p.display_name || 'A contributor'}</span>
+                <span className={p.status === 'paid' ? 'text-green-600 font-medium' : 'text-text-secondary'}>
+                  {p.status === 'paid' ? 'Paid' : 'Pending'}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
