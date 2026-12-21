@@ -25,6 +25,7 @@ const READ_LABELS = Object.freeze({
   list_ledger_entries: 'Reading the ledger',
   get_ledger_entry: 'Reading the ledger',
   get_ledger_summary: 'Summarizing the ledger',
+  get_contribution_report: 'Summarizing contributions',
   get_member_contribution_summary: 'Summarizing contributions',
   find_disputes: 'Looking up disputes',
   list_disputes: 'Looking up disputes',

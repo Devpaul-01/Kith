@@ -4,7 +4,9 @@ const { selectTargetDefinition } = require('../../../src/agent/validators/target
 const { serializeToolDefinitions } = require('../../../src/agent/providers/tool-definitions');
 
 // The tools every model call carries before any selection: reads, the writes that need no
-// selection, and select_target. Measured at 36.5 KB (admin) and 22.6 KB (member) before C-02.
+// selection, and select_target. Measured at 36.5 KB (admin) and 22.6 KB (member) before C-02, 29.6 KB / 18.5 KB after it,
+// and 30.9 KB / 20.0 KB once list_my_tasks (T-01) and get_contribution_report (T-02) were added.
+// New tools raise the budget deliberately and visibly; it should not creep up unnoticed.
 const ALWAYS_OFFERED_WRITES = ['mark_all_notifications_read', 'update_my_profile', 'create_container', 'create_member'];
 
 function baseline(role) {
@@ -23,11 +25,11 @@ function baseline(role) {
 
 describe('fixed per-call tool overhead', () => {
   it('keeps the member baseline within its byte budget', () => {
-    expect(baseline('member').bytes).toBeLessThanOrEqual(19 * 1024);
+    expect(baseline('member').bytes).toBeLessThanOrEqual(21 * 1024);
   });
 
   it('keeps the admin baseline within its byte budget', () => {
-    expect(baseline('admin').bytes).toBeLessThanOrEqual(30 * 1024);
+    expect(baseline('admin').bytes).toBeLessThanOrEqual(32 * 1024);
   });
 
   it('offers the same tools, in the same order, to every member of a role', () => {

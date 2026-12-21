@@ -5,8 +5,8 @@ const { assertAgentContext } = require('./context.service');
 const { getMyContext, getDashboard, getOverdueSummary } = require('./read-tools.service');
 const { findMember, findContainer, findTasks, findLedgerEntries, findDisputes, findGroup } = require('./resolution-tools.service');
 const { entitySearchSchema, containerEntitySearchSchema } = require('../../validators/search.validator');
-const { getContainerSummary, getLedgerSummary, getMemberContributionSummary, getMemberEngagement } = require('./summary-tools.service');
-const { containerSummaryArgsSchema, memberSummaryArgsSchema, memberEngagementArgsSchema } = require('../validators/summary-tools.validator');
+const { getContainerSummary, getLedgerSummary, getContributionReport, getMemberContributionSummary, getMemberEngagement } = require('./summary-tools.service');
+const { contributionReportArgsSchema, containerSummaryArgsSchema, memberSummaryArgsSchema, memberEngagementArgsSchema } = require('../validators/summary-tools.validator');
 const { listCycles } = require('./cycle-tools.service');
 const { listCyclesArgsSchema } = require('../validators/cycle-tools.validator');
 const { listTasks, listMyTasks, getTask } = require('./task-tools.service');
@@ -144,6 +144,14 @@ const tools = Object.freeze([
     minRole: 'member',
     tier: 1,
     handler: getLedgerSummary,
+  }),
+  Object.freeze({
+    name: 'get_contribution_report',
+    description: 'Get server-calculated contribution totals for a period, split into confirmed, pending and disputed, in base currency plus unconverted original-currency totals. scope: workspace, container (container_id) or member (member_id; omit for yourself). period: this_month, last_month, this_year, all_time (default), or from/to as YYYY-MM-DD. Days are UTC, echoed back. Members only get their own entries. Use for any "how much this month/year" question; never add figures yourself. For targets and who owes what use get_container_summary.',
+    parameterSchema: contributionReportArgsSchema,
+    minRole: 'member',
+    tier: 1,
+    handler: getContributionReport,
   }),
   Object.freeze({
     name: 'get_member_contribution_summary',
