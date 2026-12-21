@@ -8,6 +8,26 @@ const logger = require('../utils/logger');
 
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError } = require('../utils/errors');
+const { parseIsRead, parseWorkspaceId, parsePositiveInt } = require('../utils/notificationQuery');
+
+/**
+ * Validates every notification query/body parameter up front so malformed
+ * input is a 400 instead of being silently coerced (audit F-08) or reaching
+ * Postgres as an invalid uuid literal. Parsed values are left on req.query /
+ * req.body untouched; controllers re-parse what they use.
+ */
+function validateNotificationParams(req, res, next) {
+  try {
+    parseWorkspaceId(req.query.workspace_id, 'workspace_id');
+    parseWorkspaceId(req.body?.workspace_id, 'workspace_id');
+    parseIsRead(req.query.is_read);
+    parsePositiveInt(req.query.page, 'page');
+    parsePositiveInt(req.query.per_page, 'per_page');
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
 
 /**
  * Notifications are user-scoped but operations need a workspace_member id
@@ -20,8 +40,8 @@ async function resolveMember(req, res, next) {
   try {
     const workspaceId =
       req.params.workspaceId ||
-      req.query.workspace_id ||
-      req.body?.workspace_id ||
+      parseWorkspaceId(req.query.workspace_id) ||
+      parseWorkspaceId(req.body?.workspace_id) ||
       null;
 
     let query = supabaseAdmin
@@ -31,7 +51,7 @@ async function resolveMember(req, res, next) {
       .eq('is_active', true)
       .is('deleted_at', null);
 
-    if (workspaceId && workspaceId !== 'undefined' && workspaceId !== 'null') {
+    if (workspaceId) {
       query = query.eq('workspace_id', workspaceId);
     }
 
@@ -66,9 +86,14 @@ async function resolveMember(req, res, next) {
 
 // ── Routes ────────────────────────────────────────────────────────
 
-router.get('/count',      requireAuth, loadDbUser, resolveMember, ctrl.getUnreadCount);
-router.get('/',           requireAuth, loadDbUser, resolveMember, ctrl.listNotifications);
-router.patch('/read-all', requireAuth, loadDbUser, resolveMember, ctrl.markAllAsRead);
-router.patch('/:notificationId/read', requireAuth, loadDbUser, resolveMember, ctrl.markAsRead);
+router.get('/count',      requireAuth, loadDbUser, validateNotificationParams, resolveMember, ctrl.getUnreadCount);
+router.get('/',           requireAuth, loadDbUser, validateNotificationParams, resolveMember, ctrl.listNotifications);
+router.patch('/read-all', requireAuth, loadDbUser, validateNotificationParams, resolveMember, ctrl.markAllAsRead);
+// Mark-as-read deliberately does NOT use resolveMember. That middleware falls back to the
+// caller's most recently joined workspace, which made a notification from any other
+// workspace answer 404 (audit F-01). The controller authorises through the notification
+// itself: it must belong to one of the caller's own active memberships (and to the
+// requested workspace, if one is given).
+router.patch('/:notificationId/read', requireAuth, loadDbUser, validateNotificationParams, ctrl.markAsRead);
 
 module.exports = router;

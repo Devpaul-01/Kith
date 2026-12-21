@@ -7,6 +7,7 @@
 const { success, paginate } = require('../utils/response');
 const { getPagination } = require('../utils/pagination');
 const inboxService = require('../services/notification_inbox.service');
+const { parseIsRead, parseWorkspaceId } = require('../utils/notificationQuery');
 
 async function listNotifications(req, res, next) {
   try {
@@ -15,8 +16,10 @@ async function listNotifications(req, res, next) {
 
     const { notifications, unread_count, count } = await inboxService.listNotifications({
       memberId, page, perPage, offset,
-      isRead: req.query.is_read,
-      workspaceId: req.query.workspace_id,
+      isRead: parseIsRead(req.query.is_read),
+      // resolveMember already pinned req.member to this workspace; pass the resolved one so the
+      // list can never be filtered by a different workspace than the member row belongs to.
+      workspaceId: req.member.workspaceId,
     });
 
     paginate(res, { notifications, unread_count }, count, page, perPage);
@@ -33,7 +36,11 @@ async function getUnreadCount(req, res, next) {
 async function markAsRead(req, res, next) {
   try {
     const { notificationId } = req.params;
-    const notification = await inboxService.markAsRead({ notificationId, memberId: req.member.id });
+    const notification = await inboxService.markAsRead({
+      notificationId,
+      userId:      req.user.id,
+      workspaceId: parseWorkspaceId(req.query.workspace_id) || parseWorkspaceId(req.body?.workspace_id),
+    });
     success(res, { notification });
   } catch (err) { next(err); }
 }
@@ -42,7 +49,7 @@ async function markAllAsRead(req, res, next) {
   try {
     const updatedCount = await inboxService.markAllAsRead({
       memberId: req.member.id,
-      workspaceId: req.body?.workspace_id,
+      workspaceId: req.member.workspaceId,
     });
     success(res, { updated_count: updatedCount });
   } catch (err) { next(err); }

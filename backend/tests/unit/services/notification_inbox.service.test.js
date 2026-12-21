@@ -24,7 +24,7 @@ describe('services/notification_inbox.service', () => {
   });
 
   describe('listNotifications', () => {
-    it('applies isRead filter with string "true" coercion', async () => {
+    it('applies isRead filter for a boolean true (and the legacy string "true")', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [], error: null, count: 0 });
       mockSupabaseInstance.mockNextResponse({ count: 0, error: null });
 
@@ -72,19 +72,64 @@ describe('services/notification_inbox.service', () => {
   });
 
   describe('markAsRead', () => {
-    it('marking another member\'s notification -> NotFoundError (scoped by recipient_id)', async () => {
+    const USER_ID = 'user-1';
+
+    it('caller with no active membership -> NotFoundError, and nothing is updated (removed members cannot mark anything)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // memberships
+
+      await expect(markAsRead({ notificationId: 'n1', userId: USER_ID })).rejects.toBeInstanceOf(NotFoundError);
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'update')).toBe(false);
+    });
+
+    it('only considers the caller\'s ACTIVE, non-deleted memberships', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm-a' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'n1', is_read: true }, error: null });
+
+      await markAsRead({ notificationId: 'n1', userId: USER_ID });
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.find((c) => c.method === 'eq' && c.args[0] === 'user_id').args[1]).toBe(USER_ID);
+      expect(calls.find((c) => c.method === 'eq' && c.args[0] === 'is_active').args[1]).toBe(true);
+      expect(calls.find((c) => c.method === 'is' && c.args[0] === 'deleted_at').args[1]).toBeNull();
+    });
+
+    it('works for a notification in ANY of the caller\'s workspaces: recipient must be one of their member ids (F-01)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm-new' }, { id: 'm-old' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'n1', is_read: true }, error: null });
+
+      const result = await markAsRead({ notificationId: 'n1', userId: USER_ID });
+
+      expect(result.is_read).toBe(true);
+      const inCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'in' && c.args[0] === 'recipient_id');
+      expect(inCall.args[1]).toEqual(['m-new', 'm-old']);
+    });
+
+    it('a supplied workspaceId narrows BOTH the membership lookup and the notification (never trusted alone)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm-a' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'n1', is_read: true }, error: null });
+
+      await markAsRead({ notificationId: 'n1', userId: USER_ID, workspaceId: 'ws-1' });
+
+      const wsCalls = mockSupabaseInstance.getCalls().filter((c) => c.method === 'eq' && c.args[0] === 'workspace_id');
+      expect(wsCalls).toHaveLength(2);
+      expect(wsCalls.every((c) => c.args[1] === 'ws-1')).toBe(true);
+    });
+
+    it('someone else\'s / another workspace\'s / nonexistent notification -> the same NotFoundError', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm-a' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });
 
-      await expect(markAsRead({ notificationId: 'n1', memberId: MEMBER_ID })).rejects.toBeInstanceOf(NotFoundError);
+      await expect(markAsRead({ notificationId: 'someone-elses', userId: USER_ID })).rejects.toBeInstanceOf(NotFoundError);
     });
 
     it('success sets is_read and read_at', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm-a' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: { id: 'n1', is_read: true }, error: null });
 
-      const result = await markAsRead({ notificationId: 'n1', memberId: MEMBER_ID });
+      await markAsRead({ notificationId: 'n1', userId: USER_ID });
 
-      expect(result.is_read).toBe(true);
       const updateCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
+      expect(updateCall.args[0].is_read).toBe(true);
       expect(updateCall.args[0]).toHaveProperty('read_at');
     });
   });
