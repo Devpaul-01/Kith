@@ -2129,6 +2129,10 @@ CREATE TABLE IF NOT EXISTS public.agent_conversations (
 CREATE INDEX IF NOT EXISTS idx_agent_conversations_owner_recent
     ON public.agent_conversations USING btree (workspace_id, member_id, last_message_at DESC, id DESC);
 
+-- The retention purge scans by age across every workspace.
+CREATE INDEX IF NOT EXISTS idx_agent_conversations_last_message
+    ON public.agent_conversations USING btree (last_message_at);
+
 CREATE TABLE IF NOT EXISTS public.agent_messages (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     seq bigint GENERATED ALWAYS AS IDENTITY,
