@@ -124,11 +124,11 @@ spoken/chat “confirm” do not grant selection or approval.
   integration passed. CI and target deployment remain pending.
 - [ ] Service-calculated monthly summaries after date/timezone/status semantics
   are settled; no model arithmetic.
-- [ ] Groq STT/TTS after availability, audio limits, privacy and modality contract
+- [ ] STT/TTS after availability, audio limits, privacy and modality contract
   review. No provider migration or new dependency without discussion.
 - [ ] Deterministic loop/proposal fixtures, real-service CI coverage, redacted
-  traces and opt-in paid Groq evaluations after spend authorization.
-- [x] Configuration-level provider factory with ordered fallback (Gemini, Mistral, Groq).
+  traces and opt-in paid Gemini evaluations after spend authorization.
+- [x] Single model provider (Gemini) behind one factory.
 
 **Explicit later gates:** foreign-currency/crypto writes, expense authorization
 and tier, proxy manager vs any-admin scope, broadened disputable statuses,

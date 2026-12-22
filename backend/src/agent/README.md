@@ -1034,7 +1034,7 @@ interval; keep deployed proxy idle timeouts above it.
 Unit tests exercise real HTTP composition with mocked external services,
 including live socket disconnects, stored-history failures, permission checks,
 fragmented tool calls, Unicode split across bytes, malformed/truncated streams,
-usage accounting, and slow clients. Deployed proxy behavior and live Groq
+usage accounting, and slow clients. Deployed proxy behavior and live Gemini
 streaming remain integration verification work.
 
 ## Conversation continuity
@@ -1352,7 +1352,7 @@ Notes:
   with `DELETE /agent/conversations/:id`.
 - `get_contribution_report` uses UTC calendar days (workspaces have no timezone setting) and
   echoes the exact range back; members only ever receive their own entries.
-- Model-provider data terms (for example free-tier Gemini or Mistral terms that allow
+- Model-provider data terms (for example free-tier Gemini terms that allow
   training on prompts) are an operator decision. Check them before sending member data to a
   free tier; the code makes no change for this.
 
@@ -1411,17 +1411,14 @@ checking successful chat and continued membership denial during outages.
 
 Both JSON and SSE turns share this accounting path.
 
-## Model providers
+## Model provider
 
-`providers/index.js` exports `createAgentProvider({ budget })`, which
-`runChatTurn` calls once per accepted request. It builds an ordered chain from
-`AGENT_PROVIDERS`, a comma-separated list of `gemini`, `mistral` and `groq`
-that defaults to `gemini,mistral`. The first is the primary and the rest are
-fallbacks. A listed provider is used only when its API key is set, so the agent
-runs on Gemini alone until the Mistral key is added. A key that is set with
-the rest of that provider's settings missing or invalid, an unknown or repeated
-name, or no usable provider at all is `AGENT_PROVIDER_CONFIGURATION`.
-`AGENT_PROVIDERS=groq` keeps the previous Groq-only setup.
+The agent uses Gemini only. `providers/index.js` exports
+`createAgentProvider({ budget })`, which `runChatTurn` calls once per accepted
+request and which returns the Gemini adapter. `GEMINI_API_KEY` and
+`GEMINI_MODEL` are required; missing or invalid settings are
+`AGENT_PROVIDER_CONFIGURATION`. There is no fallback: if Gemini is
+unavailable, rate limited or times out, the turn fails with that error.
 
 ```js
 const { createAgentProvider } = require('./providers');
@@ -1431,29 +1428,14 @@ const reply = await runReadTurn({ data: { message }, context, provider });
 ```
 
 This low-level example omits budgeting. Production HTTP chat uses
-`runChatTurn`, which supplies the authenticated workspace budget to every
+`runChatTurn`, which supplies the authenticated workspace budget to the
 provider.
 
-### Fallback
-
-`providers/fallback.provider.js` moves to the next provider only when the
-current one fails as `AGENT_PROVIDER_UNAVAILABLE`, `AGENT_PROVIDER_RATE_LIMITED`,
-`AGENT_PROVIDER_TIMEOUT` or `AGENT_INVALID_RESPONSE`. Cancellation, request
-size and budget limits, truncated replies and invalid tool calls are reported
-as they are, because another provider would not change them. Once any text has
-been streamed to the client the turn is not replayed, so the error is reported
-instead of duplicating output. Each attempt is logged with the provider names
-and error code only.
-
-Each provider reserves and settles its own workspace budget. A failed attempt
-that reported no usage keeps its hold, as for any failed call, and the retry
-reserves again, so a fallback can count against the allowance twice.
-
-### Shared adapter
+### Chat completions adapter
 
 `providers/chat-completions.provider.js` implements the loop's provider
-interface for OpenAI-style chat completions using Node's built-in `fetch`. A
-provider is a small spec in code: name, log label, fixed HTTPS URL, config
+interface for OpenAI-style chat completions using Node's built-in `fetch`.
+`providers/gemini.provider.js` gives it a small spec in code: name, log label, fixed HTTPS URL, config
 schema and a `buildBody` function, plus optional `quirks` and `prepareMessages`.
 Only function definitions already selected by the loop are sent, and responses
 that contain provider-executed or undeclared tools are rejected. Model, key and
@@ -1465,8 +1447,8 @@ the model structural constraints; the registry remains responsible for full
 Zod validation, including refinements and transformations. Handler functions,
 server context objects, and credentials are not serialized into tool definitions.
 
-Each provider has `<NAME>_TIMEOUT_MS` (default 30000, maximum 60000, covering
-the request and the response-body read) and `<NAME>_MAX_COMPLETION_TOKENS`
+The provider has `GEMINI_TIMEOUT_MS` (default 30000, maximum 60000, covering
+the request and the response-body read) and `GEMINI_MAX_COMPLETION_TOKENS`
 (default 2048, maximum 8192). Requests are capped at 384 KiB and JSON response
 bodies at 256 KiB. SSE responses are capped at 2 MiB including framing, with a
 256 KiB per-event limit; existing reply and tool-argument limits also apply to
@@ -1476,8 +1458,7 @@ callback and supports cancellation. Neither control is sent to the provider.
 Without `onText`, requests remain non-streaming.
 
 Streaming requires a validated terminal completion and `[DONE]` before tool
-execution or final success. Parsing is strict by default: inconsistent usage
-reports, provider-executed tools, upstream error chunks and incomplete tool
+execution or final success. Provider-executed tools, upstream error chunks and incomplete tool
 fragments are rejected. Successful responses normalize to
 `{ text, toolCalls, usage }`. Truncated, malformed, or inconsistent completions
 terminate the turn. Timeout and rate-limit codes survive the loop boundary, and
@@ -1486,54 +1467,34 @@ the upstream error (with the API key redacted) is written to the server log
 only. Provider, model, token usage, HTTP status, request size, latency and
 server trace IDs are logged.
 
-### Providers
+### Gemini specifics
 
-- **Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`): Gemini's OpenAI-compatible
-  endpoint. Sends `max_tokens`, and no `n`, `stream_options`, vendor fields or
-  `temperature` (Google advises leaving it at the default for Gemini 3). It
-  opts in to the lenient parsing below. Gemini 3 models reject a history that
-  holds a tool call without a thought signature, and calls from other providers
-  or made by the server (such as the initial context read) have none. A
-  `prepareMessages` step marks every historical tool call with Google's
-  documented placeholder (`skip_thought_signature_validator`), which skips the
-  check at some cost to multi-step reasoning because Gemini's real signatures
-  are not kept. Thinking models spend part of the output cap on reasoning.
-- **Mistral** (`MISTRAL_API_KEY`, `MISTRAL_MODEL`): Mistral only accepts tool
-  call IDs of nine letters or digits, so `prepareMessages` maps every ID in a
-  request to a stable nine-character one and keeps each call and result paired.
-  That also lets a conversation that began on another provider continue here.
-  Reasoning models that return thinking blocks instead of plain text are not
-  supported.
-- **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`): both required. Compound model IDs
-  are rejected because those systems can execute provider-hosted tools outside
-  Kith. Groq's free tier caps a request at 8K tokens per minute, which the
-  agent's tools alone can exceed (HTTP 413). The adapter accepts Groq's
-  `x_groq.usage` and compatible top-level `usage` reports.
+The adapter uses Gemini's OpenAI-compatible endpoint. It sends `max_tokens`,
+and no `n`, `stream_options`, vendor fields or `temperature` (Google advises
+leaving it at the default for Gemini 3). Gemini 3 models reject a history that
+holds a tool call without a thought signature, and calls made by the server
+(such as the initial context read) have none. A `prepareMessages` step marks
+every historical tool call with Google's documented placeholder
+(`skip_thought_signature_validator`), which skips the check at some cost to
+multi-step reasoning because Gemini's real signatures are not kept. Thinking
+models spend part of the output cap on reasoning. There is no default model.
 
-No provider has a default model; each model is chosen in configuration.
-
-### Lenient parsing
-
-`providers/chat-quirks.js` holds two flags a spec can set, and Groq sets
-neither. `lenientToolCalls` accepts tool calls that omit `index`, `type` or
-`id` (an ID is generated), drops vendor fields such as `extra_content`, and
-treats `finish_reason: "stop"` with tool calls as a tool-call reply.
-`lenientUsage` lets the last usage on a stream win and counts tokens that are
-only in the total as completion tokens, so the budget never under-counts. Only
-shape is repaired: names, arguments and text are never rewritten and the
-offered-tool check still runs.
+It also opts in to the lenient parsing in `providers/chat-quirks.js`.
+`lenientToolCalls` accepts tool calls that omit `index`, `type` or `id` (an ID
+is generated), drops vendor fields such as `extra_content`, and treats
+`finish_reason: "stop"` with tool calls as a tool-call reply. `lenientUsage`
+lets the last usage on a stream win and counts tokens that are only in the
+total as completion tokens, so the budget never under-counts. Only shape is
+repaired: names, arguments and text are never rewritten and the offered-tool
+check still runs.
 
 ### Verification
 
 Unit tests use synthetic responses, Web Streams, and the real read loop. They
-do not make live model calls, so the Gemini and Mistral request and stream
-shapes follow the providers' documented and reported behavior but have not been
-checked against the live APIs. Try each provider with a real key and a
-streamed tool-calling turn before relying on it.
-Reference: [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai),
-[Mistral API](https://docs.mistral.ai/api/),
-[Groq chat API](https://console.groq.com/docs/api-reference#chat-create)
-and [tool use](https://console.groq.com/docs/tool-use).
+do not make live model calls, so the Gemini request and stream shapes follow
+Google's documented and reported behavior but have not been checked against the
+live API. Try a real key with a streamed tool-calling turn before relying on it.
+Reference: [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai).
 
 ## Database and verification
 

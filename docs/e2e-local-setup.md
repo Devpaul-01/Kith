@@ -5,7 +5,7 @@ the real backend, a real Postgres database and a real Redis. Sign-up and
 sign-in go through the actual forms and the actual auth flow. Nothing in it
 mocks an API response.
 
-The one thing that is stood in for is the language model (Groq): see
+The one thing that is stood in for is the language model (Gemini): see
 "What is not real" below.
 
 ## What you need
@@ -124,7 +124,7 @@ changing the limits. Expect the full suite to take about 15–20 minutes.
 These exist only for test runs and are never loaded by the app itself.
 
 - **Language model.** `e2e/support/scripted-model.cjs` answers requests to
-  Groq's chat endpoint from fixed rules. It only decides which tool to call;
+  Gemini's chat endpoint from fixed rules. It only decides which tool to call;
   the tool then runs for real against the real database. Tests therefore show
   that the page, stream, approval flow, permissions and saved state work. They
   say nothing about how the live model behaves.
