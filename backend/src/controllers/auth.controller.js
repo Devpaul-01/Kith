@@ -10,7 +10,7 @@ const { success } = require('../utils/response');
 const { sendTestPush } = require('../services/push_test.service');
 const {
   signupSchema, loginSchema, registerSchema, forgotPasswordSchema, resendVerificationSchema,
-  resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, pushTokenSchema, unregisterPushTokenSchema,
+  resetPasswordSchema, changePasswordSchema, updateProfileSchema, contactSchema, createContactSchema, updateContactSchema, contactIdSchema, pushTokenSchema, unregisterPushTokenSchema,
   notificationPrefsSchema, refreshTokenSchema,
 } = require('../validators/auth.validator');
 const { uploadFileSchema } = require('../validators/ledger.validator');
@@ -278,11 +278,18 @@ async function getUserContacts(req, res, next) {
 
 async function upsertContact(req, res, next) {
   try {
-    const { type, value, label, country_code, is_primary } = req.body;
-    const contact = await authService.upsertContact({
-      userId: req.user.id, type, value, label, country_code, is_primary,
-    });
+    const data = createContactSchema.parse(req.body);
+    const contact = await authService.upsertContact({ userId: req.user.id, ...data });
     success(res, { contact }, 201);
+  } catch (err) { next(err); }
+}
+
+async function updateContact(req, res, next) {
+  try {
+    const contactId = contactIdSchema.parse(req.params.contactId);
+    const changes = updateContactSchema.parse(req.body);
+    const contact = await authService.updateContact({ userId: req.user.id, contactId, changes });
+    success(res, { contact });
   } catch (err) { next(err); }
 }
 
@@ -374,5 +381,6 @@ module.exports = {
   requestDataExport,
   getUserContacts,
   upsertContact,
+  updateContact,
   deleteContact,
 };

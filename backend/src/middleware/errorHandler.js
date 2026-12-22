@@ -4,6 +4,11 @@ const { ZodError }  = require('zod');
 const logger        = require('../utils/logger');
 
 function errorHandler(err, req, res, _next) {
+  // Body-parser failures are the client's mistake, not a server error.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'The request body is not valid JSON.' } });
+  }
+
   // Zod validation errors
   if (err instanceof ZodError) {
     const firstError = err.errors[0];

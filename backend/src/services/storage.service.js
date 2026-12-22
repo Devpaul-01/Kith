@@ -175,6 +175,87 @@ function resolveStoredFile({ url, path }, { workspaceId, folder }) {
   return { path: objectPath, url: `${publicObjectBase()}/${objectPath}` };
 }
 
+// ── Avatars ───────────────────────────────────────────────────────
+// users.avatar_url holds a storage PATH (or an https URL from Google sign-in).
+// Clients are handed a signed URL, which works for public and private buckets.
+
+const AVATAR_URL_TTL_SECONDS = 24 * 60 * 60;
+// Unreferenced uploads younger than this may still be awaiting their PATCH.
+const AVATAR_ORPHAN_GRACE_MS = 60 * 60 * 1000;
+
+const avatarFolder = (userId) => `users/${userId}/avatars`;
+
+function isOwnAvatarPath(userId, filePath) {
+  const prefix = `${avatarFolder(userId)}/`;
+  if (typeof filePath !== 'string' || !filePath.startsWith(prefix)) return false;
+  const name = filePath.slice(prefix.length);
+  return isSafeFileName(name);
+}
+
+/** Stored value → something an <img> can load, or null. Never signs another user's path. */
+async function resolveAvatarUrl(userId, stored) {
+  if (!stored) return null;
+  if (/^https?:\/\//i.test(stored)) return stored;
+  if (!isOwnAvatarPath(userId, stored)) return null;
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(stored, AVATAR_URL_TTL_SECONDS);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  } catch (err) {
+    // A missing picture must never break sign-in or the profile page.
+    logger.warn('Could not sign avatar URL', { userId, error: err.message });
+    return null;
+  }
+}
+
+/** Confirms the caller's upload exists and really is an allowed image. */
+async function verifyAvatarUpload(userId, filePath) {
+  if (!isOwnAvatarPath(userId, filePath)) {
+    throw new ValidationError('Invalid photo path. Please upload the photo again.', 'avatar_url');
+  }
+  const unreadable = () => new ValidationError('We could not read the uploaded photo. Please upload it again.', 'avatar_url');
+
+  if (!FILE_VERIFICATION_ENABLED) {
+    const { error } = await supabase.storage.from(BUCKET).createSignedUrl(filePath, 60);
+    if (error) throw unreadable();
+    return;
+  }
+
+  const { data, error } = await supabase.storage.from(BUCKET).download(filePath);
+  if (error) throw unreadable();
+  const buffer = Buffer.from(await data.arrayBuffer());
+  const isImage = ALLOWED_TYPES.avatar.some((type) => matchesMagicBytes(buffer, type));
+  if (!isImage || buffer.length > MAX_SIZES.avatar) {
+    await deleteFile(filePath).catch(() => {});
+    throw new ValidationError('The photo must be a JPG, PNG or WebP image of 5MB or less.', 'avatar_url');
+  }
+}
+
+/**
+ * Best effort, after a new avatar is saved: remove the one it replaced, plus
+ * older uploads that were never saved. Only ever touches the caller's folder.
+ */
+async function removeStaleAvatars(userId, { keep, previous }) {
+  try {
+    const folder = avatarFolder(userId);
+    const stale = new Set();
+    if (isOwnAvatarPath(userId, previous)) stale.add(previous);
+
+    const { data } = await supabase.storage.from(BUCKET).list(folder, { limit: 100 });
+    for (const { name } of data || []) {
+      const uploadedAt = Number.parseInt(name, 10); // names start with Date.now()
+      if (uploadedAt && Date.now() - uploadedAt > AVATAR_ORPHAN_GRACE_MS) stale.add(`${folder}/${name}`);
+    }
+    stale.delete(keep);
+    if (!stale.size) return;
+
+    const { error } = await supabase.storage.from(BUCKET).remove([...stale]);
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    logger.warn('Could not remove old avatar files', { userId, error: err.message });
+  }
+}
+
 function validateUpload(fileType, contentType, fileSize) {
   const maxSize = MAX_SIZES[fileType];
   const allowedTypes = ALLOWED_TYPES[fileType];
@@ -265,4 +346,8 @@ async function deleteFile(filePath) {
   if (error) throw new Error(`Storage delete error: ${error.message}`);
 }
 
-module.exports = { generateUploadUrl, generateDownloadUrl, deleteFile, validateUpload, verifyUploadedFile, assertUploadPath, assertStoredFileName, generateDownloadUrls, resolveStoredFile };
+module.exports = {
+  generateUploadUrl, generateDownloadUrl, generateDownloadUrls, deleteFile,
+  validateUpload, verifyUploadedFile, assertUploadPath, assertStoredFileName, resolveStoredFile,
+  isOwnAvatarPath, resolveAvatarUrl, verifyAvatarUpload, removeStaleAvatars,
+};

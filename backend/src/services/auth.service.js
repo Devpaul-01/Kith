@@ -10,12 +10,36 @@ const { supabaseAdmin, supabaseAuth, createStatelessAuthClient } = require('../c
 const {
   AppError, ValidationError, UnauthorizedError, ForbiddenError, ConflictError, BusinessRuleError, NotFoundError,
 } = require('../utils/errors');
-const { generateUploadUrl } = require('./storage.service');
+const {
+  generateUploadUrl, deleteFile, resolveAvatarUrl, verifyAvatarUpload, removeStaleAvatars,
+} = require('./storage.service');
 const { getQueue } = require('../queues');
 const logger = require('../utils/logger');
 const { toAuthProviderAppError } = require('../utils/authProviderError');
 
 // ── Helpers ────────────────────────────────────────────────────────
+
+// The only user columns any response may carry. Push tokens and lifecycle
+// columns stay on the server.
+const PUBLIC_USER_FIELDS = [
+  'id', 'email', 'full_name', 'bio', 'country_of_residence', 'avatar_url', 'timezone',
+  'preferred_language', 'auth_provider', 'push_enabled', 'email_digest_enabled', 'created_at', 'updated_at',
+];
+
+async function presentUser(user) {
+  if (!user) return null;
+  const out = {};
+  for (const field of PUBLIC_USER_FIELDS) if (user[field] !== undefined) out[field] = user[field];
+  if (out.avatar_url !== undefined) out.avatar_url = await resolveAvatarUrl(user.id, out.avatar_url);
+  return out;
+}
+
+// Keeps the SQLSTATE so the error handler can answer 4xx, not 500.
+function toDbError(error) {
+  if (error.code === '23505') return new ConflictError('You already have this contact.');
+  if (error.code === '23514') return new ValidationError('That contact is not valid.');
+  return Object.assign(new Error(error.message), { code: error.code });
+}
 
 function getAuthClient() {
   if (!supabaseAuth) {
@@ -247,7 +271,7 @@ async function login({ data, requestId }) {
     access_token: authData.session.access_token,
     expires_in: authData.session.expires_in,
     token_type: 'Bearer',
-    user: userData || null,
+    user: await presentUser(userData),
     memberships: shapedMemberships,
     profile_setup_required: !userData,
     refresh_token: authData.session.refresh_token, // controller sets cookie, then strips this
@@ -590,7 +614,7 @@ async function register({ userId, email, bodyRaw, parseRegisterSchema }) {
     .is('deleted_at', null)
     .maybeSingle();
   if (existingErr) throw new Error(existingErr.message);
-  if (existing) return existing;
+  if (existing) return presentUser(existing);
 
   const { data: { user: sbUser }, error: sbErr } =
     await supabaseAdmin.auth.admin.getUserById(userId);
@@ -636,7 +660,7 @@ async function register({ userId, email, bodyRaw, parseRegisterSchema }) {
     .single();
 
   if (error) throw new Error(error.message);
-  return data;
+  return presentUser(data);
 }
 
 // ── Get current user ──────────────────────────────────────────────
@@ -660,7 +684,7 @@ async function getMe({ userId, dbUser }) {
     base_currency:  m.workspaces?.base_currency,
   }));
 
-  return { user: dbUser || null, memberships: shapedMemberships };
+  return { user: await presentUser(dbUser), memberships: shapedMemberships };
 }
 
 // ── Update profile ─────────────────────────────────────────────────
@@ -679,7 +703,18 @@ async function updateProfile({ userId, data }) {
   if (!Object.keys(updates).length) {
     const { data: user } = await supabaseAdmin
       .from('users').select('*').eq('id', userId).single();
-    return user;
+    return presentUser(user);
+  }
+
+  const newAvatar = updates.avatar_url;
+  let previousAvatar = null;
+  if (newAvatar !== undefined) {
+    // Nothing is changed or deleted until the new file is known to be good.
+    await verifyAvatarUpload(userId, newAvatar);
+    const { data: current, error: readError } = await supabaseAdmin
+      .from('users').select('avatar_url').eq('id', userId).single();
+    if (readError) throw new Error(readError.message);
+    previousAvatar = current?.avatar_url;
   }
 
   updates.updated_at = new Date().toISOString();
@@ -690,8 +725,25 @@ async function updateProfile({ userId, data }) {
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
-  return user;
+  if (error) {
+    if (newAvatar !== undefined) await discardUnsavedAvatar(userId, newAvatar);
+    throw toDbError(error);
+  }
+
+  if (newAvatar !== undefined) await removeStaleAvatars(userId, { keep: newAvatar, previous: previousAvatar });
+  return presentUser(user);
+}
+
+// Delete an upload whose save failed, but only once the row is confirmed not to
+// point at it (a lost response can hide a successful write).
+async function discardUnsavedAvatar(userId, filePath) {
+  try {
+    const { data, error } = await supabaseAdmin.from('users').select('avatar_url').eq('id', userId).single();
+    if (error || data?.avatar_url === filePath) return;
+    await deleteFile(filePath);
+  } catch (err) {
+    logger.warn('Could not remove unsaved avatar', { userId, error: err.message });
+  }
 }
 
 // ── Avatar upload URL ─────────────────────────────────────────────
@@ -724,10 +776,6 @@ async function getUserContacts({ userId }) {
 // upsert atomically, so two concurrent calls can't both end up with
 // is_primary=true for the same contact type.
 async function upsertContact({ userId, type, value, label, country_code, is_primary }) {
-  if (!type || !value) {
-    throw new ValidationError('type and value are required');
-  }
-
   const { data, error } = await supabaseAdmin.rpc('upsert_primary_contact', {
     p_user_id:      userId,
     p_type:         type,
@@ -737,10 +785,24 @@ async function upsertContact({ userId, type, value, label, country_code, is_prim
     p_is_primary:   is_primary   || false,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw toDbError(error);
   return data;
 }
 
+async function updateContact({ userId, contactId, changes }) {
+  const { data, error } = await supabaseAdmin.rpc('update_user_contact', {
+    p_user_id:    userId,
+    p_contact_id: contactId,
+    // null means "clear" for label and country_code; the function stores '' as NULL.
+    p_changes:    Object.fromEntries(
+      Object.entries(changes).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null ? '' : v])
+    ),
+  });
+
+  if (error) throw toDbError(error);
+  if (!data) throw new NotFoundError('Contact not found');
+  return data;
+}
 // .select('id').maybeSingle() detects a no-op delete (nothing matched) so
 // a non-existent contactId returns 404 instead of a false-positive 200.
 async function deleteContact({ userId, contactId }) {
@@ -775,7 +837,7 @@ async function updateContacts({ userId, contacts }) {
     })),
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw toDbError(error);
   return resultContacts || [];
 }
 
@@ -892,6 +954,7 @@ module.exports = {
   getAvatarUploadUrl,
   getUserContacts,
   upsertContact,
+  updateContact,
   deleteContact,
   updateContacts,
   registerPushToken,
