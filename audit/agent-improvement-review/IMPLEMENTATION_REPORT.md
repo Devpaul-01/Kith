@@ -177,3 +177,15 @@ Still needing your input:
 ## 17. Final assessment
 
 The batch I did is coherent and tested: the privacy fix, the loop reliability fixes, the usage fairness system and the two read tools can ship together, and nothing in them weakens an existing approval or permission rule. I am not calling the agent "production ready" overall: the real-database and live-model checks above have not been done, and the write-tool roadmap is largely untouched. The sensible next step is to run the integration suite against a real Postgres, then build the write tools one at a time, starting with T-03 and T-08, which are the smallest.
+
+## 18. Addendum (2026-12-22): Gemini is the only provider
+
+Requested after this report was written. Sections 1 to 17 describe the branch as it was before this change.
+
+- Removed the Mistral and Groq adapters, the fallback layer, the Groq config validator, `AGENT_PROVIDERS` and the Groq-only `x_groq` stream field.
+- `GEMINI_API_KEY` and `GEMINI_MODEL` are now required. A deployment that relied on Groq or Mistral must set them before this is deployed. Leftover `AGENT_PROVIDERS`, `GROQ_*` and `MISTRAL_*` settings are ignored.
+- There is no fallback: a Gemini outage, rate limit or timeout now reaches the user as an error.
+- The D-5 data-terms risk matters more, since all chat data goes to one provider. Check the Gemini tier's terms before using real member data.
+- Tests that drove the Groq adapter now drive Gemini, and the shared transport tests moved to `gemini-transport.test.js`. The Mistral and fallback tests were removed with their code. This also resolves the e2e setup note in section 12: the scripted model now answers the Gemini endpoint.
+- Backend unit project after the change: 273 suites, 11,786 tests passed.
+
