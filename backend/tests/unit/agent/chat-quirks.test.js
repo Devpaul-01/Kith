@@ -1,6 +1,5 @@
 const { z } = require('zod');
 const { createChatCompletionsProvider } = require('../../../src/agent/providers/chat-completions.provider');
-const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
 const { providerConfigSchema } = require('../../../src/agent/validators/chat-wire.validator');
 const { chunk, sseResponse } = require('../../helpers/agent-stream');
 
@@ -86,8 +85,6 @@ describe('lenient tool-call parsing for OpenAI-compatible providers', () => {
   it('stays strict unless a provider opts in', async () => {
     const events = [chunk({ tool_calls: [{ function: { name: 'get_dashboard', arguments: '{}' } }] }), chunk({}, 'stop'), '[DONE]'];
     await expect(stream(events, {})).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
-    const groq = createGroqProvider({ apiKey: 'FAKE_GROQ_KEY', model: 'llama-3.3-70b-versatile', fetchImpl: jest.fn().mockResolvedValue(sseResponse(events)) });
-    await expect(groq.chat(request, { onText: jest.fn() })).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
   });
 
   describe('lenient usage', () => {

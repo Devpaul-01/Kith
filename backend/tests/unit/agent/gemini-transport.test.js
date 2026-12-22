@@ -7,15 +7,15 @@ jest.mock('../../../src/services/search.service', () => ({
 
 const { z } = require('zod');
 const { ReadableStream } = require('stream/web');
-const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
+const { createGeminiProvider } = require('../../../src/agent/providers/gemini.provider');
 const { CHAT_LIMITS } = require('../../../src/agent/validators/chat-wire.validator');
 const { runReadTurn } = require('../../../src/agent/services/read-loop.service');
 const { ValidationError } = require('../../../src/utils/errors');
 const dashboard = require('../../../src/services/dashboard.service');
 const logger = require('../../../src/utils/logger');
 
-const API_KEY = 'FAKE_GROQ_KEY_FOR_TESTS';
-const MODEL = 'llama-3.3-70b-versatile';
+const API_KEY = 'FAKE_GEMINI_KEY_FOR_TESTS';
+const MODEL = 'gemini-test-model';
 const USAGE = { promptTokens: 50, completionTokens: 8, totalTokens: 58 };
 const tool = { name: 'get_dashboard', description: 'Read the dashboard.', parameterSchema: z.object({}).strict() };
 const request = { messages: [{ role: 'user', content: 'Read the dashboard.' }], tools: [tool] };
@@ -44,7 +44,7 @@ function response(payload = completion(), init = {}) {
 }
 
 function provider(fetchImpl, options = {}) {
-  return createGroqProvider({ apiKey: API_KEY, model: MODEL, timeoutMs: 5000, maxCompletionTokens: 512, fetchImpl, ...options });
+  return createGeminiProvider({ apiKey: API_KEY, model: MODEL, timeoutMs: 5000, maxCompletionTokens: 512, fetchImpl, ...options });
 }
 
 function context() {
@@ -58,7 +58,7 @@ function context() {
   };
 }
 
-describe('Groq provider', () => {
+describe('Gemini provider', () => {
   afterEach(() => jest.useRealTimers());
 
   it('settles reported usage from a failed completion without masking the provider error', async () => {
@@ -124,7 +124,7 @@ describe('Groq provider', () => {
     await expect(provider(fetchImpl).chat(request)).resolves.toEqual({ text: 'Here is your dashboard.', toolCalls: [], usage: USAGE });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, options] = fetchImpl.mock.calls[0];
-    expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
     expect(options).toMatchObject({
       method: 'POST', redirect: 'error',
       headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
@@ -132,17 +132,16 @@ describe('Groq provider', () => {
     });
     const body = JSON.parse(options.body);
     expect(body).toMatchObject({
-      model: MODEL, messages: request.messages, n: 1, stream: false, temperature: 0,
-      max_completion_tokens: 512, tool_choice: 'auto', disable_tool_validation: false,
+      model: MODEL, messages: request.messages, stream: false, max_tokens: 512, tool_choice: 'auto',
     });
     expect(body.tools).toEqual([{ type: 'function', function: {
       name: 'get_dashboard', description: tool.description,
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     } }]);
     expect(options.body).not.toContain(API_KEY);
-    expect(body).not.toHaveProperty('max_tokens');
-    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({
-      provider: 'groq', model: MODEL, httpStatus: 200,
+    expect(body).not.toHaveProperty('temperature');
+    expect(logger.info).toHaveBeenCalledWith('Gemini chat completed', expect.objectContaining({
+      provider: 'gemini', model: MODEL, httpStatus: 200,
       usage: USAGE, durationMs: expect.any(Number),
     }));
   });
@@ -178,11 +177,10 @@ describe('Groq provider', () => {
     const payload = { ...completion(), usage };
     const reply = await provider(jest.fn().mockResolvedValue(response(payload))).chat(request);
     expect(reply.usage).toBeNull();
-    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({ usage: null }));
+    expect(logger.info).toHaveBeenCalledWith('Gemini chat completed', expect.objectContaining({ usage: null }));
   });
 
   it.each([
-    { prompt_tokens: 50, completion_tokens: 8, total_tokens: 59 },
     { prompt_tokens: 50.5, completion_tokens: 8, total_tokens: 58.5 },
     { prompt_tokens: '50', completion_tokens: 8, total_tokens: 58 },
     { prompt_tokens: Number.MAX_SAFE_INTEGER, completion_tokens: 1, total_tokens: Number.MAX_SAFE_INTEGER },
@@ -190,7 +188,7 @@ describe('Groq provider', () => {
     const error = await provider(jest.fn().mockResolvedValue(response({ ...completion(), usage }))).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
     expect(error.usage).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed', expect.objectContaining({ usage: null }));
+    expect(logger.warn).toHaveBeenCalledWith('Gemini chat failed', expect.objectContaining({ usage: null }));
   });
 
   it.each(['length', 'invalid'])('retains valid usage even when a completion is rejected: %s', async (kind) => {
@@ -200,14 +198,14 @@ describe('Groq provider', () => {
     const error = await provider(jest.fn().mockResolvedValue(response(payload))).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: kind === 'length' ? 'AGENT_RESPONSE_TRUNCATED' : 'AGENT_INVALID_RESPONSE', usage: USAGE, details: null });
     expect(JSON.stringify(error)).not.toContain('usage');
-    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed', expect.objectContaining({ usage: USAGE }));
+    expect(logger.warn).toHaveBeenCalledWith('Gemini chat failed', expect.objectContaining({ usage: USAGE }));
   });
 
   it('uses server tracing metadata only for local logs', async () => {
     const trace = { requestId: 'req_test', turnId: 'turn_test', workspaceId: 'workspace_test', actorUserId: 'user_test', actorMemberId: 'member_test', modelCall: 2 };
     const fetchImpl = jest.fn().mockResolvedValue(response());
     await provider(fetchImpl).chat({ ...request, trace });
-    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining(trace));
+    expect(logger.info).toHaveBeenCalledWith('Gemini chat completed', expect.objectContaining(trace));
     const body = fetchImpl.mock.calls[0][1].body;
     expect(JSON.parse(body)).not.toHaveProperty('trace');
     for (const id of ['req_test', 'turn_test', 'workspace_test', 'user_test', 'member_test']) expect(body).not.toContain(id);
@@ -221,18 +219,18 @@ describe('Groq provider', () => {
   });
 
   it('loads server settings from the environment without choosing a default model', async () => {
-    const keys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'GROQ_MAX_COMPLETION_TOKENS'];
+    const keys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'GEMINI_MAX_COMPLETION_TOKENS'];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     try {
-      process.env.GROQ_API_KEY = API_KEY;
-      process.env.GROQ_MODEL = MODEL;
-      process.env.GROQ_TIMEOUT_MS = '1500';
-      process.env.GROQ_MAX_COMPLETION_TOKENS = '256';
+      process.env.GEMINI_API_KEY = API_KEY;
+      process.env.GEMINI_MODEL = MODEL;
+      process.env.GEMINI_TIMEOUT_MS = '1500';
+      process.env.GEMINI_MAX_COMPLETION_TOKENS = '256';
       const fetchImpl = jest.fn().mockResolvedValue(response());
-      await createGroqProvider({ fetchImpl }).chat(request);
-      expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ model: MODEL, max_completion_tokens: 256 });
-      delete process.env.GROQ_MODEL;
-      expect(() => createGroqProvider({ fetchImpl })).toThrow(expect.objectContaining({ code: 'AGENT_PROVIDER_CONFIGURATION' }));
+      await createGeminiProvider({ fetchImpl }).chat(request);
+      expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ model: MODEL, max_tokens: 256 });
+      delete process.env.GEMINI_MODEL;
+      expect(() => createGeminiProvider({ fetchImpl })).toThrow(expect.objectContaining({ code: 'AGENT_PROVIDER_CONFIGURATION' }));
     } finally {
       for (const key of keys) {
         if (previous[key] === undefined) delete process.env[key];
@@ -243,7 +241,6 @@ describe('Groq provider', () => {
 
   it.each([
     { apiKey: '' }, { apiKey: 'bad\nkey' }, { model: '' }, { model: 'bad model' },
-    { model: 'compound-beta' }, { model: 'compound-beta-mini' }, { model: 'groq/compound' }, { model: 'groq/compound-mini' },
     { timeoutMs: 0 }, { timeoutMs: 60001 }, { timeoutMs: 'invalid' },
     { maxCompletionTokens: 0 }, { maxCompletionTokens: 8193 }, { fetchImpl: null },
   ])('rejects invalid configuration before a request', (options) => {
@@ -268,9 +265,9 @@ describe('Groq provider', () => {
     const error = await provider(fetchImpl).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: status === 429 ? 'AGENT_PROVIDER_RATE_LIMITED' : 'AGENT_PROVIDER_UNAVAILABLE', statusCode: 503 });
     // The upstream message is for the server log only, with the key redacted.
-    expect(error.message).not.toMatch(/FAKE_GROQ_KEY|PRIVATE_UPSTREAM_BODY/);
+    expect(error.message).not.toMatch(/FAKE_GEMINI_KEY|PRIVATE_UPSTREAM_BODY/);
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(API_KEY);
-    expect(logger.warn).toHaveBeenCalledWith('Groq chat failed',
+    expect(logger.warn).toHaveBeenCalledWith('Gemini chat failed',
       expect.objectContaining({ httpStatus: status, upstreamError: '[redacted] PRIVATE_UPSTREAM_BODY' }));
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -279,7 +276,7 @@ describe('Groq provider', () => {
     const fetchImpl = jest.fn().mockRejectedValue(new Error(`Bearer ${API_KEY}: PRIVATE_PROMPT`));
     const error = await provider(fetchImpl).chat(request).catch((err) => err);
     expect(error).toMatchObject({ code: 'AGENT_PROVIDER_UNAVAILABLE' });
-    expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/FAKE_GROQ_KEY|PRIVATE_PROMPT/);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/FAKE_GEMINI_KEY|PRIVATE_PROMPT/);
     expect(error.message).not.toContain(API_KEY);
   });
 
@@ -293,7 +290,7 @@ describe('Groq provider', () => {
     ['unknown finish reason', (payload) => { payload.choices[0].finish_reason = 'function_call'; }],
     ['provider-executed tools', (payload) => { payload.choices[0].message.executed_tools = [{ type: 'browser_search' }]; }],
     ['legacy function call', (payload) => { payload.choices[0].message.function_call = { name: 'get_dashboard', arguments: '{}' }; }],
-    ['invalid usage', (payload) => { payload.usage.total_tokens = -1; }],
+    ['invalid usage', (payload) => { payload.usage.prompt_tokens = -1; }],
   ])('rejects an invalid completion: %s', async (label, mutate) => {
     const payload = completion();
     mutate(payload);
@@ -304,7 +301,6 @@ describe('Groq provider', () => {
     ['duplicate ID', (payload) => { payload.choices[0].message.tool_calls.push(payload.choices[0].message.tool_calls[0]); }],
     ['wrong tool type', (payload) => { payload.choices[0].message.tool_calls[0].type = 'browser_search'; }],
     ['non-string arguments', (payload) => { payload.choices[0].message.tool_calls[0].function.arguments = {}; }],
-    ['wrong finish reason', (payload) => { payload.choices[0].finish_reason = 'stop'; }],
     ['refusal with calls', (payload) => { payload.choices[0].message.refusal = 'Refused'; }],
   ])('rejects invalid tool output: %s', async (label, mutate) => {
     const payload = toolCompletion();

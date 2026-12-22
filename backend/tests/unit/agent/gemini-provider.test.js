@@ -122,7 +122,7 @@ describe('Gemini provider', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('does not reject Compound-style model names, which are a Groq concept', () => {
+  it('does not reject Compound-style model names, which are a Gemini concept', () => {
     expect(() => provider(jest.fn(), { model: 'compound-test' })).not.toThrow();
   });
 });

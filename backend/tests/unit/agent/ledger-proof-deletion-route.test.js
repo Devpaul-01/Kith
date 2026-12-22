@@ -88,7 +88,7 @@ const tokenOf = async (proposal) => JSON.parse(await redis.get((await redis.keys
   .find((key) => key.endsWith(`:${proposal.id}`)))).secondaryConfirmation.token;
 
 describe('HTTP delete_proof', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   let raw = storedProofs(2);
@@ -104,9 +104,9 @@ describe('HTTP delete_proof', () => {
     ledger.deleteReviewedProof.mockReset().mockImplementation(async () => ({
       entry: { ...proofEntryRow({ raw: without(storedProofs(raw.length), 0), role, confirmed }), private_metadata: 'PRIVATE_LEDGER_DATA' },
     }));
-    process.env.GROQ_API_KEY = 'FAKE_LEDGER_PROOF_DELETION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_LEDGER_PROOF_DELETION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

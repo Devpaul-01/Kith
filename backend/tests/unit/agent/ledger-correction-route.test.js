@@ -92,7 +92,7 @@ const auditActions = () => db.builder.upsert.mock.calls.map(([row]) => row.actio
 const wire = (fetchSpy) => JSON.parse(fetchSpy.mock.calls[0][1].body);
 
 describe('HTTP add_correction', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   beforeAll(() => { fetchSpy = jest.spyOn(globalThis, 'fetch'); });
@@ -104,9 +104,9 @@ describe('HTTP add_correction', () => {
     ledger.addReviewedCorrection.mockReset().mockImplementation(async ({ idempotencyKey }) => ({
       entry: { ...correctionRow({ idempotency_key: idempotencyKey }), private_metadata: 'PRIVATE_LEDGER_DATA' }, idempotent: false,
     }));
-    process.env.GROQ_API_KEY = 'FAKE_LEDGER_CORRECTION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_LEDGER_CORRECTION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

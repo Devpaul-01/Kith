@@ -1,5 +1,5 @@
 // Retrying a saved selection turn replays it even after the chosen record has
-// changed. Real HTTP, auth, conversation, budget and Groq adapter; the target
+// changed. Real HTTP, auth, conversation, budget and Gemini adapter; the target
 // selector, Supabase, Redis and model transport are local test doubles.
 jest.mock('../../../src/config/supabase', () => {
   const instance = require('../../mocks/supabase.mock').mockSupabase();
@@ -72,7 +72,7 @@ const selectionTurn = (extra = {}) => ({
 });
 
 describe('replaying a saved selection turn', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   beforeAll(() => { fetchSpy = jest.spyOn(globalThis, 'fetch'); });
@@ -82,9 +82,9 @@ describe('replaying a saved selection turn', () => {
     membershipCache.getCachedMembership.mockReset().mockResolvedValue(null);
     membershipCache.setCachedMembership.mockResolvedValue();
     selectTask.mockReset().mockResolvedValue(taskSnapshot());
-    process.env.GROQ_API_KEY = 'FAKE_REPLAY_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_REPLAY_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion('Saved reply.'));
   });

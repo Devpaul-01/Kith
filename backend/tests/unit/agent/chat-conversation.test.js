@@ -1,4 +1,4 @@
-// Real HTTP/auth/membership, conversation storage, read loop, budget and Groq
+// Real HTTP/auth/membership, conversation storage, read loop, budget and Gemini
 // adapter. Supabase, Redis transport and model responses are local test doubles.
 jest.mock('../../../src/config/supabase', () => {
   const instance = require('../../mocks/supabase.mock').mockSupabase();
@@ -65,7 +65,7 @@ function post(data, { userId = USER_ID, memberId = MEMBER_ID, workspaceId = WORK
 }
 
 describe('HTTP conversation continuity', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'GROQ_MAX_COMPLETION_TOKENS',
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'GEMINI_MAX_COMPLETION_TOKENS',
     'AGENT_WORKSPACE_TOKEN_LIMIT', 'AGENT_BUDGET_PERIOD', 'AGENT_BUDGET_TIMEOUT_MS'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
@@ -79,10 +79,10 @@ describe('HTTP conversation continuity', () => {
     membership.getCachedMembership.mockReset().mockResolvedValue(null);
     membership.setCachedMembership.mockResolvedValue();
     dashboard.getDashboardData.mockReset().mockResolvedValue({ member_count: 2 });
-    process.env.GROQ_API_KEY = 'FAKE_CONVERSATION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '20000';
-    process.env.GROQ_MAX_COMPLETION_TOKENS = '512';
+    process.env.GEMINI_API_KEY = 'FAKE_CONVERSATION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '20000';
+    process.env.GEMINI_MAX_COMPLETION_TOKENS = '512';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     process.env.AGENT_BUDGET_PERIOD = 'day';
     process.env.AGENT_BUDGET_TIMEOUT_MS = '3000';
@@ -158,7 +158,7 @@ describe('HTTP conversation continuity', () => {
     expect(memory.messages().map((message) => message.text)).toEqual(['PRIVATE_FIRST_MESSAGE', 'Hello.', 'Continue', 'Hello.']);
   });
 
-  it('replays a retried send with the same client_turn_id instead of calling Groq again', async () => {
+  it('replays a retried send with the same client_turn_id instead of calling Gemini again', async () => {
     const clientTurnId = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
     const first = await post({ message: 'Hello', conversation_id: null, client_turn_id: clientTurnId });
     expect(first.status).toBe(200);
@@ -222,7 +222,7 @@ describe('HTTP conversation continuity', () => {
     expect(fresh.body.data).not.toHaveProperty('conversation_id');
   });
 
-  it('never sends corrupt stored history to Groq and continues with a fresh model context', async () => {
+  it('never sends corrupt stored history to Gemini and continues with a fresh model context', async () => {
     const first = await post({ message: 'Hello', conversation_id: null });
     const id = first.body.data.conversation_id;
     const history = memory.row(id).model_history;

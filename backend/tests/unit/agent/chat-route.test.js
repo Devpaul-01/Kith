@@ -1,4 +1,4 @@
-// Real Express routes, auth/membership middleware, read loop and Groq adapter.
+// Real Express routes, auth/membership middleware, read loop and Gemini adapter.
 // External services are mocked; rate-limit behavior uses the memory fallback.
 jest.mock('../../../src/config/supabase', () => {
   const instance = require('../../mocks/supabase.mock').mockSupabase();
@@ -51,7 +51,7 @@ const LEDGER_ENTRY = Object.freeze({
   original_amount: '123.40', original_currency: 'NGN', base_amount: '123.40', status: 'confirmed',
   note: 'Rent', proofs: [{ url: 'PRIVATE_STORAGE_PATH' }], idempotency_key: 'PRIVATE_KEY',
 });
-const MODEL = 'llama-3.3-70b-versatile';
+const MODEL = 'gemini-test-model';
 const CHAT_PATH = `/v1/workspaces/${WORKSPACE_ID}/agent/chat`;
 
 function authenticate({ workspaceId = WORKSPACE_ID, userId = USER_ID, role = 'member', profile = true, member = true, workspace = true } = {}) {
@@ -85,7 +85,7 @@ function response(payload, status = 200) {
 }
 
 describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
-  const envKeys = ['NODE_ENV', 'GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'GROQ_MAX_COMPLETION_TOKENS',
+  const envKeys = ['NODE_ENV', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'GEMINI_MAX_COMPLETION_TOKENS',
     'AGENT_WORKSPACE_TOKEN_LIMIT', 'AGENT_BUDGET_PERIOD', 'AGENT_BUDGET_TIMEOUT_MS'];
   const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
@@ -94,10 +94,10 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
   beforeEach(() => {
     db.reset();
     process.env.NODE_ENV = 'test';
-    process.env.GROQ_API_KEY = 'FAKE_GROQ_KEY_FOR_HTTP_TESTS';
-    process.env.GROQ_MODEL = MODEL;
-    process.env.GROQ_TIMEOUT_MS = '5000';
-    process.env.GROQ_MAX_COMPLETION_TOKENS = '512';
+    process.env.GEMINI_API_KEY = 'FAKE_GEMINI_KEY_FOR_HTTP_TESTS';
+    process.env.GEMINI_MODEL = MODEL;
+    process.env.GEMINI_TIMEOUT_MS = '5000';
+    process.env.GEMINI_MAX_COMPLETION_TOKENS = '512';
     delete process.env.AGENT_WORKSPACE_TOKEN_LIMIT;
     delete process.env.AGENT_BUDGET_PERIOD;
     delete process.env.AGENT_BUDGET_TIMEOUT_MS;
@@ -584,7 +584,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(db.client.from.mock.calls).not.toContainEqual(['container_cycles']);
   });
 
-  it('rejects missing authentication before consulting membership or Groq', async () => {
+  it('rejects missing authentication before consulting membership or Gemini', async () => {
     const res = await request(app).post(CHAT_PATH).send({ message: 'Read the dashboard.' });
     expect(res.status).toBe(401);
     expect(db.client.auth.getUser).not.toHaveBeenCalled();
@@ -592,7 +592,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid token before consulting membership or Groq', async () => {
+  it('rejects an invalid token before consulting membership or Gemini', async () => {
     db.client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'Invalid token' } });
     const res = await request(app).post(CHAT_PATH).set('Authorization', 'Bearer INVALID').send({ message: 'Hello' });
     expect(res.status).toBe(401);
@@ -639,7 +639,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     { message: 'Hello', model: 'client-model' }, { message: 'Hello', apiKey: 'client-key' },
     { message: 'Hello', provider: {} },
     { message: 'Hello', trace: {} }, { message: 'Hello', usage: {} }, { message: 'Hello', requestId: 'forged' },
-  ])('rejects invalid or privileged client fields before contacting Groq: %#', async (data) => {
+  ])('rejects invalid or privileged client fields before contacting Gemini: %#', async (data) => {
     const res = await postChat(data);
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
@@ -663,7 +663,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
   });
 
   it('fails unconfigured chat with 503 while other workspace endpoints remain usable', async () => {
-    delete process.env.GROQ_MODEL;
+    delete process.env.GEMINI_MODEL;
     const chat = await postChat();
     expect(chat.status).toBe(503);
     expect(chat.body.error.code).toBe('AGENT_PROVIDER_CONFIGURATION');
@@ -674,7 +674,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
   });
 
   it('validates client input before reading provider configuration', async () => {
-    delete process.env.GROQ_API_KEY;
+    delete process.env.GEMINI_API_KEY;
     const res = await postChat({ message: '' });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
@@ -682,7 +682,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
   });
 
   it.each([[429, 'AGENT_PROVIDER_RATE_LIMITED'], [500, 'AGENT_PROVIDER_UNAVAILABLE']])(
-    'returns a sanitized 503 for Groq HTTP %s', async (status, code) => {
+    'returns a sanitized 503 for Gemini HTTP %s', async (status, code) => {
       fetchSpy.mockResolvedValueOnce(response({ error: { message: 'PRIVATE_PROVIDER_BODY' } }, status));
       const res = await postChat();
       expect(res.status).toBe(503);
@@ -692,8 +692,8 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     },
   );
 
-  it('returns the canonical 504 when Groq exceeds its deadline', async () => {
-    process.env.GROQ_TIMEOUT_MS = '20';
+  it('returns the canonical 504 when Gemini exceeds its deadline', async () => {
+    process.env.GEMINI_TIMEOUT_MS = '20';
     fetchSpy.mockImplementationOnce(() => new Promise(() => {}));
     const res = await postChat();
     expect(res.status).toBe(504);
@@ -721,7 +721,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(requestId).not.toBe('CLIENT_CONTROLLED_ID');
     const turn = logger.info.mock.calls.find(([message]) => message === 'Agent read turn completed')[1];
     expect(turn).toMatchObject({ requestId, workspaceId: WORKSPACE_ID, actorUserId: USER_ID, usage: { knownTotalTokens: 58, complete: true } });
-    expect(logger.info).toHaveBeenCalledWith('Groq chat completed', expect.objectContaining({ requestId, turnId: turn.turnId, workspaceId: WORKSPACE_ID, modelCall: 1 }));
+    expect(logger.info).toHaveBeenCalledWith('Gemini chat completed', expect.objectContaining({ requestId, turnId: turn.turnId, workspaceId: WORKSPACE_ID, modelCall: 1 }));
     expect(logger.info).toHaveBeenCalledWith('Agent read tool completed', expect.objectContaining({ turnId: turn.turnId }));
     expect(res.body.data).not.toHaveProperty('usage');
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).not.toHaveProperty('trace');
@@ -744,7 +744,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     }));
   });
 
-  it('limits a user across workspaces and IPs before Groq while allowing another user on the same IP', async () => {
+  it('limits a user across workspaces and IPs before Gemini while allowing another user on the same IP', async () => {
     process.env.NODE_ENV = 'production'; // Exercise real middleware; storage is the memory fallback.
     for (let index = 0; index < 20; index += 1) {
       const res = await postChat(undefined, { workspaceId: index % 2 ? WORKSPACE_ID : OTHER_WORKSPACE_ID })
@@ -785,7 +785,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(evalCommand.mock.invocationCallOrder[0]).toBeLessThan(fetchSpy.mock.invocationCallOrder[0]);
   });
 
-  it('returns 429 and Retry-After for an exhausted workspace without calling Groq', async () => {
+  it('returns 429 and Retry-After for an exhausted workspace without calling Gemini', async () => {
     getRedis.mockReturnValue({ status: 'ready', eval: jest.fn().mockResolvedValue(['exhausted']), set: jest.fn().mockResolvedValue(null) });
     const res = await postChat();
     expect(res.status).toBe(429);
@@ -820,7 +820,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     } finally { delete process.env.AGENT_GLOBAL_TOKEN_LIMIT; }
   });
 
-  it('honors server budget settings and rejects an oversized reservation before Groq', async () => {
+  it('honors server budget settings and rejects an oversized reservation before Gemini', async () => {
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '500';
     process.env.AGENT_BUDGET_PERIOD = 'month';
     const evalCommand = jest.fn().mockResolvedValue(['too_large']);
@@ -841,7 +841,7 @@ describe('POST /v1/workspaces/:workspaceId/agent/chat', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects invalid server budget configuration without contacting Groq', async () => {
+  it('rejects invalid server budget configuration without contacting Gemini', async () => {
     process.env.AGENT_BUDGET_PERIOD = 'week';
     const res = await postChat();
     expect(res.status).toBe(503);

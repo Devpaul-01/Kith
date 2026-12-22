@@ -67,7 +67,7 @@ const completion = (args) => new Response(JSON.stringify({ choices: [{ index: 0,
 const auditActions = () => db.builder.upsert.mock.calls.map(([row]) => row.action);
 
 describe.each([[false], [true]])('HTTP record_contribution_for_member (proxy=%s)', (proxy) => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   const selection = () => ({ container_id: CONTAINER_ID, contributor_id: proxy ? PROXY_ID : OTHER_ID });
@@ -96,9 +96,9 @@ describe.each([[false], [true]])('HTTP record_contribution_for_member (proxy=%s)
     ledger.getOnBehalfContext.mockReset().mockImplementation(async () => onBehalfContext({ proxy }));
     ledger.createReviewedOnBehalfEntry.mockReset().mockImplementation(async ({ entryId }) => ({
       entry: { ...entryRow({ entryId, proxy }), private_metadata: 'PRIVATE_LEDGER_DATA' }, idempotent: false }));
-    process.env.GROQ_API_KEY = 'FAKE_ON_BEHALF_ROUTE_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_ON_BEHALF_ROUTE_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion(onBehalfArguments()));
   });

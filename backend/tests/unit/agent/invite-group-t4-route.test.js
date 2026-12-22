@@ -83,7 +83,7 @@ const SPECS = [
 ];
 
 describe.each(SPECS)('HTTP $tool', (spec) => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   const input = () => ({ message: 'Please do that.', [spec.field]: spec.selection });
@@ -111,9 +111,9 @@ describe.each(SPECS)('HTTP $tool', (spec) => {
     for (const fn of [spec.read, spec.apply]) fn.mockReset();
     spec.read.mockImplementation(async () => spec.ctx());
     spec.apply.mockImplementation(async () => spec.applyOk());
-    process.env.GROQ_API_KEY = 'FAKE_T4_ROUTE_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_T4_ROUTE_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion(spec.tool));
   });

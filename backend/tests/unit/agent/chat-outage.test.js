@@ -26,7 +26,7 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PATH = `/v1/workspaces/${WORKSPACE_ID}/agent/chat`;
 
 describe('chat availability when Redis is offline', () => {
-  const envKeys = ['NODE_ENV', 'GROQ_API_KEY', 'GROQ_MODEL', 'AGENT_BUDGET_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT', 'AGENT_BUDGET_PERIOD'];
+  const envKeys = ['NODE_ENV', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'AGENT_BUDGET_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT', 'AGENT_BUDGET_PERIOD'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   beforeAll(() => { fetchSpy = jest.spyOn(globalThis, 'fetch'); });
@@ -34,8 +34,8 @@ describe('chat availability when Redis is offline', () => {
     db.reset();
     redis.status = 'reconnecting';
     process.env.NODE_ENV = 'production'; // Exercise every rate limiter.
-    process.env.GROQ_API_KEY = 'TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
+    process.env.GEMINI_API_KEY = 'TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
     process.env.AGENT_BUDGET_TIMEOUT_MS = '10';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '100000';
     process.env.AGENT_BUDGET_PERIOD = 'day';

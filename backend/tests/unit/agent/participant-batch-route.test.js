@@ -108,7 +108,7 @@ function auditActions() { return db.builder.upsert.mock.calls.map(([row]) => row
 
 
 describe('HTTP batch participant addition', () => {
-  const keys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const keys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   const wire = () => JSON.parse(fetchSpy.mock.calls[0][1].body);
@@ -120,9 +120,9 @@ describe('HTTP batch participant addition', () => {
     participants.getParticipantBatchContext.mockReset().mockResolvedValue(batchContext());
     participants.addReviewedParticipantBatch.mockReset().mockImplementation(async (options) => nativeResult(options));
     participants.addParticipants.mockReset();
-    process.env.GROQ_API_KEY = 'FAKE_PARTICIPANT_BATCH_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_PARTICIPANT_BATCH_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

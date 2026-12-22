@@ -115,7 +115,7 @@ function expectNoCreation() {
 function auditActions() { return db.builder.upsert.mock.calls.map(([row]) => row.action); }
 
 describe('HTTP admin event container creation proposals', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   beforeAll(() => { fetchSpy = jest.spyOn(globalThis, 'fetch'); });
@@ -125,9 +125,9 @@ describe('HTTP admin event container creation proposals', () => {
     membershipCache.setCachedMembership.mockResolvedValue();
     containers.getContainerCreationContext.mockReset().mockResolvedValue(creationContext());
     containers.createContainer.mockReset().mockImplementation(async (options) => nativeResult(options));
-    process.env.GROQ_API_KEY = 'FAKE_CONTAINER_CREATION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_CONTAINER_CREATION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

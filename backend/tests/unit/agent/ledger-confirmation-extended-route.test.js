@@ -90,7 +90,7 @@ describe.each([
   ['a recurring cycle', { raw: [], recurring: true }],
   ['both a proof and a recurring cycle', { raw: storedProofs(1), recurring: true }],
 ])('HTTP extended ledger confirmation with %s', (_label, options) => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   const selection = () => extendedContext(options);
@@ -103,9 +103,9 @@ describe.each([
     ledger.confirmEntry.mockReset().mockResolvedValue(extendedConfirmedRow({
       ...options, overrides: { idempotency_key: 'PRIVATE_LEDGER_KEY', private_metadata: 'PRIVATE_LEDGER_METADATA' },
     }));
-    process.env.GROQ_API_KEY = 'FAKE_LEDGER_CONFIRMATION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_LEDGER_CONFIRMATION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });
@@ -195,7 +195,7 @@ describe.each([
 });
 
 describe('HTTP extended ledger confirmation eligibility errors', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   beforeAll(() => { fetchSpy = jest.spyOn(globalThis, 'fetch'); });
@@ -203,9 +203,9 @@ describe('HTTP extended ledger confirmation eligibility errors', () => {
     db.reset(); await redis.flushall();
     membershipCache.getCachedMembership.mockReset().mockResolvedValue(null);
     membershipCache.setCachedMembership.mockResolvedValue();
-    process.env.GROQ_API_KEY = 'FAKE_LEDGER_CONFIRMATION_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_LEDGER_CONFIRMATION_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

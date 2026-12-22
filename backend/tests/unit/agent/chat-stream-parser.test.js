@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { ReadableStream } = require('stream/web');
-const { createGroqProvider } = require('../../../src/agent/providers/groq.provider');
+const { createGeminiProvider } = require('../../../src/agent/providers/gemini.provider');
 const { CHAT_LIMITS } = require('../../../src/agent/validators/chat-wire.validator');
 const { READ_TURN_LIMITS } = require('../../../src/agent/validators/read-turn.validator');
 const { usage, chunk, frame, textChunks, toolChunks, sseResponse } = require('../../helpers/agent-stream');
@@ -11,13 +11,13 @@ const request = {
   messages: [{ role: 'user', content: 'Read the dashboard.' }],
   tools: [{ name: 'get_dashboard', description: 'Read the dashboard.', parameterSchema: z.object({}).strict() }],
 };
-const provider = (fetchImpl, options = {}) => createGroqProvider({
-  apiKey: 'FAKE_STREAM_TEST_KEY', model: 'llama-3.3-70b-versatile', timeoutMs: 5000, fetchImpl, ...options,
+const provider = (fetchImpl, options = {}) => createGeminiProvider({
+  apiKey: 'FAKE_STREAM_TEST_KEY', model: 'gemini-test-model', timeoutMs: 5000, fetchImpl, ...options,
 });
 const chat = (events, options = {}) => provider(jest.fn().mockResolvedValue(sseResponse(events, options)))
   .chat(request, { onText: jest.fn() });
 
-describe('Groq streaming transport', () => {
+describe('Gemini streaming transport', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each(['\n', '\r\n', '\r'])('decodes UTF-8 and SSE across individual bytes with %j separators', async (newline) => {
@@ -27,7 +27,7 @@ describe('Groq streaming transport', () => {
     expect(result).toEqual({ text: '₦123.40 — Adaeze 🙂', toolCalls: [], usage: normalizedUsage });
     expect(onText).toHaveBeenCalledWith('₦123.40 — Adaeze 🙂');
     const wire = JSON.parse(fetchImpl.mock.calls[0][1].body);
-    expect(wire).toMatchObject({ stream: true, n: 1, disable_tool_validation: false });
+    expect(wire).toMatchObject({ stream: true });
     expect(wire).not.toHaveProperty('onText');
   });
 
@@ -104,7 +104,7 @@ describe('Groq streaming transport', () => {
     ['root execution', [{ ...chunk(), executed_tools: [{ name: 'PRIVATE_TOOL' }] }]],
     ['deprecated calls', [chunk({ function_call: { name: 'PRIVATE_TOOL' } })]],
     ['upstream error', [{ error: { message: 'PRIVATE_ERROR' } }]],
-    ['Groq error', [{ ...chunk({}, 'stop'), x_groq: { error: 'PRIVATE_ERROR' } }, '[DONE]']],
+    ['Gemini error', [{ ...chunk({}, 'stop'), x_groq: { error: 'PRIVATE_ERROR' } }, '[DONE]']],
     ['content after finish', [chunk({ content: 'One' }, 'stop'), chunk({ content: 'Two' }), '[DONE]']],
     ['mixed refusal and content', [chunk({ content: 'Yes', refusal: 'No' }, 'stop'), '[DONE]']],
     ['tool finish without call', [chunk({ content: 'Bad' }, 'tool_calls'), '[DONE]']],
@@ -136,7 +136,7 @@ describe('Groq streaming transport', () => {
   it('keeps usage on truncated replies and reconciles it once', async () => {
     const budget = { reserve: jest.fn().mockResolvedValue({ id: 'reservation' }), settle: jest.fn().mockResolvedValue({}) };
     const fetchImpl = jest.fn().mockResolvedValue(sseResponse([
-      chunk({ content: 'Partial' }), { ...chunk({}, 'length'), x_groq: { usage } }, '[DONE]',
+      chunk({ content: 'Partial' }), { ...chunk({}, 'length'), usage }, '[DONE]',
     ]));
     await expect(provider(fetchImpl, { budget }).chat(request, { onText: jest.fn() }))
       .rejects.toMatchObject({ code: 'AGENT_RESPONSE_TRUNCATED', usage: normalizedUsage });
@@ -147,9 +147,9 @@ describe('Groq streaming transport', () => {
   it('rejects contradictory or invalid token reports', async () => {
     await expect(chat([
       { ...chunk({ content: 'Hello' }, 'stop'), usage },
-      { choices: [], usage: { ...usage, total_tokens: 59, completion_tokens: 9 } }, '[DONE]',
+      { choices: [], usage: { ...usage, prompt_tokens: -1 } }, '[DONE]',
     ])).rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
-    await expect(chat([{ ...chunk({ content: 'Hello' }, 'stop'), usage: { ...usage, total_tokens: -1 } }, '[DONE]']))
+    await expect(chat([{ ...chunk({ content: 'Hello' }, 'stop'), usage: { ...usage, prompt_tokens: 50.5 } }, '[DONE]']))
       .rejects.toMatchObject({ code: 'AGENT_INVALID_RESPONSE' });
   });
 

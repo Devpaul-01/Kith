@@ -67,7 +67,7 @@ const input = () => ({ message: 'Create an invite link.', selected_invite_creati
 const redisDump = async () => (await Promise.all((await redis.keys('*')).map(async (key) => `${key}=${await redis.get(key).catch(() => '')}`))).join('\n');
 
 describe('HTTP create_invite', () => {
-  const envKeys = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
+  const envKeys = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TIMEOUT_MS', 'AGENT_WORKSPACE_TOKEN_LIMIT'];
   const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   let fetchSpy;
   const chat = (role = 'admin', data = input()) => {
@@ -90,9 +90,9 @@ describe('HTTP create_invite', () => {
     invites.getInviteCreationContext.mockReset().mockResolvedValue(inviteCreationContext());
     invites.createReviewedInvite.mockReset().mockImplementation(async ({ inviteId }) => ({
       invite: createdInviteRow({ id: inviteId }), idempotent: false, token: SECRET, invite_url: URL_ }));
-    process.env.GROQ_API_KEY = 'FAKE_INVITE_ROUTE_TEST_KEY';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
-    process.env.GROQ_TIMEOUT_MS = '5000';
+    process.env.GEMINI_API_KEY = 'FAKE_INVITE_ROUTE_TEST_KEY';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_TIMEOUT_MS = '5000';
     process.env.AGENT_WORKSPACE_TOKEN_LIMIT = '1000000000';
     fetchSpy.mockReset().mockImplementation(async () => completion());
   });

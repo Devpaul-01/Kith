@@ -5,13 +5,13 @@ const chunk = (delta = {}, finish_reason = null) => ({ choices: [{ index: 0, del
 const frame = (value, newline = '\n') => `data: ${typeof value === 'string' ? value : JSON.stringify(value)}${newline}${newline}`;
 const textChunks = (text = 'Hello.') => [
   chunk({ role: 'assistant', content: text }),
-  { ...chunk({}, 'stop'), x_groq: { usage } },
+  { ...chunk({}, 'stop'), usage },
   '[DONE]',
 ];
 const toolChunks = (name = 'get_dashboard', args = '{}') => [
   chunk({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name, arguments: args.slice(0, 1) } }] }),
   chunk({ tool_calls: [{ index: 0, function: { arguments: args.slice(1) } }] }),
-  { ...chunk({}, 'tool_calls'), x_groq: { usage } },
+  { ...chunk({}, 'tool_calls'), usage },
   '[DONE]',
 ];
 
