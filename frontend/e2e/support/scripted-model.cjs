@@ -1,17 +1,17 @@
-// TEST ONLY. Stands in for the Groq model while the E2E suite runs, so the
+// TEST ONLY. Stands in for the Gemini model while the E2E suite runs, so the
 // browser, API, agent, database and Redis can all be real without a model key.
 //
 // Load it into the backend with:
 //   NODE_OPTIONS="--require <repo>/frontend/e2e/support/scripted-model.cjs"
 //
-// Only requests to Groq's chat endpoint are answered here, from fixed rules on
+// Only requests to Gemini's chat endpoint are answered here, from fixed rules on
 // the conversation. It chooses tools; every tool then runs for real. It says
 // nothing about how the live model behaves.
 if (process.env.NODE_ENV === 'production') {
   throw new Error('The scripted model must never be loaded in production');
 }
 
-const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GEMINI_CHAT_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const realFetch = globalThis.fetch;
 const usage = { prompt_tokens: 50, completion_tokens: 8, total_tokens: 58 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,7 +163,7 @@ function respond(decision, streaming, signal) {
     ? [chunk({ role: 'assistant', tool_calls: toolCalls.map((c, index) => ({ index, ...c })) })]
     : (decision.tokens ? tokensOf(decision.content) : decision.content.split(/(?<=\n)/))
       .map((line, i) => chunk({ ...(i ? {} : { role: 'assistant' }), content: line }));
-  const events = [...pieces, { ...chunk({}, finish), x_groq: { usage } }, '[DONE]'];
+  const events = [...pieces, { ...chunk({}, finish), usage }, '[DONE]'];
   const encoder = new TextEncoder();
   let next = 0;
   return new Response(new ReadableStream({
@@ -180,7 +180,7 @@ function respond(decision, streaming, signal) {
 }
 
 globalThis.fetch = async function fetchWithScriptedModel(input, init) {
-  if (String(input?.url ?? input) !== GROQ_CHAT_URL) return realFetch(input, init);
+  if (String(input?.url ?? input) !== GEMINI_CHAT_URL) return realFetch(input, init);
   const body = JSON.parse(init.body);
   // A short think, so the working state is visible in the browser.
   await sleep(120);
@@ -192,4 +192,4 @@ globalThis.fetch = async function fetchWithScriptedModel(input, init) {
   return respond(decision, body.stream, init.signal);
 };
 
-process.stderr.write('[TEST] Scripted model loaded: Groq requests are answered locally.\n');
+process.stderr.write('[TEST] Scripted model loaded: Gemini requests are answered locally.\n');

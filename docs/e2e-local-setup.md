@@ -72,9 +72,8 @@ SUPABASE_ANON_KEY=<publishable key from e2e-local/.env>
 SUPABASE_SERVICE_ROLE_KEY=<secret key from e2e-local/.env>
 REDIS_URL=redis://127.0.0.1:6379
 FRONTEND_URL=http://localhost:5173
-GROQ_API_KEY=test-key-not-used        # the scripted model answers instead
-GROQ_MODEL=scripted-test-model        # required by the provider, any value works
-AGENT_PROVIDERS=groq                  # the default providers are Gemini and Mistral; without this every chat returns 503
+GEMINI_API_KEY=test-key-not-used      # the scripted model answers instead
+GEMINI_MODEL=scripted-test-model      # required by the provider, any value works
 ```
 
 Start it with the test-only preloads (section 4). Both refuse to load when
