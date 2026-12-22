@@ -2,7 +2,7 @@ const { randomBytes } = require('crypto');
 
 /**
  * Opt-in tolerance for OpenAI-compatible endpoints that deviate from the wire
- * format Groq follows. Strict parsing stays the default; a provider spec turns
+ * OpenAI format. Strict parsing stays the default; a provider spec turns
  * these on explicitly. Only shape is repaired: names, arguments and text are
  * never rewritten, and the tool allow-list check still runs afterwards.
  *

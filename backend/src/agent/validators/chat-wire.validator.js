@@ -10,15 +10,11 @@ const CHAT_LIMITS = Object.freeze({
   messages: READ_TURN_LIMITS.providerMessages,
 });
 
-/**
- * Server-owned provider settings. rejectModel lets an adapter refuse model
- * names it must not run; it never reads chat data.
- */
-function providerConfigSchema({ rejectModel = () => false } = {}) {
+/** Server-owned provider settings. */
+function providerConfigSchema() {
   return z.object({
     apiKey: z.string().trim().min(1).max(512).regex(/^[\x21-\x7e]+$/),
-    model: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/)
-      .refine((model) => !rejectModel(model)),
+    model: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/),
     timeoutMs: z.coerce.number().int().min(1).max(60000),
     maxCompletionTokens: z.coerce.number().int().min(1).max(8192),
   }).strict();
@@ -106,7 +102,6 @@ const chatStreamChunkSchema = z.object({
   })).max(1),
   error: z.never().optional(),
   executed_tools: z.array(z.unknown()).max(0).nullish(),
-  x_groq: z.object({ error: z.null().optional() }).nullish(),
 });
 
 module.exports = { CHAT_LIMITS, providerConfigSchema, toolDefinitionsSchema, chatRequestSchema, chatResponseSchema, chatUsageSchema, chatStreamChunkSchema };

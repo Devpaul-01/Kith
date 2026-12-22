@@ -37,11 +37,6 @@ process.env.ALLOWED_DEEPLINK_SCHEMES = 'kithapp://';
 process.env.IDEMPOTENCY_ENABLED = 'true';
 process.env.FILE_VERIFICATION_ENABLED = 'true';
 
-// The agent route tests drive the Gemini transport through its own GEMINI_* settings.
-// The production default order (Gemini, then Mistral) is covered separately in
-// tests/unit/agent/provider-selection.test.js.
-process.env.AGENT_PROVIDERS = 'gemini';
-
 process.env.LOG_LEVEL = 'silent'; // keep test output clean; winston still initialises fine with this
 
 // Silence winston's console transport noise in unit test output while

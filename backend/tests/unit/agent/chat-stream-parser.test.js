@@ -17,7 +17,7 @@ const provider = (fetchImpl, options = {}) => createGeminiProvider({
 const chat = (events, options = {}) => provider(jest.fn().mockResolvedValue(sseResponse(events, options)))
   .chat(request, { onText: jest.fn() });
 
-describe('Gemini streaming transport', () => {
+describe('chat completions streaming transport', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each(['\n', '\r\n', '\r'])('decodes UTF-8 and SSE across individual bytes with %j separators', async (newline) => {
@@ -83,7 +83,7 @@ describe('Gemini streaming transport', () => {
     const onText = jest.fn();
     const fetchImpl = jest.fn().mockResolvedValue(sseResponse([
       chunk({ refusal: 'Unavailable.', reasoning: 'PRIVATE_REASONING' }),
-      { ...chunk({}, 'stop'), x_groq: { id: 'PRIVATE_ID', debug: 'PRIVATE_DEBUG', usage: { ...usage, private: 'PRIVATE_USAGE' } } },
+      { ...chunk({}, 'stop'), usage: { ...usage, private: 'PRIVATE_USAGE' } },
       '[DONE]',
     ]));
     expect((await provider(fetchImpl).chat(request, { onText })).text).toBe('Unavailable.');
@@ -104,7 +104,6 @@ describe('Gemini streaming transport', () => {
     ['root execution', [{ ...chunk(), executed_tools: [{ name: 'PRIVATE_TOOL' }] }]],
     ['deprecated calls', [chunk({ function_call: { name: 'PRIVATE_TOOL' } })]],
     ['upstream error', [{ error: { message: 'PRIVATE_ERROR' } }]],
-    ['Gemini error', [{ ...chunk({}, 'stop'), x_groq: { error: 'PRIVATE_ERROR' } }, '[DONE]']],
     ['content after finish', [chunk({ content: 'One' }, 'stop'), chunk({ content: 'Two' }), '[DONE]']],
     ['mixed refusal and content', [chunk({ content: 'Yes', refusal: 'No' }, 'stop'), '[DONE]']],
     ['tool finish without call', [chunk({ content: 'Bad' }, 'tool_calls'), '[DONE]']],

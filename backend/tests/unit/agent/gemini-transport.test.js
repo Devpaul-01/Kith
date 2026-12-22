@@ -58,7 +58,7 @@ function context() {
   };
 }
 
-describe('Gemini provider', () => {
+describe('Gemini transport', () => {
   afterEach(() => jest.useRealTimers());
 
   it('settles reported usage from a failed completion without masking the provider error', async () => {

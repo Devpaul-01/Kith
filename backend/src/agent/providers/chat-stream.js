@@ -80,16 +80,13 @@ async function readStreamReply(response, { signal, onText, onUsage, quirks = NO_
     let raw;
     try { raw = JSON.parse(event); } catch { throw invalid(); }
     adaptStreamToolCalls(raw, calls, quirks);
-    // Groq reports usage in x_groq; compatibility deployments use usage.
     // Retain valid usage even when the accompanying completion is rejected.
-    for (const value of [raw?.usage, raw?.x_groq?.usage]) {
-      const parsedUsage = chatUsageSchema.safeParse(adaptUsage(value, quirks));
-      if (!parsedUsage.success) throw invalid();
-      if (parsedUsage.data) {
-        if (!quirks.lenientUsage && usage && JSON.stringify(usage) !== JSON.stringify(parsedUsage.data)) throw invalid();
-        usage = parsedUsage.data;
-        onUsage(usage);
-      }
+    const parsedUsage = chatUsageSchema.safeParse(adaptUsage(raw?.usage, quirks));
+    if (!parsedUsage.success) throw invalid();
+    if (parsedUsage.data) {
+      if (!quirks.lenientUsage && usage && JSON.stringify(usage) !== JSON.stringify(parsedUsage.data)) throw invalid();
+      usage = parsedUsage.data;
+      onUsage(usage);
     }
     const parsed = chatStreamChunkSchema.safeParse(raw);
     if (!parsed.success) throw invalid();

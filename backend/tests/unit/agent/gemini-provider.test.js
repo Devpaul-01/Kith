@@ -121,8 +121,4 @@ describe('Gemini provider', () => {
     expect(() => provider(fetchImpl, options)).toThrow(expect.objectContaining({ code: 'AGENT_PROVIDER_CONFIGURATION' }));
     expect(fetchImpl).not.toHaveBeenCalled();
   });
-
-  it('does not reject Compound-style model names, which are a Gemini concept', () => {
-    expect(() => provider(jest.fn(), { model: 'compound-test' })).not.toThrow();
-  });
 });

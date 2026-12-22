@@ -29,8 +29,8 @@ async function readResponseJson(response) {
 }
 
 /**
- * Providers explain rejections (e.g. Groq's 413 "Request too large ... TPM:
- * Limit 8000, Requested N") in the JSON body. Read a small bounded slice for
+ * Providers explain rejections (for example a request over a rate or size
+ * limit) in the JSON body. Read a small bounded slice for
  * the server log only; it is never returned to clients or trusted as an error
  * code. The API key is redacted in case an upstream message ever echoes it.
  */
