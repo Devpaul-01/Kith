@@ -75,8 +75,8 @@ async function deleteMember(req, res, next) {
 
 async function getProfileHistory(req, res, next) {
   try {
-    const { memberId } = req.params;
-    const history = await memberService.getProfileHistory({ memberId });
+    const { workspaceId, memberId } = req.params;
+    const history = await memberService.getProfileHistory({ workspaceId, memberId });
     success(res, { history });
   } catch (err) { next(err); }
 }

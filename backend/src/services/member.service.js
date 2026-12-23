@@ -71,6 +71,27 @@ function toPeerView(member) {
   return out;
 }
 
+// Loads a member by id, but only as a member of this workspace.
+//
+// requireMembership proves the CALLER belongs to :workspaceId. It says nothing
+// about :memberId, so every read or write keyed by a member id has to prove
+// the target belongs to that workspace too (audit F-01, F-02). A foreign, a
+// removed and an unknown id are all the same 404, so the response never
+// confirms that someone else's id exists.
+async function findMember({ workspaceId, memberId, select = '*' }) {
+  const { data, error } = await supabaseAdmin
+    .from('workspace_members')
+    .select(select)
+    .eq('id', memberId)
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new NotFoundError('Member not found');
+  return data;
+}
+
 async function listMembers({ workspaceId, isAdmin, viewerMemberId, search, filterRole, filterProxy, sortQuery }) {
   let query = supabaseAdmin
     .from('workspace_members')
@@ -144,16 +165,7 @@ async function createMember({ workspaceId, data, actorCtx }) {
 }
 
 async function getMember({ workspaceId, memberId, isAdmin, viewerMemberId }) {
-  const { data, error } = await supabaseAdmin
-    .from('workspace_members')
-    .select('*, users:user_id(email, country_of_residence, timezone, bio)')
-    .eq('id', memberId)
-    .eq('workspace_id', workspaceId)
-    .is('deleted_at', null)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  if (!data) throw new NotFoundError('Member not found');
+  const data = await findMember({ workspaceId, memberId, select: '*, users:user_id(email, country_of_residence, timezone, bio)' });
 
   const member = { ...data, email: data.users?.email, country_of_residence: data.users?.country_of_residence, timezone: data.users?.timezone, bio: data.users?.bio, users: undefined };
   if (!isAdmin && memberId !== viewerMemberId) return toPeerView(member);
@@ -295,7 +307,9 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId });
 }
 
-async function getProfileHistory({ memberId }) {
+async function getProfileHistory({ workspaceId, memberId }) {
+  await findMember({ workspaceId, memberId, select: 'id' });
+
   const { data, error } = await supabaseAdmin
     .from('member_profile_audit')
     .select('*, changed_by_member:workspace_members!changed_by(display_name)')
@@ -312,20 +326,27 @@ async function getProfileHistory({ memberId }) {
 }
 
 async function getContributionSummary({ workspaceId, memberId }) {
-  const { data: ledger } = await supabaseAdmin
+  await findMember({ workspaceId, memberId, select: 'id' });
+
+  const { data: ledger, error: ledgerErr } = await supabaseAdmin
     .from('ledger_entries')
     .select('id, container_id, base_amount, status, confirmed_at, entry_type')
+    .eq('workspace_id', workspaceId)
     .eq('contributor_id', memberId);
+  if (ledgerErr) throw new Error(ledgerErr.message);
 
   const confirmed       = (ledger || []).filter((le) => PAID_STATUSES.includes(le.status));
   const containerIds    = [...new Set((ledger || []).map((le) => le.container_id))];
   const lastContribDate = confirmed.length ? confirmed.map((le) => le.confirmed_at).sort().pop()?.split('T')[0] : null;
 
-  const { data: participations } = await supabaseAdmin
+  // !inner: without it the workspace filter only blanks the embedded container
+  // and still returns the participation row (and its target) to the caller.
+  const { data: participations, error: participationErr } = await supabaseAdmin
     .from('container_participants')
-    .select('id, container_id, containers!container_participants_container_id_fkey(name, workspace_id), contributor_targets(target_amount, target_currency, is_current, cycle_id)')
+    .select('id, container_id, containers!container_participants_container_id_fkey!inner(name, workspace_id), contributor_targets(target_amount, target_currency, is_current, cycle_id)')
     .eq('workspace_member_id', memberId)
     .eq('containers.workspace_id', workspaceId);
+  if (participationErr) throw new Error(participationErr.message);
 
   const containers = (participations || []).map((p) => {
     const paidBase = sumCredits((ledger || []).filter((le) => le.container_id === p.container_id && PAID_STATUSES.includes(le.status)));

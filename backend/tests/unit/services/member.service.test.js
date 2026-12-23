@@ -386,6 +386,7 @@ describe('services/member.service', () => {
 
   describe('getContributionSummary', () => {
     it('handles zero ledger entries without error (all-zero shape)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // member-in-workspace lookup
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
@@ -403,6 +404,7 @@ describe('services/member.service', () => {
 
   describe('getContributionSummary — exact cents', () => {
     it('REGRESSION (float drift): totals and per-container status use exact cents', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // member-in-workspace lookup
       mockSupabaseInstance.mockNextResponse({
         data: [
           { container_id: 'c1', base_amount: 0.7, status: 'confirmed', confirmed_at: '2026-07-01T00:00:00Z' },
@@ -425,6 +427,22 @@ describe('services/member.service', () => {
       expect(result.total_paid_base_currency).toBe(1.1);
       expect(result.containers.find((c) => c.container_name === 'Rent')).toEqual(expect.objectContaining({ paid_base_amount: 0.8, status: 'paid' }));
       expect(result.containers.find((c) => c.container_name === 'Gift')).toEqual(expect.objectContaining({ paid_base_amount: 0.3, status: 'paid' }));
+    });
+  });
+
+  describe('by-id reads are scoped to the workspace (audit F-01, F-02)', () => {
+    it.each([
+      ['getProfileHistory'],
+      ['getContributionSummary'],
+    ])('%s: 404 for a member of another workspace, before reading anything else', async (fn) => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // lookup by id AND workspace finds nothing
+
+      await expect(memberService[fn]({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID }))
+        .rejects.toThrow('Member not found');
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.filter((c) => c.method === 'from').map((c) => c.args[0])).toEqual(['workspace_members']);
+      expect(calls).toContainEqual({ method: 'eq', args: ['workspace_id', WORKSPACE_ID] });
     });
   });
 
