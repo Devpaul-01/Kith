@@ -2,7 +2,67 @@ import{useQuery,useMutation,useQueryClient,useInfiniteQuery}from'@tanstack/react
 import{notificationService}from'@/services/notification.service';
 import{KEYS}from'@/constants/queryKeys';
 import{useWorkspace}from'./useWorkspace';
-export function useNotificationCount(){const{workspaceId}=useWorkspace();return useQuery({queryKey:KEYS.notificationCount(),queryFn:()=>notificationService.getCount(workspaceId||undefined),refetchInterval:30_000,staleTime:0});}
-export function useNotifications(){const{workspaceId}=useWorkspace();return useInfiniteQuery({queryKey:KEYS.notifications(),queryFn:({pageParam=1})=>notificationService.list({page:pageParam as number,per_page:20,workspace_id:workspaceId||undefined}),initialPageParam:1,getNextPageParam:(last:Record<string,unknown>)=>{const meta=last?.meta as{pagination?:{page:number;total_pages:number}}|undefined;if(meta?.pagination&&meta.pagination.page<meta.pagination.total_pages)return meta.pagination.page+1;return undefined;}});}
-export function useMarkRead(){const qc=useQueryClient();return useMutation({mutationFn:(id:string)=>notificationService.markRead(id),onSuccess:()=>{qc.invalidateQueries({queryKey:KEYS.notifications()});qc.invalidateQueries({queryKey:KEYS.notificationCount()});}});}
-export function useMarkAllRead(){const qc=useQueryClient();const{workspaceId}=useWorkspace();return useMutation({mutationFn:()=>notificationService.markAllRead(workspaceId||undefined),onSuccess:()=>{qc.invalidateQueries({queryKey:KEYS.notifications()});qc.invalidateQueries({queryKey:KEYS.notificationCount()});}});}
+import showToast from'@/lib/toast';
+
+// Every notification query is keyed by the active workspace and only runs when there is one.
+// The key (not an effect) is what keeps workspaces apart: switching workspace selects a different
+// cache entry, so the previous workspace's list/unread count can never be rendered, not even for
+// one frame, and a slow response for workspace A lands in A's entry instead of overwriting B's.
+// There is deliberately no placeholderData/keepPreviousData here.
+
+export function useNotificationCount(){
+  const{workspaceId}=useWorkspace();
+  return useQuery({
+    queryKey:KEYS.notificationCount(workspaceId),
+    queryFn:()=>notificationService.getCount(workspaceId),
+    enabled:!!workspaceId,
+    refetchInterval:30_000,
+    staleTime:0,
+  });
+}
+
+export function useNotifications(){
+  const{workspaceId}=useWorkspace();
+  return useInfiniteQuery({
+    queryKey:KEYS.notifications(workspaceId),
+    queryFn:({pageParam=1})=>notificationService.list({page:pageParam as number,per_page:20,workspace_id:workspaceId}),
+    enabled:!!workspaceId,
+    initialPageParam:1,
+    getNextPageParam:(last:Record<string,unknown>)=>{
+      const meta=last?.meta as{pagination?:{page:number;total_pages:number}}|undefined;
+      if(meta?.pagination&&meta.pagination.page<meta.pagination.total_pages)return meta.pagination.page+1;
+      return undefined;
+    },
+  });
+}
+
+export function useMarkRead(){
+  const qc=useQueryClient();
+  const{workspaceId}=useWorkspace();
+  return useMutation({
+    // The workspace is sent so the server can narrow authorisation to it; the server still verifies
+    // that the notification belongs to the caller and never trusts this value on its own.
+    mutationFn:(id:string)=>notificationService.markRead(id,workspaceId||undefined),
+    // Lives here, not in a mutate() callback: those are dropped when the calling item unmounts
+    // (the drawer closes on tap), which would make a failure silent again.
+    onError:()=>showToast.error("Couldn't mark this notification as read. Please try again."),
+    onSuccess:()=>{
+      // Invalidate the workspace this mutation was made for (captured at render), not whichever
+      // workspace is active by the time the response arrives.
+      qc.invalidateQueries({queryKey:KEYS.notifications(workspaceId)});
+      qc.invalidateQueries({queryKey:KEYS.notificationCount(workspaceId)});
+    },
+  });
+}
+
+export function useMarkAllRead(){
+  const qc=useQueryClient();
+  const{workspaceId}=useWorkspace();
+  return useMutation({
+    mutationFn:()=>notificationService.markAllRead(workspaceId||undefined),
+    onSuccess:()=>{
+      qc.invalidateQueries({queryKey:KEYS.notifications(workspaceId)});
+      qc.invalidateQueries({queryKey:KEYS.notificationCount(workspaceId)});
+    },
+  });
+}

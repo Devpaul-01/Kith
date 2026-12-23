@@ -60,8 +60,8 @@ export function usePushLifecycle(): void {
     let cancelled = false;
 
     onForegroundMessage((payload) => {
-      qc.invalidateQueries({ queryKey: KEYS.notifications() });
-      qc.invalidateQueries({ queryKey: KEYS.notificationCount() });
+      // A push can be for any workspace the user belongs to; refresh them all.
+      qc.invalidateQueries({ queryKey: KEYS.notificationsRoot() });
 
       const title = payload.notification?.title;
       const body = payload.notification?.body;
