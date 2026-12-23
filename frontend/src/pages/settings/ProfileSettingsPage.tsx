@@ -16,44 +16,35 @@ import { ProfileContacts } from '@/components/profile/ProfileContacts';
 import { ProfilePreferences } from '@/components/profile/ProfilePreferences';
 import { AccountSecurity } from '@/components/profile/AccountSecurity';
 import showToast from '@/lib/toast';
+import { parseApiError, userMessage } from '@/utils/errors';
+import { MAX_BIO_LENGTH, countryFormValue, countryOptions, timezoneOptions } from '@/constants/locale';
 import type { User } from '@/types/models';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { LogOut, User as UserIcon, Bell, Phone as PhoneIcon, Shield } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 
-const TIMEZONES = [
-  { value: 'Africa/Lagos', label: 'West Africa Time (GMT+1)' },
-  { value: 'Africa/Nairobi', label: 'East Africa Time (GMT+3)' },
-  { value: 'America/New_York', label: 'Eastern Time (GMT-5)' },
-  { value: 'America/Los_Angeles', label: 'Pacific Time (GMT-8)' },
-  { value: 'Europe/London', label: 'British Time (GMT+0)' },
-  { value: 'Europe/Paris', label: 'Central European Time (GMT+1)' },
-  { value: 'Asia/Dubai', label: 'Gulf Standard Time (GMT+4)' },
-  { value: 'Asia/Singapore', label: 'Singapore Time (GMT+8)' },
-  { value: 'Australia/Sydney', label: 'Australian Eastern Time (GMT+10)' },
-];
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
-const COUNTRIES = [
-  { value: 'NG', label: 'Nigeria' },
-  { value: 'US', label: 'United States' },
-  { value: 'GB', label: 'United Kingdom' },
-  { value: 'CA', label: 'Canada' },
-  { value: 'AU', label: 'Australia' },
-  { value: 'DE', label: 'Germany' },
-  { value: 'FR', label: 'France' },
-  { value: 'KE', label: 'Kenya' },
-  { value: 'ZA', label: 'South Africa' },
-  { value: 'GH', label: 'Ghana' },
-];
-
+// Mirrors the backend updateProfileSchema.
 const schema = z.object({
-  full_name: z.string().min(2).max(100),
-  bio: z.string().max(500).optional(),
-  country_of_residence: z.string().max(100).optional(),
+  full_name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name must be 100 characters or fewer'),
+  bio: z.string().max(MAX_BIO_LENGTH, `Bio must be ${MAX_BIO_LENGTH} characters or fewer`).optional(),
+  country_of_residence: z.string().optional(),
   timezone: z.string().optional(),
 });
 
 type Form = z.infer<typeof schema>;
+type FormField = keyof Form;
+const FORM_FIELDS: FormField[] = ['full_name', 'bio', 'country_of_residence', 'timezone'];
+
+// The form shows the canonical value for what is stored: a legacy country name appears as its country.
+const formValuesFor = (u: User | null): Form => ({
+  full_name: u?.full_name || '',
+  bio: u?.bio || '',
+  country_of_residence: countryFormValue(u?.country_of_residence),
+  timezone: u?.timezone || '',
+});
 
 export default function ProfileSettingsPage() {
   const { dbUser, setDbUser, memberships } = useAuthStore();
@@ -61,40 +52,83 @@ export default function ProfileSettingsPage() {
   const { uploadFile, uploading } = useFileUpload();
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'preferences' | 'security'>('profile');
 
-  const { register, handleSubmit, formState: { errors } } = useForm<Form>({
+  const { register, handleSubmit, reset, setError, watch, formState: { errors, dirtyFields } } = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      full_name: dbUser?.full_name || '',
-      bio: dbUser?.bio || '',
-      country_of_residence: dbUser?.country_of_residence || '',
-      timezone: dbUser?.timezone || 'Africa/Lagos',
+    defaultValues: formValuesFor(dbUser),
+  });
+
+  // Options include the stored value, so a saved country or timezone is never shown as blank.
+  const countries = useMemo(() => countryOptions(dbUser?.country_of_residence), [dbUser?.country_of_residence]);
+  const timezones = useMemo(() => timezoneOptions(dbUser?.timezone), [dbUser?.timezone]);
+  const bioLength = (watch('bio') ?? '').length;
+
+  const updateProfileMutation = useMutation({
+    mutationFn: (data: Partial<Form>) => authService.updateProfile(data),
+    onSuccess: (data: unknown) => {
+      const { user } = data as { user: User };
+      setDbUser(user, useAuthStore.getState().memberships);
+      reset(formValuesFor(user));
+      showToast.success('Profile updated');
+    },
+    onError: (error: unknown) => {
+      // Put the server's reason next to the field it is about, so Save never seems to do nothing.
+      const { field, status } = parseApiError(error);
+      if (status === 400 && field && (FORM_FIELDS as string[]).includes(field)) {
+        setError(field as FormField, { message: userMessage(error, 'This value is not valid') });
+      }
+      showToast.error(userMessage(error, 'Failed to update profile'));
     },
   });
 
-  const updateProfileMutation = useMutation({
-    mutationFn: (data: Form) => authService.updateProfile(data),
-    onSuccess: (data: unknown) => {
-      const response = data as { user: User };
-      setDbUser(response.user, memberships);
-      showToast.success('Profile updated');
-    },
-    onError: () => showToast.error('Failed to update profile'),
-  });
+  // Only changed fields are sent: saving a name never rewrites a country or timezone the person did not touch.
+  function onSubmit(values: Form) {
+    const payload: Partial<Form> = {};
+    for (const f of FORM_FIELDS) {
+      if (dirtyFields[f]) payload[f] = values[f]?.trim?.() ?? values[f];
+    }
+    if (dirtyFields.country_of_residence && !payload.country_of_residence) {
+      setError('country_of_residence', { message: 'Choose a country to save' });
+      return;
+    }
+    if (dirtyFields.timezone && !payload.timezone) {
+      setError('timezone', { message: 'Choose a timezone to save' });
+      return;
+    }
+    if (!Object.keys(payload).length) {
+      showToast.info('No changes to save');
+      return;
+    }
+    updateProfileMutation.mutate(payload);
+  }
 
   const { logout, isLoggingOut } = useLogout();
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = ''; // lets the same file be chosen again after a failure
+    if (!file || uploading) return;
 
+    if (!AVATAR_TYPES.includes(file.type)) {
+      showToast.error('Choose a JPG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      showToast.error('That photo is larger than 5MB. Choose a smaller one.');
+      return;
+    }
+
+    // The profile only changes once the server has accepted the file; until then the old photo stays.
+    let updated: User | undefined;
     const result = await uploadFile(
       (f) => authService.getAvatarUploadUrl(f),
-      (filePath) => authService.updateProfile({ avatar_url: filePath }),
+      async (filePath) => {
+        updated = (await authService.updateProfile({ avatar_url: filePath })).user;
+      },
       file
     );
-    if (result) {
-      const { user } = await authService.getMe() as { user: User };
-      setDbUser(user, memberships);
+    if (result && updated) {
+      setDbUser(updated, useAuthStore.getState().memberships);
       showToast.success('Avatar updated');
     }
   }
@@ -120,8 +154,8 @@ export default function ProfileSettingsPage() {
             <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} loading={uploading}>
               Change photo
             </Button>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
-            <p className="text-xs text-text-secondary mt-1">JPG, PNG — max 5MB</p>
+            <input ref={fileRef} type="file" accept={AVATAR_TYPES.join(',')} aria-label="Choose profile photo" className="hidden" onChange={handleAvatarChange} />
+            <p className="text-xs text-text-secondary mt-1">JPG, PNG or WebP — max 5MB</p>
           </div>
         </div>
 
@@ -143,7 +177,7 @@ export default function ProfileSettingsPage() {
       {/* Profile Tab */}
       {activeTab === 'profile' && (
         <Card>
-          <form onSubmit={handleSubmit((d) => updateProfileMutation.mutate(d))} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
             <Input
               label="Full Name"
               placeholder="Your full name"
@@ -154,18 +188,23 @@ export default function ProfileSettingsPage() {
               label="Bio"
               placeholder="Tell us about yourself..."
               rows={3}
+              maxLength={MAX_BIO_LENGTH}
+              error={errors.bio?.message}
+              hint={`${bioLength}/${MAX_BIO_LENGTH} characters`}
               {...register('bio')}
             />
             <Select
               label="Country of Residence"
-              options={COUNTRIES}
+              options={countries}
               placeholder="Select your country"
+              error={errors.country_of_residence?.message}
               {...register('country_of_residence')}
             />
             <Select
               label="Timezone"
-              options={TIMEZONES}
+              options={timezones}
               placeholder="Select your timezone"
+              error={errors.timezone?.message}
               {...register('timezone')}
             />
             <Button type="submit" loading={updateProfileMutation.isPending}>

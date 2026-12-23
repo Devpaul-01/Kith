@@ -6,17 +6,15 @@ export interface User {
   bio?: string;
   country_of_residence?: string;
   timezone?: string;
-  avatar_url?: string;
+  /** A ready-to-load image URL (or null); the server turns the stored file path into one. */
+  avatar_url?: string | null;
   preferred_language?: string;
   /** How the account signs in. Google/Apple accounts have no password to change. */
   auth_provider?: 'email' | 'google' | 'apple';
   push_enabled: boolean;
-  push_token?: string;
-  push_token_platform?: 'web' | 'ios' | 'android';
   email_digest_enabled: boolean;
   created_at: string;
   updated_at: string;
-  last_seen_at?: string;
 }
 
 export interface UserContact {

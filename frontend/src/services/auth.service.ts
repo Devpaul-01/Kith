@@ -43,6 +43,10 @@ getUserContacts: (): Promise<{ contacts: UserContact[] }> =>
 upsertContact: (data: { type: string; value: string; label?: string; country_code?: string; is_primary?: boolean }): Promise<{ contact: UserContact }> =>
   api.post('/v1/auth/contacts', data).then(r => r.data),
 
+// Edit one contact in place (any subset of fields; null clears a label or country code)
+updateContact: (contactId: string, changes: { type?: string; value?: string; label?: string | null; country_code?: string | null; is_primary?: boolean }): Promise<{ contact: UserContact }> =>
+  api.patch(`/v1/auth/contacts/${contactId}`, changes).then(r => r.data),
+
 // Delete a contact
 deleteContact: (contactId: string): Promise<{ message: string }> =>
   api.delete(`/v1/auth/contacts/${contactId}`).then(r => r.data),
