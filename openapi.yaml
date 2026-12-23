@@ -3779,7 +3779,7 @@ components:
           properties:
             reminder_days_before: { type: array, items: { type: integer, minimum: 0 } }
             overdue_notify_after_days: { type: array, items: { type: integer, minimum: 0 } }
-            weekly_digest_enabled: { type: boolean }
+            weekly_digest_enabled: { type: boolean, deprecated: true, description: "Accepted for backward compatibility but not used: no weekly digest exists. The UI no longer shows it." }
         invite_message:
           type: object
           properties:
