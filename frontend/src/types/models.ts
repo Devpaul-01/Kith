@@ -34,7 +34,7 @@ export interface UserContact {
 export interface Membership{member_id:string;role:'admin'|'member';workspace_id:string;display_name:string;workspace_name:string;base_currency:string;}
 export interface Workspace{id:string;name:string;description?:string;base_currency:string;timezone?:string;family_type?:string;avatar_url?:string;created_at:string;updated_at:string;}
 export interface WorkspaceMember{id:string;user_id:string|null;workspace_id:string;display_name:string;role:'admin'|'member';is_proxy:boolean;is_active:boolean;engagement_level?:EngagementLevel;email?:string;avatar_url?:string;created_at:string;updated_at:string;}
-export interface WorkspaceSettings{reminder_days_before:number;overdue_notify_after_days:number;weekly_digest_enabled:boolean;reminder_template?:string;invite_message_template?:string;}
+export interface WorkspaceSettings{reminder_days_before:number;overdue_notify_after_days:number;weekly_digest_enabled?:boolean;reminder_template?:string;invite_message_template?:string;}
 // In models.ts - replace the existing Group interface
 export interface Group {
   id: string;
