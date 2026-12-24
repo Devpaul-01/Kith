@@ -265,7 +265,7 @@ describe('member.routes.js — /v1/workspaces/:workspaceId/members', () => {
       expect(res.body.data.member.is_active).toBe(false);
     });
 
-    it('optimistic lock: mismatched version returns BusinessRuleError', async () => {
+    it('optimistic lock: mismatched version returns 409 Conflict', async () => {
       const { workspace, adminMember, adminAuthHeader } = await seedTenant();
 
       const res = await request(app)
@@ -273,7 +273,7 @@ describe('member.routes.js — /v1/workspaces/:workspaceId/members', () => {
         .set('Authorization', adminAuthHeader)
         .send({ display_name: 'New Name', version: '2020-01-01T00:00:00.000Z' });
 
-      expect(res.status).toBe(422);
+      expect(res.status).toBe(409);
     });
 
     it('an auth-relevant field change invalidates the membership cache; a non-auth-relevant change does not', async () => {

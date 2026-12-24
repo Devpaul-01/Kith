@@ -65,6 +65,19 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
+  // Database rules that services normally translate first (migrations/001_schema.sql):
+  // KTH01 = a workspace must keep a usable admin; 23514 = a CHECK or same-workspace rule.
+  if (err.code === 'KTH01') {
+    return res.status(422).json({
+      error: { code: 'BUSINESS_RULE_VIOLATION', message: 'A workspace must keep at least one active admin.' },
+    });
+  }
+  if (err.code === '23514') {
+    return res.status(422).json({
+      error: { code: 'BUSINESS_RULE_VIOLATION', message: 'That change is not allowed for this record.' },
+    });
+  }
+
   // EP-21 backstop: input the database itself rejects (numeric overflow, NUL byte,
   // out-of-range date or integer, over-long text). Validators catch these first; this keeps
   // any path that slips past them a 400 instead of a 500. The raw database text is not

@@ -173,3 +173,158 @@ describe('F-01, F-02, S-6: member sub-resources are scoped to the workspace in t
     await request(app).get(`${b.base}/${victim.member.id}/profile-history`).set('Authorization', other.header).expect(403);
   });
 });
+
+// ── F-06 / F-08 ───────────────────────────────────────────────────
+describe('F-06, F-08: a workspace always keeps a usable admin', () => {
+  async function twoAdmins() {
+    const t = await seedTenant();
+    const second = await seedMember(t.workspace.id, { role: 'admin' });
+    return { t, second };
+  }
+
+  const actions = {
+    demote:     (t, id, header) => request(app).patch(`${t.base}/${id}`).set('Authorization', header).send({ role: 'member' }),
+    deactivate: (t, id, header) => request(app).patch(`${t.base}/${id}`).set('Authorization', header).send({ is_active: false }),
+    remove:     (t, id, header) => request(app).delete(`${t.base}/${id}`).set('Authorization', header),
+  };
+
+  it.each(Object.keys(actions))('two admins who %s each other at once leave at least one (20 rounds)', async (name) => {
+    for (let round = 0; round < 20; round += 1) {
+      const { t, second } = await twoAdmins();
+      // Warm both membership caches so the two requests reach the write together.
+      await request(app).get(t.base).set('Authorization', t.header).expect(200);
+      await request(app).get(t.base).set('Authorization', second.header).expect(200);
+
+      const results = await Promise.all([
+        actions[name](t, second.member.id, t.header),
+        actions[name](t, t.member.id, second.header),
+      ]);
+
+      const statuses = results.map((r) => r.status);
+      expect((await usableAdmins(t.workspace.id)).length).toBeGreaterThanOrEqual(1);
+      expect(statuses.filter((s) => s === 200).length).toBeLessThanOrEqual(1);
+      expect(statuses.filter((s) => s >= 500)).toEqual([]);
+    }
+  }, 120000);
+
+  itDb('the database itself serialises two overlapping transactions', async () => {
+    const { t, second } = await twoAdmins();
+    const [c1, c2] = [await pool.connect(), await pool.connect()];
+    try {
+      await c1.query('BEGIN');
+      await c2.query('BEGIN');
+      await c1.query("UPDATE workspace_members SET role = 'member' WHERE id = $1", [second.member.id]);
+      const blocked = c2.query("UPDATE workspace_members SET role = 'member' WHERE id = $1", [t.member.id])
+        .then(() => 'committed', (e) => e.code);
+      await new Promise((r) => setTimeout(r, 200));
+      await c1.query('COMMIT');
+      expect(await blocked).toBe('KTH01');
+    } finally {
+      await c2.query('ROLLBACK');
+      c1.release(); c2.release();
+    }
+    expect((await usableAdmins(t.workspace.id)).map((m) => m.id)).toEqual([t.member.id]);
+  });
+
+  itDb('direct deletes of the last usable admin are refused, deleting the workspace is not', async () => {
+    const t = await seedTenant();
+    await expect(pool.query('DELETE FROM workspace_members WHERE id = $1', [t.member.id])).rejects.toMatchObject({ code: 'KTH01' });
+
+    const { rows: [ws] } = await pool.query(
+      "INSERT INTO workspaces (name, base_currency, created_by) VALUES ('Cascade', 'USD', $1) RETURNING id", [t.user.id]);
+    await pool.query("INSERT INTO workspace_members (workspace_id, user_id, role, display_name, invite_status) VALUES ($1, $2, 'admin', 'A', 'accepted')", [ws.id, t.user.id]);
+    await expect(pool.query('DELETE FROM workspaces WHERE id = $1', [ws.id])).resolves.toMatchObject({ rowCount: 1 });
+  });
+
+  it('a login-less admin does not count towards the last-admin guard', async () => {
+    const t = await seedTenant();
+    await insert('workspace_members', buildMember({ workspace_id: t.workspace.id, user_id: null, invite_status: null, role: 'admin' }));
+
+    const res = await request(app).patch(`${t.base}/${t.member.id}`).set('Authorization', t.header).send({ role: 'member' });
+
+    expect(res.status).toBe(422);
+    expect(await usableAdmins(t.workspace.id)).toHaveLength(1);
+  });
+
+  it('proxy members cannot be made admins, on create or on update', async () => {
+    const t = await seedTenant();
+    const created = await request(app).post(t.base).set('Authorization', t.header)
+      .send({ display_name: 'Proxy Admin', is_proxy: true, proxy_managed_by: t.member.id, role: 'admin' });
+    expect(created.status).toBe(400);
+
+    const proxy = await request(app).post(t.base).set('Authorization', t.header)
+      .send({ display_name: 'Grandma', is_proxy: true, proxy_managed_by: t.member.id });
+    expect(proxy.status).toBe(201);
+    const promoted = await request(app).patch(`${t.base}/${proxy.body.data.member.id}`).set('Authorization', t.header).send({ role: 'admin' });
+    expect(promoted.status).toBe(422);
+  });
+});
+
+// ── F-07 ──────────────────────────────────────────────────────────
+describe('F-07: hard delete never reports a success that did not happen', () => {
+  async function removedEvents(memberId) {
+    const { data } = await supabaseAdmin.from('audit_log').select('id').eq('target_id', memberId).eq('action', 'member.removed');
+    return data;
+  }
+
+  it('a member with linked records gets 409, stays, and is not audited as removed', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    const container = await insert('containers', buildContainer({ workspace_id: t.workspace.id, created_by: t.member.id }));
+    await insert('container_participants', buildParticipant({ container_id: container.id, workspace_member_id: m.member.id }));
+
+    const res = await request(app).delete(`${t.base}/${m.member.id}?force=true`).set('Authorization', t.header);
+
+    expect(res.status).toBe(409);
+    expect(await row('workspace_members', m.member.id)).toMatchObject({ deleted_at: null, is_active: true });
+    expect(await removedEvents(m.member.id)).toHaveLength(0);
+  });
+
+  it('a member with no linked records is really deleted and audited once', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    await request(app).delete(`${t.base}/${m.member.id}?force=true`).set('Authorization', t.header).expect(200);
+    expect(await row('workspace_members', m.member.id)).toBeNull();
+    expect(await removedEvents(m.member.id)).toHaveLength(1);
+  });
+});
+
+// ── F-09 / S-4 ────────────────────────────────────────────────────
+describe('F-09: optimistic lock is atomic', () => {
+  it('of two edits with the same version exactly one wins (20 rounds)', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    for (let round = 0; round < 20; round += 1) {
+      const version = (await row('workspace_members', m.member.id)).updated_at;
+      const results = await Promise.all(['A', 'B'].map((who) => request(app)
+        .patch(`${t.base}/${m.member.id}`).set('Authorization', t.header)
+        .send({ display_name: `Editor ${who} ${round}`, version })));
+
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = results.find((r) => r.status === 200).body.data.member.display_name;
+      expect((await row('workspace_members', m.member.id)).display_name).toBe(winner);
+    }
+    const { data: history } = await supabaseAdmin.from('member_profile_audit').select('*').eq('workspace_member_id', m.member.id);
+    expect(history).toHaveLength(20);
+  }, 120000);
+});
+
+describe('S-4: a member update and its history are one transaction', () => {
+  itDb('if the history row cannot be written the member is not changed', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION public.test_block_history() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN IF NEW.new_value = 'S4-BLOCKED' THEN RAISE EXCEPTION 'history unavailable'; END IF; RETURN NEW; END $$;
+      DROP TRIGGER IF EXISTS test_block_history ON public.member_profile_audit;
+      CREATE TRIGGER test_block_history BEFORE INSERT ON public.member_profile_audit
+        FOR EACH ROW EXECUTE FUNCTION public.test_block_history();`);
+    try {
+      const res = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ display_name: 'S4-BLOCKED' });
+      expect(res.status).toBe(500);
+      expect((await row('workspace_members', m.member.id)).display_name).toBe(m.member.display_name);
+    } finally {
+      await pool.query('DROP TRIGGER test_block_history ON public.member_profile_audit; DROP FUNCTION public.test_block_history();');
+    }
+  });
+});
