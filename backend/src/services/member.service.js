@@ -75,6 +75,24 @@ async function assertValidProxyManager({ workspaceId, managerId }) {
   if (!data) throw new BusinessRuleError('proxy_managed_by must be an active admin member');
 }
 
+// Named on a proxy's page. Looked up here because the manager may since have been
+// removed, and removed members are not in any list the client holds (audit F-12).
+async function getProxyManager({ workspaceId, managerId }) {
+  const { data, error } = await supabaseAdmin
+    .from('workspace_members')
+    .select('display_name, is_active, deleted_at')
+    .eq('id', managerId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+
+  let status = data.is_active ? 'active' : 'inactive';
+  if (data.deleted_at) status = 'removed';
+  return { display_name: data.display_name, status };
+}
+
 // What one non-admin member may see about ANOTHER member: enough to know who
 // is in the group, nothing personal (email, date of birth, country, timezone,
 // bio, activity). Admins, and members looking at themselves, see everything
@@ -189,6 +207,9 @@ async function getMember({ workspaceId, memberId, isAdmin, viewerMemberId }) {
   const member = { ...data, email: data.users?.email, country_of_residence: data.users?.country_of_residence, timezone: data.users?.timezone, bio: data.users?.bio, users: undefined };
   if (!isAdmin && memberId !== viewerMemberId) return toPeerView(member);
   if (!isAdmin) delete member.admin_notes;
+  if (member.proxy_managed_by) {
+    member.proxy_manager = await getProxyManager({ workspaceId, managerId: member.proxy_managed_by });
+  }
 
   return member;
 }

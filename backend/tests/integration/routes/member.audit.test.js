@@ -457,6 +457,26 @@ describe('F-12, F-16: what the list and detail pages are told', () => {
     expect(res.body.data.members).toHaveLength(2);
     expect(res.body.data.meta).toEqual({ total: 2, admins_count: 1, proxy_count: 0, active_count: 2 });
   });
+
+  it('names a proxy’s manager, even after that manager is removed', async () => {
+    const t = await seedTenant();
+    const manager = await seedMember(t.workspace.id, { role: 'admin', display_name: 'Aunt Manager' });
+    const proxy = await request(app).post(t.base).set('Authorization', t.header)
+      .send({ display_name: 'Grandpa', is_proxy: true, proxy_managed_by: manager.member.id }).expect(201);
+    const url = `${t.base}/${proxy.body.data.member.id}`;
+
+    let res = await request(app).get(url).set('Authorization', t.header);
+    expect(res.body.data.member.proxy_manager).toEqual({ display_name: 'Aunt Manager', status: 'active' });
+
+    await request(app).delete(`${t.base}/${manager.member.id}`).set('Authorization', t.header).expect(200);
+    res = await request(app).get(url).set('Authorization', t.header);
+    expect(res.body.data.member.proxy_manager).toEqual({ display_name: 'Aunt Manager', status: 'removed' });
+
+    const peer = await seedMember(t.workspace.id);
+    res = await request(app).get(url).set('Authorization', peer.header);
+    expect(res.body.data.member).not.toHaveProperty('proxy_manager');
+    expect(res.body.data.member).toHaveProperty('joined_at');
+  });
 });
 
 describe('S-1: totals are not cut off at the PostgREST row cap', () => {
