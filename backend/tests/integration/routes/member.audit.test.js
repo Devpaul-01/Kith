@@ -174,6 +174,38 @@ describe('F-01, F-02, S-6: member sub-resources are scoped to the workspace in t
   });
 });
 
+// ── F-05 ──────────────────────────────────────────────────────────
+describe('F-05: a removed member can be re-invited', () => {
+  async function invite(t) {
+    const res = await request(app).post(`/v1/workspaces/${t.workspace.id}/invites`).set('Authorization', t.header).send({});
+    expect(res.status).toBe(201);
+    return res.body.data.token;
+  }
+
+  it('reactivates the same membership as a plain member and keeps their history', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id, { role: 'admin' });
+    await seedMoney(t, m.member.id);
+    await request(app).delete(`${t.base}/${m.member.id}`).set('Authorization', t.header).expect(200);
+    await request(app).get(t.base).set('Authorization', m.header).expect(404);
+
+    const token = await invite(t);
+    const res = await request(app).post(`/v1/invites/${token}/accept`).set('Authorization', m.header).send({});
+
+    expect(res.status).toBe(200);
+    const after = await row('workspace_members', m.member.id);
+    expect(after).toMatchObject({ deleted_at: null, is_active: true, role: 'member' });
+    const { data: rows } = await supabaseAdmin.from('workspace_members').select('id').eq('workspace_id', t.workspace.id).eq('user_id', m.user.id);
+    expect(rows).toHaveLength(1);
+    const summary = await request(app).get(`${t.base}/${m.member.id}/contribution-summary`).set('Authorization', m.header);
+    expect(summary.body.data.total_paid_base_currency).toBe(125);
+
+    // Already back: a second invite is a clear conflict, not a second membership.
+    const again = await request(app).post(`/v1/invites/${await invite(t)}/accept`).set('Authorization', m.header).send({});
+    expect(again.status).toBe(409);
+  });
+});
+
 // ── F-06 / F-08 ───────────────────────────────────────────────────
 describe('F-06, F-08: a workspace always keeps a usable admin', () => {
   async function twoAdmins() {
