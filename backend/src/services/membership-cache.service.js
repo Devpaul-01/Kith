@@ -17,19 +17,29 @@
 // forgets to call invalidate — bounded to a maximum of
 // TTL.MEMBERSHIP_CACHE_SECONDS (30s) either way.
 //
+// A request can read the database just before a removal commits and write what it
+// read just after the cache was cleared, which would keep a removed member signed
+// in until that entry expired. So invalidating also leaves a short-lived "fence":
+// while it exists, cached entries are ignored and the database is asked. It
+// outlives any entry written by a request that was already in flight.
+//
 // Fails open on Redis errors: a cache miss/error just means "fetch from
 // Postgres like before," never a wrongly-granted or wrongly-denied
 // request.
 
 const { getRedis } = require('../config/redis');
-const { TTL, membershipKey } = require('../config/redis-keys');
+const { TTL, membershipKey, membershipFenceKey } = require('../config/redis-keys');
 const logger = require('../utils/logger');
 
 async function getCachedMembership(workspaceId, userId) {
   try {
     const redis = getRedis();
-    const raw = await redis.get(membershipKey(workspaceId, userId));
-    if (!raw) return null;
+    const [raw, userFence, workspaceFence] = await Promise.all([
+      redis.get(membershipKey(workspaceId, userId)),
+      redis.get(membershipFenceKey(workspaceId, userId)),
+      redis.get(membershipFenceKey(workspaceId)),
+    ]);
+    if (!raw || userFence || workspaceFence) return null;
     return JSON.parse(raw);
   } catch (err) {
     logger.warn('Membership cache read failed — falling back to DB', { workspaceId, userId, error: err.message });
@@ -56,6 +66,7 @@ async function invalidateMembership(workspaceId, userId) {
   if (!workspaceId || !userId) return;
   try {
     const redis = getRedis();
+    await redis.set(membershipFenceKey(workspaceId, userId), '1', 'EX', TTL.MEMBERSHIP_FENCE_SECONDS);
     await redis.del(membershipKey(workspaceId, userId));
   } catch (err) {
     logger.warn('Membership cache invalidation failed', { workspaceId, userId, error: err.message });
@@ -70,6 +81,7 @@ async function invalidateMembership(workspaceId, userId) {
 async function invalidateWorkspace(workspaceId) {
   try {
     const redis = getRedis();
+    await redis.set(membershipFenceKey(workspaceId), '1', 'EX', TTL.MEMBERSHIP_FENCE_SECONDS);
     const pattern = membershipKey(workspaceId, '*');
     let cursor = '0';
     do {

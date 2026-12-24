@@ -9,21 +9,26 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const { PAID_STATUSES } = require('../constants/ledger-status');
+const { selectAll } = require('../utils/select-all');
 
 async function fetchEngagementData(memberIds) {
   if (!memberIds.length) return { ledgerByMember: new Map(), tasksByMember: new Map() };
 
-  const [{ data: allLedger }, { data: allTasks }] = await Promise.all([
-    supabaseAdmin
+  // Paged, and errors are not swallowed: a short or failed read would label
+  // active members "inactive" with nothing to show it was wrong.
+  const [{ data: allLedger, error: ledgerErr }, { data: allTasks, error: tasksErr }] = await Promise.all([
+    selectAll(() => supabaseAdmin
       .from('ledger_entries')
       .select('contributor_id, status, confirmed_at')
-      .in('contributor_id', memberIds),
-    supabaseAdmin
+      .in('contributor_id', memberIds)),
+    selectAll(() => supabaseAdmin
       .from('container_tasks')
       .select('assigned_to, status, completed_at')
       .in('assigned_to', memberIds)
-      .eq('status', 'completed'),
+      .eq('status', 'completed')),
   ]);
+  const readError = ledgerErr || tasksErr;
+  if (readError) throw new Error(readError.message);
 
   const ledgerByMember = new Map();
   for (const le of (allLedger || [])) {

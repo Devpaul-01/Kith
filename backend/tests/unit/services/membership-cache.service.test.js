@@ -86,6 +86,32 @@ describe('services/membership-cache.service', () => {
     });
   });
 
+  // Audit S-2: the request that read the database before a removal writes after it.
+  describe('a stale entry written after invalidation', () => {
+    const stale = { member: { id: 'm1', role: 'admin' }, workspace: { id: 'ws-1' } };
+
+    it('is ignored after invalidateMembership', async () => {
+      await invalidateMembership('ws-1', 'user-1');
+      await setCachedMembership('ws-1', 'user-1', stale);
+
+      expect(await getCachedMembership('ws-1', 'user-1')).toBeNull();
+    });
+
+    it('is ignored after invalidateWorkspace', async () => {
+      await invalidateWorkspace('ws-1');
+      await setCachedMembership('ws-1', 'user-1', stale);
+
+      expect(await getCachedMembership('ws-1', 'user-1')).toBeNull();
+    });
+
+    it('does not stop other members being cached', async () => {
+      await invalidateMembership('ws-1', 'user-1');
+      await setCachedMembership('ws-1', 'user-2', stale);
+
+      expect(await getCachedMembership('ws-1', 'user-2')).toEqual(stale);
+    });
+  });
+
   describe('invalidateWorkspace', () => {
     it('invalidates every cached membership for the workspace, leaving unrelated workspaces untouched', async () => {
       await setCachedMembership('ws-1', 'user-1', { member: {} });

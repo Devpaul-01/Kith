@@ -445,3 +445,41 @@ describe('F-21 and self-service editing', () => {
     expect(await row('workspace_members', m.member.id)).toMatchObject({ display_name: 'My New Name', role: 'member' });
   });
 });
+
+// ── F-12 / F-16 / S-1 ─────────────────────────────────────────────
+describe('F-12, F-16: what the list and detail pages are told', () => {
+  it('counts leave out removed members', async () => {
+    const t = await seedTenant();
+    const gone = await seedMember(t.workspace.id);
+    await seedMember(t.workspace.id);
+    await request(app).delete(`${t.base}/${gone.member.id}`).set('Authorization', t.header).expect(200);
+    const res = await request(app).get(t.base).set('Authorization', t.header);
+    expect(res.body.data.members).toHaveLength(2);
+    expect(res.body.data.meta).toEqual({ total: 2, admins_count: 1, proxy_count: 0, active_count: 2 });
+  });
+});
+
+describe('S-1: totals are not cut off at the PostgREST row cap', () => {
+  it('sums and counts 1,205 payments', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    const container = await insert('containers', buildContainer({ workspace_id: t.workspace.id, created_by: t.member.id }));
+    const entries = Array.from({ length: 1205 }, () => buildLedgerEntry({
+      workspace_id: t.workspace.id, container_id: container.id, contributor_id: m.member.id,
+      recorded_by: t.member.id, status: 'confirmed', confirmed_at: new Date().toISOString(),
+      base_amount: 1, original_amount: 1,
+    }));
+    for (let i = 0; i < entries.length; i += 500) {
+      const { error } = await supabaseAdmin.from('ledger_entries').insert(entries.slice(i, i + 500));
+      if (error) throw new Error(error.message);
+    }
+
+    const summary = await request(app).get(`${t.base}/${m.member.id}/contribution-summary`).set('Authorization', t.header);
+    expect(summary.body.data.total_confirmed_count).toBe(1205);
+    expect(summary.body.data.total_paid_base_currency).toBe(1205);
+
+    const engagement = await request(app).get(`${t.base}/engagement`).set('Authorization', t.header);
+    const mine = engagement.body.data.members.find((x) => x.member_id === m.member.id);
+    expect(mine.confirmed_contributions_count).toBe(1205);
+  }, 120000);
+});

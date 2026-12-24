@@ -348,12 +348,19 @@ async function getEngagementSummary({ workspaceId }) {
     .eq('is_proxy', false)
     .is('deleted_at', null);
 
+  const unavailable = { quiet_count: 0, inactive_count: 0, inactive_members: [] };
   if (error) {
     logger.warn('Dashboard engagement query error', { workspaceId, error: error.message });
-    return { quiet_count: 0, inactive_count: 0, inactive_members: [] };
+    return unavailable;
   }
 
-  const computed = await computeEngagement(members || []);
+  let computed;
+  try {
+    computed = await computeEngagement(members || []);
+  } catch (err) {
+    logger.warn('Dashboard engagement query error', { workspaceId, error: err.message });
+    return unavailable;
+  }
 
   const quiet    = computed.filter((m) => m.engagement_level === 'quiet');
   const inactive = computed.filter((m) => m.engagement_level === 'inactive');
