@@ -1121,7 +1121,10 @@ paths:
     get:
       tags: [Members]
       summary: Get a single member
-      description: "Non-admin callers do not see admin_notes on the response."
+      description: >-
+        Non-admin callers do not see admin_notes on the response. Admins, and a
+        member viewing themself, also get `proxy_manager` ({display_name,
+        status: active | inactive | removed}) when the member is managed.
       responses:
         '200':
           content:
