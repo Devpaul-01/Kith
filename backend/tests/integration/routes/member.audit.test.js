@@ -328,3 +328,38 @@ describe('S-4: a member update and its history are one transaction', () => {
     }
   });
 });
+
+// ── F-10 / F-14 / F-15 ────────────────────────────────────────────
+describe('F-10, F-14, F-15: bad writes are refused with a clear 4xx', () => {
+  let t; let other;
+  beforeAll(async () => { t = await seedTenant(); other = await seedTenant(); });
+
+  it('F-10: a member with a login cannot be turned into a proxy', async () => {
+    const m = await seedMember(t.workspace.id);
+    const res = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ is_proxy: true });
+    expect(res.status).toBe(422);
+    expect(res.body.error.message).toMatch(/login|account/i);
+  });
+
+  it.each([
+    ['a manager that does not exist', () => crypto.randomUUID()],
+    ['a manager from another workspace', () => other.member.id],
+  ])('F-10/F-15: %s is refused even when is_proxy is false', async (_label, managerId) => {
+    const created = await request(app).post(t.base).set('Authorization', t.header)
+      .send({ display_name: 'Nobody', is_proxy: false, proxy_managed_by: managerId() });
+    expect(created.status).toBe(422);
+
+    const m = await seedMember(t.workspace.id);
+    const patched = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ proxy_managed_by: managerId() });
+    expect(patched.status).toBe(422);
+    expect((await row('workspace_members', m.member.id)).proxy_managed_by).toBeNull();
+  });
+
+  it('F-14: a removed member cannot be edited or re-activated', async () => {
+    const m = await seedMember(t.workspace.id);
+    await request(app).delete(`${t.base}/${m.member.id}`).set('Authorization', t.header).expect(200);
+    const res = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ is_active: true, display_name: 'Zombie' });
+    expect(res.status).toBe(404);
+    expect(await row('workspace_members', m.member.id)).toMatchObject({ is_active: false, display_name: m.member.display_name });
+  });
+});
