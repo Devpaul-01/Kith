@@ -162,14 +162,13 @@ describe('concurrency: one primary per type (PROF-08)', () => {
         await c.query('COMMIT');
       } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
     };
-    let violations = 0;
     for (let run = 0; run < RUNS; run += 1) {
       const u = await newUser();
       const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => legacyUpsert(u, `v${i}`)));
-      results.forEach((r) => { if (r.status === 'rejected') { expect(r.reason.code).toBe('23505'); violations += 1; } });
+      // A lost race is now a unique violation instead of silent bad data.
+      results.forEach((r) => { if (r.status === 'rejected') expect(r.reason.code).toBe('23505'); });
       for (const { n } of await primaries(u)) expect(n).toBeLessThanOrEqual(1);
     }
-    expect(violations).toBeGreaterThanOrEqual(0); // informational: the index turned races into errors
   }, 120000);
 });
 
