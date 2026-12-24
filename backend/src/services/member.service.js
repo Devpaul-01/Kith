@@ -10,6 +10,7 @@ const audit = require('./audit.service');
 const notification = require('./notification.service');
 const logger = require('../utils/logger');
 const { computeEngagement } = require('./engagement.service');
+const { selectAll } = require('../utils/select-all');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { containsPattern } = require('../utils/ilike');
 const { invalidateMembership } = require('./membership-cache.service');
@@ -138,8 +139,11 @@ async function listMembers({ workspaceId, isAdmin, viewerMemberId, search, filte
     return flat;
   });
 
-  const { data: all } = await supabaseAdmin
-    .from('workspace_members').select('role, is_active, is_proxy, deleted_at').eq('workspace_id', workspaceId);
+  const { data: all, error: allErr } = await selectAll(() => supabaseAdmin
+    .from('workspace_members').select('role, is_active, is_proxy, deleted_at')
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null));
+  if (allErr) throw new Error(allErr.message);
 
   const meta = {
     total:        (all || []).length,
@@ -351,11 +355,12 @@ async function getProfileHistory({ workspaceId, memberId }) {
 async function getContributionSummary({ workspaceId, memberId }) {
   await findMember({ workspaceId, memberId, select: 'id' });
 
-  const { data: ledger, error: ledgerErr } = await supabaseAdmin
+  // Paged: PostgREST cuts a response off at 1,000 rows without saying so.
+  const { data: ledger, error: ledgerErr } = await selectAll(() => supabaseAdmin
     .from('ledger_entries')
     .select('id, container_id, base_amount, status, confirmed_at, entry_type')
     .eq('workspace_id', workspaceId)
-    .eq('contributor_id', memberId);
+    .eq('contributor_id', memberId));
   if (ledgerErr) throw new Error(ledgerErr.message);
 
   const confirmed       = (ledger || []).filter((le) => PAID_STATUSES.includes(le.status));

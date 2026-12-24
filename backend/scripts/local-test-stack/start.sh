@@ -48,6 +48,9 @@ db-schemas = "public"
 db-anon-role = "postgres"
 jwt-secret = "test-jwt-secret-at-least-32-characters-long"
 server-port = 3002
+# Hosted Supabase caps every response at 1000 rows; do the same so a read that
+# forgets to paginate fails here instead of silently in production.
+db-max-rows = 1000
 EOF
   if [ ! -x "$POSTGREST_BIN" ]; then
     echo "Downloading PostgREST v12.0.2..."
