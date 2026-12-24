@@ -16,6 +16,19 @@ does not follow a dated release cadence.
 - **Deploying:** run `migrations/003_append_milestone_photo.sql` before the new
   code, then optionally `004_retire_legacy_completion_milestones.sql` once.
 
+## Profile
+
+- Changing the profile photo works again. The API accepts the caller's own
+  storage path, verifies the upload, and returns a signed URL for display.
+- Editing a contact updates it (`PATCH /v1/auth/contacts/{id}`) instead of
+  adding a second one. One primary contact per type is enforced by a unique
+  index and per-user locking. **Existing databases must run
+  `migrations/002_profile_contacts.sql`.**
+- Contact and profile input is validated; countries are stored as ISO codes;
+  profile responses no longer include push tokens or lifecycle columns.
+
+---
+
 ## Security
 
 - **The admin Activities page no longer receives raw database ids, IP

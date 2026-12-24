@@ -231,6 +231,7 @@ account.
 | POST | `/auth/avatar/upload-url` | Auth | Get signed avatar upload URL |
 | GET/POST | `/auth/contacts` | Auth | List / add a contact method |
 | PATCH | `/auth/contacts` | Auth | Bulk-replace contacts |
+| PATCH | `/auth/contacts/{contactId}` | Auth | Edit one contact in place (any subset of fields) |
 | DELETE | `/auth/contacts/{contactId}` | Auth | Delete a contact method |
 | POST | `/auth/push-token` | Auth | Register FCM push token (also releases it from any other account holding it) |
 | DELETE | `/auth/push-token` | Auth | Detach this device's token (`{ token }`); no-op unless it still matches. Leaves `push_enabled` unchanged |
@@ -274,6 +275,13 @@ Content-Type: application/json
 
 { "avatar_url": "users/9c1b1e2a-.../avatars/1721234567-abc123.jpg" }
 ```
+
+`avatar_url` must be the `file_path` returned for the **same user**; URLs and other
+users' paths are rejected. Responses return it as a signed URL (24 hours).
+
+**Profile values.** `country_of_residence` is stored as an ISO 3166-1 alpha-2 code
+(English names are accepted and converted); `timezone` is an IANA identifier; `bio`
+is trimmed, max 500. Contacts: `value` 1–200, `label` ≤80, one primary per type.
 
 > This same **upload-url → PUT file → confirm/PATCH** pattern is used
 > everywhere Kith accepts a file: ledger proofs, task proofs, cover
