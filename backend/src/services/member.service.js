@@ -56,6 +56,24 @@ function memberWriteError(error, actionLabel) {
   return Object.assign(new Error(error.message), { code: error.code });
 }
 
+// A proxy manager must be a current, active admin of THIS workspace. The foreign
+// key behind proxy_managed_by is not workspace-scoped, so this check is what
+// stops a member of another workspace being stored there (audit F-15).
+async function assertValidProxyManager({ workspaceId, managerId }) {
+  const { data, error } = await supabaseAdmin
+    .from('workspace_members')
+    .select('id')
+    .eq('id', managerId)
+    .eq('workspace_id', workspaceId)
+    .eq('role', 'admin')
+    .eq('is_active', true)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new BusinessRuleError('proxy_managed_by must be an active admin member');
+}
+
 // What one non-admin member may see about ANOTHER member: enough to know who
 // is in the group, nothing personal (email, date of birth, country, timezone,
 // bio, activity). Admins, and members looking at themselves, see everything
@@ -134,10 +152,8 @@ async function listMembers({ workspaceId, isAdmin, viewerMemberId, search, filte
 }
 
 async function createMember({ workspaceId, data, actorCtx }) {
-  if (data.is_proxy && data.proxy_managed_by) {
-    const { data: adminCheck } = await supabaseAdmin
-      .from('workspace_members').select('id').eq('id', data.proxy_managed_by).eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true).maybeSingle();
-    if (!adminCheck) throw new BusinessRuleError('proxy_managed_by must be an active admin member');
+  if (data.proxy_managed_by) {
+    await assertValidProxyManager({ workspaceId, managerId: data.proxy_managed_by });
   }
 
   const { data: member, error } = await supabaseAdmin
@@ -196,6 +212,11 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     }
   }
 
+  // The database would refuse this too, but with nothing the admin can act on (audit F-10).
+  if (isAdmin && data.is_proxy === true && current.user_id) {
+    throw new BusinessRuleError('This member has their own login, so they cannot be managed as a proxy.');
+  }
+
   const demoting     = data.role === 'member' && current.role === 'admin';
   // Deactivating an admin takes their powers away just as demoting does
   // (requireMembership requires is_active = true).
@@ -206,10 +227,11 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     await assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel });
   }
 
-  if (data.proxy_managed_by) {
-    const { data: adminCheck } = await supabaseAdmin
-      .from('workspace_members').select('id').eq('id', data.proxy_managed_by).eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true).maybeSingle();
-    if (!adminCheck) throw new BusinessRuleError('proxy_managed_by must be an active admin');
+  // Only a new reference is checked, so a proxy whose manager has since left
+  // can still have other details edited. Non-admins cannot set this field.
+  if (isAdmin && data.proxy_managed_by && data.proxy_managed_by !== current.proxy_managed_by) {
+    if (data.proxy_managed_by === current.id) throw new BusinessRuleError('A member cannot manage themselves.');
+    await assertValidProxyManager({ workspaceId, managerId: data.proxy_managed_by });
   }
 
   const allowedFields = isAdmin
