@@ -20,7 +20,8 @@ function requireAdmin(req, res, next) {
 function requireSelfOrAdmin(getMemberId = (req) => req.params.memberId) {
   return (req, res, next) => {
     const targetMemberId = getMemberId(req);
-    if (req.member.role === 'admin' || req.member.id === targetMemberId) {
+    const isSelf = String(req.member.id).toLowerCase() === String(targetMemberId).toLowerCase();
+    if (req.member.role === 'admin' || isSelf) {
       return next();
     }
     next(new ForbiddenError('You do not have permission to access this resource'));

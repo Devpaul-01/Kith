@@ -11,7 +11,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function uuidParams(router, names) {
   for (const name of names) {
-    router.param(name, (req, res, next, id) => (UUID_RE.test(id) ? next() : next(new NotFoundError('Not found'))));
+    router.param(name, (req, res, next, id) => {
+      if (!UUID_RE.test(id)) return next(new NotFoundError('Not found'));
+      // Postgres treats both cases as the same UUID but JavaScript comparisons do
+      // not, so hand the rest of the request one spelling (audit F-21).
+      if (req.params) req.params[name] = id.toLowerCase();
+      return next();
+    });
   }
 }
 

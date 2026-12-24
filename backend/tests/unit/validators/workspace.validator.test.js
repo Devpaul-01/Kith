@@ -145,6 +145,26 @@ describe('validators/workspace.validator', () => {
     });
   });
 
+  describe.each([
+    ['createMemberSchema', (dob) => createMemberSchema.parse({ display_name: 'Aunt Sue', date_of_birth: dob })],
+    ['updateMemberSchema', (dob) => updateMemberSchema.parse({ date_of_birth: dob })],
+  ])('%s date_of_birth (audit F-04, F-20)', (_name, parse) => {
+    it('reads an empty date input as "not known"', () => {
+      expect(parse('').date_of_birth).toBeNull();
+      expect(parse(null).date_of_birth).toBeNull();
+    });
+
+    it('accepts 1900-01-01 and today', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      expect(parse('1900-01-01').date_of_birth).toBe('1900-01-01');
+      expect(parse(today).date_of_birth).toBe(today);
+    });
+
+    it.each(['1899-12-31', '2999-12-31', '2001-02-30', 'yesterday'])('rejects %s', (dob) => {
+      expect(() => parse(dob)).toThrow(ZodError);
+    });
+  });
+
   describe('createGroupSchema / updateGroupSchema / addGroupMembersSchema', () => {
     it('createGroupSchema defaults member_ids to an empty array', () => {
       const result = createGroupSchema.parse({ name: 'Cousins' });

@@ -41,4 +41,19 @@ const calendarDate = z
     return y >= MIN_YEAR && y <= MAX_YEAR;
   }, `Date must be between ${MIN_YEAR} and ${MAX_YEAR}`);
 
-module.exports = { MAX_AMOUNT, moneyAmount, requiredName, freeText, calendarDate, noNul };
+// Date of birth: optional, and '' means "not known" because that is what an empty
+// date input sends (audit F-04, S-3). Otherwise a real date from 1900 to today (F-20).
+// "Today" is the latest one anywhere (UTC+14), so nobody's birth date is refused
+// for being entered ahead of the server's clock.
+const latestToday = () => new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const dateOfBirth = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z.string()
+    .date()
+    .refine((d) => d >= `${MIN_YEAR}-01-01`, `Date of birth cannot be before ${MIN_YEAR}`)
+    .refine((d) => d <= latestToday(), 'Date of birth cannot be in the future')
+    .nullable()
+    .optional()
+);
+
+module.exports = { MAX_AMOUNT, moneyAmount, requiredName, freeText, calendarDate, dateOfBirth, noNul };

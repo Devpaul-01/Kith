@@ -395,3 +395,53 @@ describe('F-10, F-14, F-15: bad writes are refused with a clear 4xx', () => {
     expect(await row('workspace_members', m.member.id)).toMatchObject({ is_active: false, display_name: m.member.display_name });
   });
 });
+
+// ── F-04 / F-20 ───────────────────────────────────────────────────
+describe('F-04, F-20, S-3: date of birth validation', () => {
+  let t; let m;
+  beforeAll(async () => { t = await seedTenant(); m = await seedMember(t.workspace.id); });
+
+  it('creates a member when the date of birth is blank or omitted', async () => {
+    for (const body of [{ date_of_birth: '' }, { date_of_birth: null }, {}]) {
+      const res = await request(app).post(t.base).set('Authorization', t.header).send({ display_name: 'No Birthday', ...body });
+      expect(res.status).toBe(201);
+      expect(res.body.data.member.date_of_birth).toBeNull();
+    }
+  });
+
+  it('clears an existing date of birth with an empty string', async () => {
+    await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ date_of_birth: '1990-05-14' }).expect(200);
+    const res = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ date_of_birth: '' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.member.date_of_birth).toBeNull();
+  });
+
+  it.each(['2999-12-31', '1899-12-31', 'not-a-date', '2001-02-30'])('rejects %s on create and update', async (dob) => {
+    await request(app).post(t.base).set('Authorization', t.header).send({ display_name: 'Time Traveller', date_of_birth: dob }).expect(400);
+    await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ date_of_birth: dob }).expect(400);
+  });
+});
+
+// ── F-21 / F-03 contract ──────────────────────────────────────────
+describe('F-21 and self-service editing', () => {
+  it('accepts a member’s own id in upper case', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    const url = `${t.base}/${m.member.id.toUpperCase()}`;
+    const patched = await request(app).patch(url).set('Authorization', m.header).send({ display_name: 'Upper Case Me' });
+    expect(patched.status).toBe(200);
+    const got = await request(app).get(url).set('Authorization', m.header);
+    expect(got.body.data.member.email).toBe(m.user.email);
+  });
+
+  it('a non-admin edits their own allowed fields only', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    const other = await seedMember(t.workspace.id);
+    await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', m.header)
+      .send({ display_name: 'My New Name', relationship_to_head: 'Cousin', date_of_birth: '' }).expect(200);
+    await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', m.header).send({ role: 'admin' }).expect(403);
+    await request(app).patch(`${t.base}/${other.member.id}`).set('Authorization', m.header).send({ display_name: 'Not Mine' }).expect(403);
+    expect(await row('workspace_members', m.member.id)).toMatchObject({ display_name: 'My New Name', role: 'member' });
+  });
+});
