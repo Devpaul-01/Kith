@@ -58,6 +58,13 @@ describe('middleware/role', () => {
       expect(next).toHaveBeenCalledWith(expect.any(ForbiddenError));
     });
 
+    it('treats a member’s own id in upper case as their own (audit F-21)', () => {
+      const req = mockReq({ member: { id: 'abcdef00-0000-4000-8000-00000000000a', role: 'member' }, params: { memberId: 'ABCDEF00-0000-4000-8000-00000000000A' } });
+      const next = mockNext();
+      requireSelfOrAdmin()(req, {}, next);
+      expect(next).toHaveBeenCalledWith();
+    });
+
     it('invokes a custom getMemberId function with req, not ignoring it', () => {
       const getMemberId = jest.fn(() => 'custom-target-id');
       const req = mockReq({ member: { id: 'custom-target-id', role: 'member' } });

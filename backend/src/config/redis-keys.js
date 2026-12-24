@@ -13,7 +13,9 @@ const TTL = {
 };
 
 const lastSeenKey   = (userId) => `kith:lastseen:${userId}`;
-const membershipKey = (workspaceId, userId) => `kith:membership:${workspaceId}:${userId}`;
+// Lower-cased so a request that spells the workspace id in capitals reads and
+// invalidates the same entry as everyone else.
+const membershipKey = (workspaceId, userId) => `kith:membership:${String(workspaceId).toLowerCase()}:${String(userId).toLowerCase()}`;
 
 // isAdmin is part of the key because the dashboard payload itself differs
 // by role (pending_confirmations is admin-only) — caching one shared blob
