@@ -1150,18 +1150,25 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: "Not self or admin, or attempted to set an admin-only field as a non-admin, or attempted to demote the last remaining admin."
+          description: "Not self or admin, or attempted to set an admin-only field as a non-admin."
           content:
             application/json: { schema: { $ref: '#/components/schemas/Error' } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleError' }
+        '409':
+          description: "`version` is stale: the member changed since it was read. Nothing was written."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
+        '422':
+          description: "Would leave the workspace without an active admin who can sign in, or would make a proxy an admin."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
     delete:
       tags: [Members]
       summary: Remove a member
       description: >-
         Requires role=admin. Soft-deletes by default. A member with
-        confirmed ledger entries cannot be hard-deleted. An admin cannot
-        remove themself if they are the last remaining admin.
+        confirmed ledger entries cannot be hard-deleted. The last active
+        admin who can sign in cannot be removed.
       parameters:
         - name: force
           in: query
@@ -1174,6 +1181,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "Hard delete only: other records are linked to the member, so nothing was deleted."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
         '422': { $ref: '#/components/responses/BusinessRuleError' }
 
   /workspaces/{workspaceId}/members/{memberId}/profile-history:
@@ -3796,7 +3807,7 @@ components:
     CreateMemberRequest:
       type: object
       required: [display_name]
-      description: Creates a member directly (e.g. a proxy member with no login), as opposed to inviting a real user.
+      description: Creates a member directly (e.g. a proxy member with no login), as opposed to inviting a real user. A proxy cannot have role=admin.
       properties:
         display_name: { type: string, minLength: 2, maxLength: 80 }
         is_proxy: { type: boolean, default: false }

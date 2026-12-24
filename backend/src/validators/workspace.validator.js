@@ -78,6 +78,9 @@ const createMemberSchema = z.object({
     .default('other'),
   date_of_birth: z.string().date().optional().nullable(),
   admin_notes:   z.string().max(1000).optional(),
+}).refine((d) => !(d.is_proxy && d.role === 'admin'), {
+  message: 'A proxy member has no login, so they cannot be an admin',
+  path: ['role'],
 });
 
 const updateMemberSchema = z.object({

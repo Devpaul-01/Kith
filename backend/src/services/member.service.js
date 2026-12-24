@@ -5,7 +5,7 @@
 // insert.
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { NotFoundError, BusinessRuleError, ForbiddenError } = require('../utils/errors');
+const { NotFoundError, BusinessRuleError, ForbiddenError, ConflictError } = require('../utils/errors');
 const audit = require('./audit.service');
 const notification = require('./notification.service');
 const logger = require('../utils/logger');
@@ -18,26 +18,21 @@ const { PAID_STATUSES } = require('../constants/ledger-status');
 const { toMoney, compareMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
 
-// Single source of truth for "would this change leave the workspace with
-// zero active admins?" — used by every path that can remove an admin's
-// ability to act as one: role -> 'member' demotion, is_active -> false
-// deactivation, and self-removal via deleteMember.
-//
-// Bug this fixes: the role-demotion branch in updateMember already
-// guarded against this, but is_active (also admin-only, also sufficient
-// on its own to strip someone's admin powers — requireMembership filters
-// on is_active = true) had no equivalent check anywhere. An admin could
-// deactivate the only other admin, or the sole admin could deactivate
-// themself, leaving a workspace with zero active admins and no code path
-// to recover it (every admin-gated route, including this one, requires
-// an active admin to pass requireAdmin). deleteMember's self-removal
-// check is folded in here too so all three paths share one definition of
-// "the last admin" instead of three independently-maintained queries.
-//
-// Counts OTHER active admins (excludes the member being changed), so it
-// correctly allows an admin to demote/deactivate/remove themself when a
-// different active admin still exists, and correctly blocks it when they
-// don't — regardless of whether the acting admin is the target or not.
+const STALE_RECORD_MESSAGE = 'Record was modified by another request. Please refresh and try again.';
+
+const lastAdminError = (actionLabel) => new BusinessRuleError(
+  `Cannot ${actionLabel} the last active admin. Promote another member to admin first.`
+);
+
+// A "usable" admin can actually sign in and act as one: role admin, active, not
+// removed, and linked to a login. A row without a login can hold the role but
+// can never use it, so it never counts (audit F-08).
+const isUsableAdmin = (m) => m.role === 'admin' && m.is_active !== false && m.user_id !== null;
+
+// The friendly, early half of the last-admin rule, shared by demotion,
+// deactivation and removal. It cannot stop two admins removing each other at
+// the same moment; the database trigger enforce_workspace_keeps_admin does
+// that (audit F-06), and memberWriteError turns its refusal into this message.
 async function assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel }) {
   const { data: otherAdmins, error } = await supabaseAdmin
     .from('workspace_members')
@@ -46,15 +41,19 @@ async function assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel }) 
     .eq('role', 'admin')
     .eq('is_active', true)
     .is('deleted_at', null)
+    .not('user_id', 'is', null)
     .neq('id', memberId);
 
   if (error) throw new Error(error.message);
 
-  if ((otherAdmins || []).length === 0) {
-    throw new BusinessRuleError(
-      `Cannot ${actionLabel} the last active admin. Promote another member to admin first.`
-    );
-  }
+  if ((otherAdmins || []).length === 0) throw lastAdminError(actionLabel);
+}
+
+// A refused write, turned into the answer the caller should get. The database
+// code is kept so errorHandler can still map constraint violations (audit F-10).
+function memberWriteError(error, actionLabel) {
+  if (error.code === 'KTH01') return lastAdminError(actionLabel);
+  return Object.assign(new Error(error.message), { code: error.code });
 }
 
 // What one non-admin member may see about ANOTHER member: enough to know who
@@ -157,7 +156,7 @@ async function createMember({ workspaceId, data, actorCtx }) {
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw memberWriteError(error, 'create');
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_CREATED, targetType: 'workspace_member', targetId: member.id, metadata: { display_name: member.display_name, is_proxy: member.is_proxy } });
 
@@ -187,26 +186,24 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     }
   }
 
-  const { data: current, error: fetchErr } = await supabaseAdmin
-    .from('workspace_members').select('*, users:user_id(id)').eq('id', memberId).eq('workspace_id', workspaceId).maybeSingle();
+  const current = await findMember({ workspaceId, memberId, select: '*, users:user_id(id)' });
 
-  if (fetchErr) throw new Error(fetchErr.message);
-  if (!current) throw new NotFoundError('Member not found');
+  if (data.version && current.updated_at !== data.version) throw new ConflictError(STALE_RECORD_MESSAGE);
 
-  if (data.version && current.updated_at !== data.version) {
-    throw new BusinessRuleError('Record was modified by another request. Please refresh and try again.');
+  if (isAdmin && (data.role !== undefined || data.is_proxy !== undefined)) {
+    if ((data.is_proxy ?? current.is_proxy) && (data.role ?? current.role) === 'admin') {
+      throw new BusinessRuleError('A proxy member has no login, so they cannot be an admin.');
+    }
   }
 
-  if (isAdmin && data.role === 'member' && current.role === 'admin') {
-    await assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel: 'demote' });
-  }
+  const demoting     = data.role === 'member' && current.role === 'admin';
+  // Deactivating an admin takes their powers away just as demoting does
+  // (requireMembership requires is_active = true).
+  const deactivating = data.is_active === false && current.role === 'admin' && current.is_active;
+  const actionLabel  = demoting ? 'demote' : 'deactivate';
 
-  // Deactivating an admin is functionally equivalent to removing their
-  // admin powers (requireMembership requires is_active = true), so it
-  // needs the same guard as the role demotion above — this was
-  // previously unguarded entirely.
-  if (isAdmin && data.is_active === false && current.role === 'admin' && current.is_active) {
-    await assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel: 'deactivate' });
+  if (isAdmin && (demoting || deactivating) && isUsableAdmin(current)) {
+    await assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel });
   }
 
   if (data.proxy_managed_by) {
@@ -220,52 +217,41 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     : MEMBER_EDITABLE_FIELDS;
 
   const updates = {};
-  const auditRows = [];
   for (const field of allowedFields) {
-    if (data[field] !== undefined) {
-      updates[field] = data[field];
-      if (String(current[field]) !== String(data[field])) {
-        auditRows.push({
-          workspace_member_id: memberId,
-          changed_by:          actorMemberId,
-          field_name:          field,
-          old_value:           current[field] != null ? String(current[field]) : null,
-          new_value:           data[field]    != null ? String(data[field])    : null,
-          change_source:       isAdmin ? 'admin' : 'member',
-        });
-      }
-    }
+    if (data[field] !== undefined && data[field] !== (current[field] ?? null)) updates[field] = data[field];
   }
 
-  if (!Object.keys(updates).length) return current;
+  const { users: login, ...unchanged } = current;
+  if (!Object.keys(updates).length) return unchanged;
 
-  updates.updated_at = new Date().toISOString();
-  const { data: member, error } = await supabaseAdmin.from('workspace_members').update(updates).eq('id', memberId).select().single();
-  if (error) throw new Error(error.message);
+  // Version check, write and profile history happen in one database
+  // transaction: two writers with the same version cannot both win (F-09),
+  // and a change is never kept without its history (S-4).
+  const { data: result, error } = await supabaseAdmin.rpc('update_member_with_history', {
+    p_workspace_id:        workspaceId,
+    p_member_id:           memberId,
+    p_actor_member_id:     actorMemberId,
+    p_change_source:       isAdmin ? 'admin' : 'member',
+    p_updates:             updates,
+    p_expected_updated_at: data.version ?? null,
+  });
 
-  if (auditRows.length) {
-    const { error: auditErr } = await supabaseAdmin.from('member_profile_audit').insert(auditRows);
-    if (auditErr) {
-      logger.error('Failed to write member_profile_audit rows', { memberId, error: auditErr.message });
-    }
-  }
+  if (error) throw memberWriteError(error, actionLabel);
+  if (result.status === 'not_found') throw new NotFoundError('Member not found');
+  if (result.status === 'conflict') throw new ConflictError(STALE_RECORD_MESSAGE);
 
   const authRelevantChanged = ['role', 'is_active', 'is_proxy', 'proxy_managed_by'].some((f) => updates[f] !== undefined);
-  if (authRelevantChanged && current.users?.id) {
-    await invalidateMembership(workspaceId, current.users.id);
+  if (authRelevantChanged && login?.id) {
+    await invalidateMembership(workspaceId, login.id);
   }
 
-  return member;
+  return result.member;
 }
 
 async function deleteMember({ workspaceId, memberId, force, workspaceName, actorCtx }) {
-  const { data: target, error: fetchErr } = await supabaseAdmin
-    .from('workspace_members').select('*, users:user_id(id)').eq('id', memberId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
+  const target = await findMember({ workspaceId, memberId, select: '*, users:user_id(id)' });
 
-  if (fetchErr) throw new Error(fetchErr.message);
-  if (!target) throw new NotFoundError('Member not found');
-
-  if (target.role === 'admin' && target.is_active) {
+  if (target.role === 'admin' && target.is_active && isUsableAdmin(target)) {
     await assertNotLastActiveAdmin({ workspaceId, memberId, actionLabel: 'remove' });
   }
 
@@ -273,19 +259,31 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
     .from('ledger_entries').select('*', { count: 'exact', head: true }).eq('contributor_id', memberId).in('status', PAID_STATUSES);
   if (countErr) throw new Error(countErr.message);
   const hasEntries = count > 0;
+  const hardDelete = force === 'true';
 
-  let hardDeleted = false;
-
-  if (hasEntries && force === 'true') {
+  if (hasEntries && hardDelete) {
     throw new BusinessRuleError('Cannot hard-delete a member with confirmed (or resolved) ledger entries');
-  } else if (!hasEntries && force === 'true') {
-    await supabaseAdmin.from('workspace_members').delete().eq('id', memberId);
-    hardDeleted = true;
-  } else {
-    await supabaseAdmin.from('workspace_members').update({ deleted_at: new Date().toISOString(), is_active: false }).eq('id', memberId);
   }
 
-  if (!hardDeleted) {
+  const members = supabaseAdmin.from('workspace_members');
+  const write = hardDelete
+    ? members.delete()
+    : members.update({ deleted_at: new Date().toISOString(), is_active: false }).is('deleted_at', null);
+
+  // Returning the row proves something was written. Nothing is notified or
+  // audited as removed unless it really was (audit F-07).
+  const { data: removed, error } = await write
+    .eq('id', memberId).eq('workspace_id', workspaceId).select('id').maybeSingle();
+
+  if (error) {
+    if (error.code === '23503') {
+      throw new ConflictError('This member has records linked to them, so they cannot be permanently deleted. Remove them instead: their history is kept.');
+    }
+    throw memberWriteError(error, 'remove');
+  }
+  if (!removed) throw new NotFoundError('Member not found');
+
+  if (!hardDelete) {
     try {
       await notification.send({
         type:          'member_removed',
@@ -304,7 +302,10 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
     await invalidateMembership(workspaceId, target.users.id);
   }
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId });
+  await audit.log({
+    ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId,
+    ...(hardDelete && { metadata: { permanent: true } }),
+  });
 }
 
 async function getProfileHistory({ workspaceId, memberId }) {

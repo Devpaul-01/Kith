@@ -347,8 +347,14 @@ contributor/assignee. `is_proxy: true` members are always managed by an
 admin (`proxy_managed_by`) and never receive email/push notifications —
 only in-app.
 
-**Last-admin protection:** you cannot demote or remove the workspace's
-last remaining admin.
+**Last-admin protection:** a workspace always keeps at least one active
+admin who can sign in. Demoting, deactivating or removing the last one is
+`422`, including when two admins try to remove each other at the same
+moment (enforced in the database). Proxies cannot be admins.
+
+**Concurrent edits:** send the member's `updated_at` as `version` on
+`PATCH`. If someone else changed the member since, the response is
+`409 CONFLICT` and nothing is written.
 
 #### Example: creating a proxy member
 
