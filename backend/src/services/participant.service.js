@@ -42,18 +42,25 @@ async function loadParticipantInContainer(containerId, participantId, columns = 
   return data;
 }
 
+// .in() puts the ids in the request URL, so a large group is looked up in slices
+// that stay under proxy header limits.
+const ID_CHUNK_SIZE = 100;
+
 // Returns the subset of `memberIds` that are live members of `workspaceId`.
 async function filterWorkspaceMembers(workspaceId, memberIds) {
-  if (!memberIds.length) return new Set();
-  const { data, error } = await supabaseAdmin
-    .from('workspace_members')
-    .select('id')
-    .eq('workspace_id', workspaceId)
-    .in('id', memberIds)
-    .is('deleted_at', null);
+  const live = new Set();
+  for (let i = 0; i < memberIds.length; i += ID_CHUNK_SIZE) {
+    const { data, error } = await supabaseAdmin
+      .from('workspace_members')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .in('id', memberIds.slice(i, i + ID_CHUNK_SIZE))
+      .is('deleted_at', null);
 
-  if (error) throw new Error(error.message);
-  return new Set((data || []).map((m) => m.id));
+    if (error) throw new Error(error.message);
+    for (const m of data || []) live.add(m.id);
+  }
+  return live;
 }
 
 async function listParticipants({ containerId }) {
@@ -189,8 +196,9 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
   };
 }
 
-async function addParticipantsFromGroup({ workspaceId, containerId, groupId, moneyEnabled, tasksEnabled, actorMemberId }) {
-  const { data: container } = await supabaseAdmin.from('containers').select('*').eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
+async function addParticipantsFromGroup({ workspaceId, containerId, groupId, moneyEnabled, tasksEnabled, actorMemberId, actorCtx }) {
+  const { data: container, error: containerErr } = await supabaseAdmin.from('containers').select('*').eq('id', containerId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
+  if (containerErr) throw new Error(containerErr.message);
   if (!container) throw new NotFoundError('Container not found');
 
   if (container.status !== 'active') {
@@ -203,7 +211,7 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
   // answer as for a group that does not exist.
   const { data: group, error: groupErr } = await supabaseAdmin
     .from('groups')
-    .select('id')
+    .select('id, name')
     .eq('id', groupId)
     .eq('workspace_id', workspaceId)
     .maybeSingle();
@@ -245,6 +253,21 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
     added   = (inserted || []).length;
     skipped = rows.length - added;
   }
+
+  // Same entry addParticipants writes, plus where the people came from. Removed
+  // members still linked to the group are not part of it, so are not counted.
+  await audit.log({
+    ...actorCtx,
+    action: AUDIT_ACTIONS.CONTAINER_PARTICIPANTS_ADDED,
+    targetType: 'container',
+    targetId: containerId,
+    metadata: {
+      added_count: added,
+      skipped_already_present: skipped,
+      source_group_id: groupId,
+      group_name: group.name,
+    },
+  });
 
   return { added, skipped };
 }

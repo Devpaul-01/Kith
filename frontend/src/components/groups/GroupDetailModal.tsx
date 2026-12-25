@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import showToast from '@/lib/toast';
+import { userMessage } from '@/utils/errors';
+import { groupFormSchema, type GroupForm } from './groupForm';
 import { Users, UserPlus, Trash2, Pencil, X } from 'lucide-react';
 import type { WorkspaceMember } from '@/types/models';
 
@@ -28,6 +30,7 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAddMembersModal, setShowAddMembersModal] = useState(false);
   const [editForm, setEditForm] = useState({ name: '', description: '' });
+  const [editErrors, setEditErrors] = useState<{ name?: string; description?: string }>({});
 
   // Fetch group details
   const { data, isLoading } = useQuery({
@@ -53,14 +56,14 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
 
   // Update group mutation
   const updateMutation = useMutation({
-    mutationFn: () => groupService.update(workspaceId, groupId, editForm),
+    mutationFn: (values: GroupForm) => groupService.update(workspaceId, groupId, values),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.group(workspaceId, groupId) });
       qc.invalidateQueries({ queryKey: KEYS.groups(workspaceId) });
       showToast.success('Group updated');
       setShowEditModal(false);
     },
-    onError: () => showToast.error('Failed to update group'),
+    onError: (error) => showToast.error(userMessage(error, 'Failed to update group')),
   });
 
   // Add members mutation
@@ -72,7 +75,7 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
       showToast.success(`Added ${result.added_count} member${result.added_count !== 1 ? 's' : ''}`);
       setShowAddMembersModal(false);
     },
-    onError: () => showToast.error('Failed to add members'),
+    onError: (error) => showToast.error(userMessage(error, 'Failed to add members')),
   });
 
   // Remove member mutation
@@ -83,8 +86,19 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
       qc.invalidateQueries({ queryKey: KEYS.groups(workspaceId) });
       showToast.success('Member removed from group');
     },
-    onError: () => showToast.error('Failed to remove member'),
+    onError: (error) => showToast.error(userMessage(error, 'Failed to remove member')),
   });
+
+  const handleSaveEdit = () => {
+    const parsed = groupFormSchema.safeParse(editForm);
+    if (!parsed.success) {
+      const fields = parsed.error.flatten().fieldErrors;
+      setEditErrors({ name: fields.name?.[0], description: fields.description?.[0] });
+      return;
+    }
+    setEditErrors({});
+    updateMutation.mutate(parsed.data);
+  };
 
   const handleAddMembers = (selectedMemberIds: string[]) => {
     if (selectedMemberIds.length === 0) {
@@ -120,12 +134,13 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users size={18} className="text-text-secondary" />
-              <span className="text-sm text-text-secondary">{members.length} members</span>
+              <span className="text-sm text-text-secondary">{members.length} member{members.length !== 1 ? 's' : ''}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => {
                   setEditForm({ name: group.name, description: group.description || '' });
+                  setEditErrors({});
                   setShowEditModal(true);
                 }}
                 className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
@@ -188,6 +203,8 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
                       }
                     }}
                     disabled={removeMemberMutation.isPending}
+                    aria-label={`Remove ${member.display_name} from group`}
+                    title="Remove from group"
                     className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors"
                   >
                     <Trash2 size={14} />
@@ -205,19 +222,21 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
           <Input
             label="Group Name"
             value={editForm.name}
+            error={editErrors.name}
             onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
           />
           <Textarea
             label="Description"
             rows={2}
             value={editForm.description}
+            error={editErrors.description}
             onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
           />
           <div className="flex gap-3">
             <Button variant="secondary" fullWidth onClick={() => setShowEditModal(false)}>
               Cancel
             </Button>
-            <Button fullWidth onClick={() => updateMutation.mutate()} loading={updateMutation.isPending}>
+            <Button fullWidth onClick={handleSaveEdit} loading={updateMutation.isPending}>
               Save Changes
             </Button>
           </div>

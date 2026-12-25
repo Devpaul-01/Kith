@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { groupService } from '@/services/group.service';
 import { memberService } from '@/services/member.service';
@@ -14,14 +13,9 @@ import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import showToast from '@/lib/toast';
+import { userMessage } from '@/utils/errors';
+import { groupFormSchema, type GroupForm } from './groupForm';
 import type { WorkspaceMember } from '@/types/models';
-
-const createGroupSchema = z.object({
-  name: z.string().min(1, 'Group name is required'),
-  description: z.string().optional(),
-});
-
-type CreateGroupForm = z.infer<typeof createGroupSchema>;
 
 interface CreateGroupModalProps {
   open: boolean;
@@ -33,8 +27,8 @@ export function CreateGroupModal({ open, onClose, workspaceId }: CreateGroupModa
   const qc = useQueryClient();
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateGroupForm>({
-    resolver: zodResolver(createGroupSchema),
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<GroupForm>({
+    resolver: zodResolver(groupFormSchema),
   });
 
   const { data: membersData, isLoading: membersLoading } = useQuery({
@@ -46,7 +40,7 @@ export function CreateGroupModal({ open, onClose, workspaceId }: CreateGroupModa
   const members: WorkspaceMember[] = (membersData as { members?: WorkspaceMember[] })?.members ?? [];
 
   const createMutation = useMutation({
-    mutationFn: (data: CreateGroupForm) =>
+    mutationFn: (data: GroupForm) =>
       groupService.create(workspaceId, {
         name: data.name,
         description: data.description,
@@ -59,7 +53,7 @@ export function CreateGroupModal({ open, onClose, workspaceId }: CreateGroupModa
       setSelectedMemberIds([]);
       onClose();
     },
-    onError: () => showToast.error('Failed to create group'),
+    onError: (error) => showToast.error(userMessage(error, 'Failed to create group')),
   });
 
   const toggleMember = (memberId: string) => {
@@ -68,7 +62,7 @@ export function CreateGroupModal({ open, onClose, workspaceId }: CreateGroupModa
     );
   };
 
-  const onSubmit = (data: CreateGroupForm) => {
+  const onSubmit = (data: GroupForm) => {
     createMutation.mutate(data);
   };
 

@@ -1,16 +1,41 @@
 // src/services/group.service.js
 //
-// Behavior unchanged, including the batch-validate-then-batch-upsert
-// pattern used for member additions.
+// The service-role client bypasses RLS, so every function here is what keeps a
+// group inside its workspace. Never look a group up by id alone.
+//
+// Multi-row writes go through database functions (migrations/001_schema.sql) so
+// they succeed or fail as a whole.
 
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError } = require('../utils/errors');
 const audit = require('./audit.service');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
-const logger = require('../utils/logger');
+
+// "No description" is stored one way: NULL.
+const blankToNull = (text) => (typeof text === 'string' && !text.trim() ? null : text);
+
+// !inner drops the group_members row itself when its member is filtered out.
+const MEMBER_EMBED = 'workspace_members!group_members_workspace_member_id_fkey!inner';
+
+// Removing someone from a workspace keeps their group_members rows (history), so
+// every read has to leave them out.
+function onlyLiveMembers(query, workspaceId) {
+  return query
+    .eq('group_members.workspace_members.workspace_id', workspaceId)
+    .is('group_members.workspace_members.deleted_at', null);
+}
+
+async function assertGroupInWorkspace(workspaceId, groupId, columns = 'id') {
+  const { data, error } = await supabaseAdmin
+    .from('groups').select(columns).eq('id', groupId).eq('workspace_id', workspaceId).maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new NotFoundError('Group not found');
+  return data;
+}
 
 async function listGroups({ workspaceId }) {
-  const { data: groups, error } = await supabaseAdmin
+  const query = supabaseAdmin
     .from('groups')
     .select(`
       id, 
@@ -19,7 +44,7 @@ async function listGroups({ workspaceId }) {
       created_at,
       group_members!group_members_group_id_fkey (
         id,
-        workspace_members!group_members_workspace_member_id_fkey (
+        ${MEMBER_EMBED} (
           id,
           display_name,
           role,
@@ -27,7 +52,9 @@ async function listGroups({ workspaceId }) {
         )
       )
     `)
-    .eq('workspace_id', workspaceId)
+    .eq('workspace_id', workspaceId);
+
+  const { data: groups, error } = await onlyLiveMembers(query, workspaceId)
     .order('name', { ascending: true });
 
   if (error) throw new Error(error.message);
@@ -41,44 +68,24 @@ async function listGroups({ workspaceId }) {
 }
 
 async function createGroup({ workspaceId, name, description, memberIds = [], actorMemberId, actorCtx }) {
-  const { data: group, error } = await supabaseAdmin
-    .from('groups')
-    .insert({ workspace_id: workspaceId, name, description: description || null, created_by: actorMemberId })
-    .select()
-    .single();
+  const { data, error } = await supabaseAdmin.rpc('create_group_with_members', {
+    p_workspace_id: workspaceId,
+    p_name:         name,
+    p_description:  blankToNull(description) ?? null,
+    p_created_by:   actorMemberId,
+    p_member_ids:   memberIds,
+  });
 
   if (error) throw new Error(error.message);
+  const { group, added_count: addedCount } = data;
 
-  if (memberIds.length) {
-    const { data: validMembers } = await supabaseAdmin
-      .from('workspace_members')
-      .select('id')
-      .eq('workspace_id', workspaceId)
-      .in('id', memberIds)
-      .is('deleted_at', null);
-
-    const validMemberIds = new Set((validMembers || []).map((m) => m.id));
-    const rows = memberIds
-      .filter((id) => validMemberIds.has(id))
-      .map((id) => ({ group_id: group.id, workspace_member_id: id, added_by: actorMemberId }));
-
-    if (rows.length) {
-      const { error: gmErr } = await supabaseAdmin
-        .from('group_members')
-        .upsert(rows, { onConflict: 'group_id,workspace_member_id', ignoreDuplicates: true });
-      if (gmErr) {
-        logger.error('Failed to add initial members to new group', { groupId: group.id, error: gmErr.message });
-      }
-    }
-  }
-
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_CREATED, targetType: 'group', targetId: group.id, metadata: { name: group.name, initial_member_count: memberIds.length } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_CREATED, targetType: 'group', targetId: group.id, metadata: { name: group.name, initial_member_count: addedCount } });
 
   return group;
 }
 
 async function getGroup({ workspaceId, groupId }) {
-  const { data: group, error } = await supabaseAdmin
+  const query = supabaseAdmin
     .from('groups')
     .select(`
       *,
@@ -86,7 +93,7 @@ async function getGroup({ workspaceId, groupId }) {
         id,
         added_at,
         added_by,
-        workspace_members!group_members_workspace_member_id_fkey (
+        ${MEMBER_EMBED} (
           id,
           display_name,
           role,
@@ -97,8 +104,9 @@ async function getGroup({ workspaceId, groupId }) {
       )
     `)
     .eq('id', groupId)
-    .eq('workspace_id', workspaceId)
-    .maybeSingle();
+    .eq('workspace_id', workspaceId);
+
+  const { data: group, error } = await onlyLiveMembers(query, workspaceId).maybeSingle();
 
   if (error) throw new Error(error.message);
   if (!group) throw new NotFoundError('Group not found');
@@ -126,11 +134,11 @@ async function getGroup({ workspaceId, groupId }) {
 async function updateGroup({ workspaceId, groupId, data, actorCtx }) {
   const updates = {};
   if (data.name        !== undefined) updates.name        = data.name;
-  if (data.description !== undefined) updates.description = data.description;
+  if (data.description !== undefined) updates.description = blankToNull(data.description);
 
+  // Nothing to change: still only answer for a group of this workspace.
   if (!Object.keys(updates).length) {
-    const { data: g } = await supabaseAdmin.from('groups').select('*').eq('id', groupId).single();
-    return g;
+    return assertGroupInWorkspace(workspaceId, groupId, '*');
   }
 
   updates.updated_at = new Date().toISOString();
@@ -147,47 +155,32 @@ async function updateGroup({ workspaceId, groupId, data, actorCtx }) {
 }
 
 async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId, actorCtx }) {
-  const { data: groupCheck } = await supabaseAdmin.from('groups').select('id').eq('id', groupId).eq('workspace_id', workspaceId).maybeSingle();
-  if (!groupCheck) throw new NotFoundError('Group not found');
+  const { data, error } = await supabaseAdmin.rpc('add_group_members_atomic', {
+    p_workspace_id: workspaceId,
+    p_group_id:     groupId,
+    p_member_ids:   memberIds,
+    p_added_by:     actorMemberId,
+  });
 
-  const { data: validMembers } = await supabaseAdmin
-    .from('workspace_members')
-    .select('id')
-    .eq('workspace_id', workspaceId)
-    .in('id', memberIds)
-    .is('deleted_at', null);
-
-  const validMemberIds = new Set((validMembers || []).map((m) => m.id));
-  const validIds        = memberIds.filter((id) => validMemberIds.has(id));
-  const skippedInvalid   = memberIds.length - validIds.length;
-
-  let added = 0, alreadyInGroup = 0;
-
-  if (validIds.length) {
-    const rows = validIds.map((id) => ({ group_id: groupId, workspace_member_id: id, added_by: actorMemberId }));
-
-    const { data: inserted, error } = await supabaseAdmin
-      .from('group_members')
-      .upsert(rows, { ignoreDuplicates: true, onConflict: 'group_id,workspace_member_id' })
-      .select('id');
-
-    if (error) throw new Error(error.message);
-
-    added          = (inserted || []).length;
-    alreadyInGroup = validIds.length - added;
-  }
+  if (error) throw new Error(error.message);
+  if (data.status === 'not_found') throw new NotFoundError('Group not found');
+  const { added_count: added, invalid_count: invalid } = data;
 
   if (added > 0) {
     await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBERS_ADDED, targetType: 'group', targetId: groupId, metadata: { added_count: added } });
   }
 
-  // Preserves the original response contract: `already_in_group` covers
-  // any member_id that wasn't newly added, whether because it was
-  // invalid or because it was already in the group.
-  return { added_count: added, already_in_group: alreadyInGroup + skippedInvalid };
+  // Existing response contract: `already_in_group` covers every requested id that
+  // was not newly added, unknown ids included. `invalid_count` says how many of
+  // those were not live members of this workspace.
+  return { added_count: added, already_in_group: memberIds.length - added, invalid_count: invalid };
 }
 
-async function removeGroupMember({ groupId, memberId, actorCtx }) {
+async function removeGroupMember({ workspaceId, groupId, memberId, actorCtx }) {
+  // group_members has no workspace column, so prove ownership of the group first.
+  // A group never changes workspace, so this cannot go stale before the delete.
+  await assertGroupInWorkspace(workspaceId, groupId);
+
   const { error, count } = await supabaseAdmin
     .from('group_members')
     .delete({ count: 'exact' })
@@ -201,11 +194,12 @@ async function removeGroupMember({ groupId, memberId, actorCtx }) {
 }
 
 async function deleteGroup({ workspaceId, groupId, actorCtx }) {
-  const { data, error } = await supabaseAdmin.from('groups').delete().eq('id', groupId).eq('workspace_id', workspaceId).select('id').maybeSingle();
+  // The deleted row is returned, so the name is the one that was actually removed.
+  const { data, error } = await supabaseAdmin.from('groups').delete().eq('id', groupId).eq('workspace_id', workspaceId).select('id, name').maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('Group not found');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_DELETED, targetType: 'group', targetId: groupId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_DELETED, targetType: 'group', targetId: groupId, metadata: { name: data.name } });
 }
 
 module.exports = { listGroups, createGroup, getGroup, updateGroup, addGroupMembers, removeGroupMember, deleteGroup };

@@ -70,8 +70,8 @@ async function addGroupMembers(req, res, next) {
 
 async function removeGroupMember(req, res, next) {
   try {
-    const { groupId, memberId } = req.params;
-    await groupService.removeGroupMember({ groupId, memberId, actorCtx: audit.fromReq(req) });
+    const { workspaceId, groupId, memberId } = req.params;
+    await groupService.removeGroupMember({ workspaceId, groupId, memberId, actorCtx: audit.fromReq(req) });
     noContent(res);
   } catch (err) { next(err); }
 }
