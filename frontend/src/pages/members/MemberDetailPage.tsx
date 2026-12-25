@@ -17,6 +17,9 @@ import { ProfileHistoryTab } from '@/components/members/ProfileHistoryTab';
 import { ContributionSummaryTab } from '@/components/members/ContributionSummaryTab';
 import { Pencil, Trash2, AlertTriangle } from 'lucide-react';
 import showToast from '@/lib/toast';
+import { formatDate } from '@/utils/date';
+import { isUsableAdmin } from '@/utils/member';
+import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import type { WorkspaceMember } from '@/types/models';
 
 type TabId = 'overview' | 'contributions' | 'history';
@@ -32,7 +35,7 @@ export default function MemberDetailPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: KEYS.member(workspaceId, id!),
     queryFn: () => memberService.get(workspaceId, id!),
     enabled: !!id,
@@ -41,29 +44,27 @@ export default function MemberDetailPage() {
   const { data: allMembersData } = useQuery({
     queryKey: KEYS.members(workspaceId),
     queryFn: () => memberService.list(workspaceId, {}),
-    enabled: isAdmin && showEditModal,
+    // Loaded up front: the last-admin warning depends on it, not only the edit form.
+    enabled: isAdmin,
   });
+
+  useLeaveIfWorkspaceGone(error, workspaceId);
 
   const member: WorkspaceMember | undefined = (data as { member?: WorkspaceMember })?.member;
   const admins = (allMembersData as { members?: WorkspaceMember[] })?.members?.filter(m => m.role === 'admin') ?? [];
   const isSelf = currentMember?.id === id;
-  const isLastAdmin = member?.role === 'admin' && admins.length === 1;
+  const isLastAdmin = !!member && isUsableAdmin(member) && admins.filter(isUsableAdmin).length === 1;
 
   const deleteMutation = useMutation({
-    mutationFn: (force?: boolean) => memberService.delete(workspaceId, id!, force),
+    mutationFn: () => memberService.delete(workspaceId, id!),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.members(workspaceId) });
       showToast.success('Member removed');
       navigate('/app/members');
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.error?.message || 'Failed to remove member';
-      if (message.includes('confirmed ledger entries')) {
-        showToast.error('Member has confirmed contributions. Use force delete?');
-        // Could show a confirmation dialog with force option
-      } else {
-        showToast.error(message);
-      }
+      showToast.error(error?.response?.data?.error?.message || 'Failed to remove member');
+      setShowDeleteConfirm(false);
     },
   });
 
@@ -72,14 +73,7 @@ export default function MemberDetailPage() {
       showToast.error('Cannot remove the last admin. Promote another member first.');
       return;
     }
-    deleteMutation.mutate(false);
-  };
-
-  const handleForceDelete = () => {
-    if (confirm('⚠️ This member has confirmed contributions. Deleting will permanently remove all data. This cannot be undone. Continue?')) {
-      deleteMutation.mutate(true);
-    }
-    setShowDeleteConfirm(false);
+    deleteMutation.mutate();
   };
 
   const tabs = [
@@ -89,7 +83,14 @@ export default function MemberDetailPage() {
   ];
 
   if (isLoading) return <div className="flex justify-center py-16"><Spinner size="lg" /></div>;
-  if (!member) return <div className="p-6 text-center text-text-secondary">Member not found.</div>;
+  if (!member) {
+    const notFound = !error || (error as { response?: { status?: number } }).response?.status === 404;
+    return (
+      <div className="p-6 text-center text-text-secondary">
+        {notFound ? 'Member not found.' : "Couldn't load this member. Check your connection and reload."}
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5">
@@ -126,9 +127,9 @@ export default function MemberDetailPage() {
               <Badge status={member.role} label={member.role} />
               {member.is_proxy && <Badge status="archived" label="Proxy" />}
               {!member.is_active && <Badge status="archived" label="Inactive" />}
-              {(member as any).relationship_to_head && (
+              {member.relationship_to_head && (
                 <span className="text-xs bg-surface-alt px-2 py-0.5 rounded-full text-text-secondary">
-                  {(member as any).relationship_to_head}
+                  {member.relationship_to_head}
                 </span>
               )}
             </div>
@@ -157,41 +158,44 @@ export default function MemberDetailPage() {
               <p className="text-text-secondary text-xs">Role</p>
               <p className="font-medium text-text-primary capitalize">{member.role}</p>
             </div>
-            {member.is_proxy && (member as any).proxy_managed_by && (
+            {member.is_proxy && member.proxy_managed_by && (
               <div>
                 <p className="text-text-secondary text-xs">Managed By</p>
                 <p className="font-medium text-text-primary">
-                  {admins.find(a => a.id === (member as any).proxy_managed_by)?.display_name || 'Unknown'}
+                  {member.proxy_manager?.display_name ?? 'Unknown'}
+                  {member.proxy_manager && member.proxy_manager.status !== 'active' && (
+                    <span className="text-text-secondary"> ({member.proxy_manager.status})</span>
+                  )}
                 </p>
               </div>
             )}
-            {(member as any).relationship_category && (
+            {member.relationship_category && (
               <div>
                 <p className="text-text-secondary text-xs">Relationship Category</p>
                 <p className="font-medium text-text-primary capitalize">
-                  {(member as any).relationship_category}
+                  {member.relationship_category}
                 </p>
               </div>
             )}
-            {(member as any).date_of_birth && (
+            {member.date_of_birth && (
               <div>
                 <p className="text-text-secondary text-xs">Date of Birth</p>
                 <p className="font-medium text-text-primary">
-                  {new Date((member as any).date_of_birth).toLocaleDateString()}
+                  {formatDate(member.date_of_birth)}
                 </p>
               </div>
             )}
             <div>
               <p className="text-text-secondary text-xs">Joined</p>
               <p className="font-medium text-text-primary">
-                {new Date(member.created_at).toLocaleDateString()}
+                {formatDate(member.joined_at ?? member.created_at)}
               </p>
             </div>
-            {(member as any).admin_notes && isAdmin && (
+            {member.admin_notes && isAdmin && (
               <div className="col-span-2">
                 <p className="text-text-secondary text-xs">Admin Notes</p>
                 <p className="text-sm text-text-secondary bg-surface-alt p-2 rounded-lg mt-1">
-                  {(member as any).admin_notes}
+                  {member.admin_notes}
                 </p>
               </div>
             )}

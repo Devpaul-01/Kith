@@ -11,7 +11,9 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { Select } from '@/components/ui/Select';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
+import { canManageProxies } from '@/utils/member';
 import { Search, Users, UserPlus, Filter, BarChart3 } from 'lucide-react';
 import { InviteModal } from './InviteModal';
 import { CreateMemberModal } from '@/components/members/CreateMemberModal';
@@ -47,9 +49,9 @@ export default function MemberListPage() {
     queryFn: () => memberService.list(workspaceId, {}),
     enabled: isAdmin && showCreateMember,
   });
-  const admins = (allMembersData as { members?: WorkspaceMember[] })?.members?.filter(m => m.role === 'admin') ?? [];
+  const admins = (allMembersData as { members?: WorkspaceMember[] })?.members?.filter(canManageProxies) ?? [];
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [...KEYS.members(workspaceId), { search: dSearch, role: roleFilter, proxy: proxyFilter }],
     queryFn: () => memberService.list(workspaceId, {
       search: dSearch || undefined,
@@ -57,6 +59,8 @@ export default function MemberListPage() {
       'filter[is_proxy]': proxyFilter || undefined,
     }),
   });
+
+  useLeaveIfWorkspaceGone(error, workspaceId);
 
   const members: WorkspaceMember[] = (data as { members?: WorkspaceMember[] })?.members ?? [];
   const meta = (data as { meta?: { total: number; admins_count: number; proxy_count: number; active_count: number } })?.meta;
@@ -148,7 +152,17 @@ export default function MemberListPage() {
         <div className="flex justify-center py-8"><Spinner /></div>
       )}
 
-      {!isLoading && members.length === 0 && (
+      {/* A failed request is not an empty workspace. */}
+      {isError && !data && (
+        <EmptyState
+          icon={<Users size={36} />}
+          title="Couldn't load members"
+          description="Check your connection and try again."
+          action={<Button size="sm" onClick={() => refetch()}>Try again</Button>}
+        />
+      )}
+
+      {!isLoading && !(isError && !data) && members.length === 0 && (
         <EmptyState
           icon={<Users size={36} />}
           title="No members found"
@@ -163,17 +177,17 @@ export default function MemberListPage() {
 
       <div className="space-y-2">
         {members.map(m => (
-          <div
+          <Link
             key={m.id}
-            onClick={() => nav(`/app/members/${m.id}`)}
-            className="bg-white border border-border rounded-xl p-4 flex items-center gap-3 cursor-pointer hover:border-primary transition-colors"
+            to={`/app/members/${m.id}`}
+            className="bg-white border border-border rounded-xl p-4 flex items-center gap-3 hover:border-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Avatar src={m.avatar_url} name={m.display_name} size="md" />
             <div className="flex-1 min-w-0">
               <p className="font-medium text-text-primary text-sm truncate">{m.display_name}</p>
               {m.email && <p className="text-xs text-text-secondary truncate">{m.email}</p>}
-              {(m as any).relationship_to_head && (
-                <p className="text-xs text-text-secondary mt-0.5">{(m as any).relationship_to_head}</p>
+              {m.relationship_to_head && (
+                <p className="text-xs text-text-secondary mt-0.5">{m.relationship_to_head}</p>
               )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -182,8 +196,9 @@ export default function MemberListPage() {
               )}
               <Badge status={m.role} label={m.role} />
               {m.is_proxy && <Badge status="archived" label="Proxy" />}
+              {!m.is_active && <Badge status="inactive" label="Inactive" />}
             </div>
-          </div>
+          </Link>
         ))}
       </div>
 

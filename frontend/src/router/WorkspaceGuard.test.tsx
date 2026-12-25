@@ -94,4 +94,14 @@ describe('WorkspaceGuard', () => {
     expect(screen.getByText('Workspace Content')).toBeInTheDocument();
     expect(setWorkspace).not.toHaveBeenCalled();
   });
+
+  it('leaves the workspace when the API says the user can no longer open it (F-18)', async () => {
+    const leaveLostWorkspace = vi.fn();
+    mockedUseWorkspaceStore.mockReturnValue({ activeWorkspaceId: 'ws-1', setWorkspace: vi.fn(), leaveLostWorkspace });
+    mockedGet.mockRejectedValue({ response: { status: 404, data: { error: { message: 'Workspace not found' } } } });
+
+    renderAt('/app/workspace/ws-1');
+
+    await waitFor(() => expect(leaveLostWorkspace).toHaveBeenCalledWith('ws-1'));
+  });
 });
