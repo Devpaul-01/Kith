@@ -8,7 +8,10 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/Button';
+import { formatDate } from '@/utils/date';
+import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import { BarChart3, Users } from 'lucide-react';
 
 const ENGAGEMENT_COLORS = {
@@ -22,11 +25,13 @@ export default function MemberEngagementPage() {
   const isAdmin = useIsAdmin();
   const navigate = useNavigate();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: KEYS.engagement(workspaceId),
     queryFn: () => memberService.getEngagement(workspaceId),
     enabled: isAdmin,
   });
+
+  useLeaveIfWorkspaceGone(error, workspaceId);
 
   const members: EngagementMember[] = (data as { members?: EngagementMember[] })?.members ?? [];
 
@@ -50,6 +55,17 @@ export default function MemberEngagementPage() {
       <div className="flex justify-center py-16">
         <Spinner size="lg" />
       </div>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <EmptyState
+        icon={<Users size={36} />}
+        title="Couldn't load engagement"
+        description="Check your connection and try again."
+        action={<Button size="sm" onClick={() => refetch()}>Try again</Button>}
+      />
     );
   }
 
@@ -116,7 +132,14 @@ export default function MemberEngagementPage() {
                     className="border-b border-border last:border-b-0 hover:bg-surface-alt cursor-pointer transition-colors"
                   >
                     <td className="px-4 py-3">
-                      <span className="font-medium text-text-primary">{member.display_name}</span>
+                      {/* The link is the keyboard route; the row click is a mouse convenience. */}
+                      <Link
+                        to={`/app/members/${member.member_id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-medium text-text-primary rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        {member.display_name}
+                      </Link>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`text-xs px-2 py-0.5 rounded-full ${ENGAGEMENT_COLORS[member.engagement_level]}`}>
@@ -124,7 +147,7 @@ export default function MemberEngagementPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-text-secondary">
-                      {member.last_activity ? new Date(member.last_activity).toLocaleDateString() : 'Never'}
+                      {member.last_activity ? formatDate(member.last_activity) : 'Never'}
                     </td>
                     <td className="px-4 py-3 text-text-primary">
                       {member.confirmed_contributions_count}

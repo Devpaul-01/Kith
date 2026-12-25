@@ -50,7 +50,8 @@ api.interceptors.response.use(
   (res) => {
     devLog('[API]', { url: target(res.config), status: res.status });
     if (res.data?.data !== undefined) {
-      return { ...res, data: { ...res.data.data, meta: res.data.meta } };
+      // Some endpoints send `meta` beside `data`, others inside it (member and event lists).
+      return { ...res, data: { ...res.data.data, meta: res.data.meta ?? res.data.data?.meta } };
     }
     return res;
   },

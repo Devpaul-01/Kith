@@ -22,6 +22,12 @@ const FIELD_NAME_MAP: Record<string, string> = {
   admin_notes: 'Admin Notes',
 };
 
+// Dates of birth are calendar days; show them like the rest of the profile does.
+const showValue = (field: string, value: string | null) => {
+  if (!value) return '—';
+  return field === 'date_of_birth' ? formatDate(value) : value;
+};
+
 export function ProfileHistoryTab({ workspaceId, memberId }: ProfileHistoryTabProps) {
   const { data, isLoading } = useQuery({
     queryKey: KEYS.profileHistory(workspaceId, memberId),
@@ -62,11 +68,11 @@ export function ProfileHistoryTab({ workspaceId, memberId }: ProfileHistoryTabPr
           <div className="mt-1 grid grid-cols-2 gap-2 text-xs">
             <div>
               <span className="text-text-secondary">Old value:</span>
-              <p className="text-text-primary break-words">{entry.old_value || '—'}</p>
+              <p className="text-text-primary break-words">{showValue(entry.field_name, entry.old_value)}</p>
             </div>
             <div>
               <span className="text-text-secondary">New value:</span>
-              <p className="text-text-primary break-words">{entry.new_value || '—'}</p>
+              <p className="text-text-primary break-words">{showValue(entry.field_name, entry.new_value)}</p>
             </div>
           </div>
         </div>

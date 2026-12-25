@@ -68,4 +68,10 @@ describe('api client behaviour is unchanged', () => {
     expect(seenAuth).toBe('Bearer Bearer-token-abc');
     expect(res.data).toEqual({ id: 'x', meta: { page: 1 } });
   });
+
+  it('keeps a meta that the endpoint nests inside data (audit F-16)', async () => {
+    respondWith(200, { data: { members: [], meta: { total: 3 } } });
+    const res = await api.get('/v1/workspaces/ws-1/members');
+    expect(res.data).toEqual({ members: [], meta: { total: 3 } });
+  });
 });

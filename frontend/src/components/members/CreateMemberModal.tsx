@@ -1,5 +1,4 @@
 // components/members/CreateMemberModal.tsx
-import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -12,6 +11,8 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import showToast from '@/lib/toast';
+import { canManageProxies, dateOfBirthField, MIN_DATE_OF_BIRTH, todayDate } from '@/utils/member';
+import type { WorkspaceMember } from '@/types/models';
 
 const createMemberSchema = z.object({
   display_name: z.string().min(2, 'Display name is required').max(80),
@@ -20,7 +21,7 @@ const createMemberSchema = z.object({
   proxy_managed_by: z.string().optional().nullable(),
   relationship_to_head: z.string().max(100).optional().nullable(),
   relationship_category: z.enum(['blood', 'marriage', 'in_law', 'friend', 'other']).optional().default('other'),
-  date_of_birth: z.string().optional().nullable(),
+  date_of_birth: dateOfBirthField,
   admin_notes: z.string().max(1000).optional().nullable(),
 });
 
@@ -43,12 +44,11 @@ interface CreateMemberModalProps {
   open: boolean;
   onClose: () => void;
   workspaceId: string;
-  admins?: Array<{ id: string; display_name: string }>;
+  admins?: WorkspaceMember[];
 }
 
 export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: CreateMemberModalProps) {
   const qc = useQueryClient();
-  const [isProxy, setIsProxy] = useState(false);
 
   const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<CreateMemberForm>({
     resolver: zodResolver(createMemberSchema),
@@ -67,7 +67,6 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
       qc.invalidateQueries({ queryKey: KEYS.members(workspaceId) });
       showToast.success('Member added successfully');
       reset();
-      setIsProxy(false);
       onClose();
     },
     onError: (error: any) => {
@@ -79,13 +78,14 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
   const onSubmit = (data: CreateMemberForm) => {
     createMutation.mutate({
       ...data,
+      role: data.is_proxy ? 'member' : data.role,
       proxy_managed_by: data.is_proxy ? data.proxy_managed_by || null : null,
+      date_of_birth: data.date_of_birth || null,
     });
   };
 
   const handleClose = () => {
     reset();
-    setIsProxy(false);
     onClose();
   };
 
@@ -104,6 +104,8 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
             label="Role"
             options={ROLES}
             error={errors.role?.message}
+            hint={watchedIsProxy ? 'Proxy members have no login, so they cannot be admins.' : undefined}
+            disabled={watchedIsProxy}
             {...register('role')}
           />
 
@@ -113,7 +115,10 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
               type="checkbox"
               className="w-4 h-4 accent-primary"
               checked={watchedIsProxy}
-              onChange={(e) => setValue('is_proxy', e.target.checked)}
+              onChange={(e) => {
+                setValue('is_proxy', e.target.checked);
+                if (e.target.checked) setValue('role', 'member');
+              }}
             />
             <span className="text-sm text-text-primary">This is a proxy member (managed by an admin)</span>
           </label>
@@ -122,7 +127,7 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
           {watchedIsProxy && (
             <Select
               label="Managed By (Admin)"
-              options={admins.map(a => ({ value: a.id, label: a.display_name }))}
+              options={admins.filter(canManageProxies).map(a => ({ value: a.id, label: a.display_name }))}
               placeholder="Select an admin"
               error={errors.proxy_managed_by?.message}
               {...register('proxy_managed_by')}
@@ -146,6 +151,9 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
           <Input
             label="Date of Birth"
             type="date"
+            min={MIN_DATE_OF_BIRTH}
+            max={todayDate()}
+            error={errors.date_of_birth?.message}
             {...register('date_of_birth')}
           />
 
