@@ -46,6 +46,7 @@ async function addParticipantsFromGroup(req, res, next) {
       moneyEnabled: data.money_enabled,
       tasksEnabled: data.tasks_enabled,
       actorMemberId: req.member.id,
+      actorCtx: audit.fromReq(req),
     });
 
     success(res, result);

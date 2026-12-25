@@ -431,6 +431,12 @@ of members, used to bulk-add participants to a container
 | POST | `/groups/{id}/members` | Admin | Add members |
 | DELETE | `/groups/{id}/members/{memberId}` | Admin | Remove a member (idempotent) |
 
+Members removed from the workspace are not listed or counted. `member_ids`
+takes at most 500 ids per request. Creating a group and adding members are each
+all-or-nothing. Adding returns `added_count`, `already_in_group` (every
+requested id not newly added, unknown ids included) and `invalid_count` (the
+ids among those that are not live members of the workspace).
+
 ---
 
 ### Containers

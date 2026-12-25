@@ -3832,8 +3832,8 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
-        description: { type: string, maxLength: 300 }
-        member_ids: { type: array, items: { type: string, format: uuid }, default: [] }
+        description: { type: string, maxLength: 300, nullable: true }
+        member_ids: { type: array, items: { type: string, format: uuid }, default: [], maxItems: 500 }
     UpdateGroupRequest:
       type: object
       properties:
@@ -3843,7 +3843,7 @@ components:
       type: object
       required: [member_ids]
       properties:
-        member_ids: { type: array, items: { type: string, format: uuid }, minItems: 1 }
+        member_ids: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 500 }
 
     # ── Container request bodies ──────────────────────────────────
     CreateContainerRequest:
@@ -4467,7 +4467,8 @@ components:
       type: object
       properties:
         added_count: { type: integer }
-        already_in_group: { type: integer }
+        already_in_group: { type: integer, description: "Requested ids not newly added, unknown ids included" }
+        invalid_count: { type: integer, description: "Requested ids that are not live members of this workspace" }
     ListMembersMeta:
       type: object
       properties:
