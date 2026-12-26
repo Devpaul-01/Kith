@@ -4,11 +4,12 @@
 **Branch:** `feat/agent-improvements`
 **Base:** `feat/ai-agent` (`1667f8d`), as instructed, not `main`
 **Reviewed commit:** `f0e105240b8e685d6875985459514960684b9ae1` (29 commits, 143 files)
-**Verdict:** **CHANGES REQUIRED** for the PR head. With the review commit on top: **APPROVED WITH CONDITIONS**.
+**Review fixes:** `aefaea8`, now on the PR branch
+**Verdict:** **APPROVED WITH CONDITIONS** (the reviewed head `f0e1052` alone required changes).
 
 ## 1. Summary
 
-The PR head should not merge as it is. Two defects break saved assistant conversations, which is the path the app's chat uses, and both passed the PR's 11,786 unit tests:
+The reviewed head was not safe to merge. Two defects break saved assistant conversations, which is the path the app's chat uses, and both passed the PR's 11,786 unit tests:
 
 - A turn that hits the 16-call read limit is lost with an error.
 - A write request the model had to retry makes the conversation permanently unusable.
@@ -90,13 +91,11 @@ The 5 integration failures:
 
 ## 6. Remaining blockers
 
-For the PR head: issues 1 to 3, until the review commit is on `feat/agent-improvements`. After that, none in the code.
+None in the code. Issues 1 to 3 blocked `f0e1052` and are fixed in `aefaea8`.
 
 ## 7. Final verdict
 
-**CHANGES REQUIRED** (PR head `f0e1052`).
-
-Once the review commit is applied it is safe to merge into `feat/ai-agent`, provided these are handled before deploying:
+**APPROVED WITH CONDITIONS.** Safe to merge into `feat/ai-agent`. Handle these before deploying:
 
 1. Set `GEMINI_API_KEY` and `GEMINI_MODEL`. Groq and Mistral settings are now ignored.
 2. Run the new `CREATE INDEX IF NOT EXISTS idx_agent_conversations_last_message` statement on its own. The schema file as a whole cannot be re-run (true on the base too).
