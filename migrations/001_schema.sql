@@ -1724,7 +1724,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_containers_one_live_conversion
 --  see the containers table definition above.)
 
 -- =====================================================================
--- Members integrity (same objects as 002_members_integrity.sql)
+-- Members integrity (same objects as 006_members_integrity.sql)
 -- =====================================================================
 
 -- F-06 / F-08: a live workspace keeps at least one admin who can actually sign in

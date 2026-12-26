@@ -6,7 +6,7 @@ All 21 confirmed findings are **FIXED**, each with a regression test that was ru
 
 - **P0 (F-01, F-02):** both cross-workspace leaks are closed and tested.
 - **P1 (F-03 to F-06):** fixed. F-06 is enforced by a database trigger, tested with concurrent requests.
-- **Deploy order:** apply `migrations/002_members_integrity.sql` to the existing database **and then `migrations/003_members_decisions.sql`, **before** deploying this code. `PATCH member` calls a function 002 creates.
+- **Deploy order:** apply `migrations/006_members_integrity.sql` to the existing database **and then `migrations/007_members_decisions.sql`, **before** deploying this code. `PATCH member` calls a function 006 creates.
 - **Not verified:** nothing was run against hosted Supabase. All results are from local stacks.
 
 ## Branch and commits
@@ -91,20 +91,22 @@ Not built: linking an invite to an existing login-less record. It is a new featu
 
 ## Migration
 
-`migrations/002_members_integrity.sql` (idempotent, one transaction; also folded into `001_schema.sql`):
+_These files were numbered 002 and 003 until the branch was brought up to date with `main`, which had taken those numbers._
+
+`migrations/006_members_integrity.sql` (idempotent, one transaction; also folded into `001_schema.sql`):
 
 - **Data change:** proxy rows with role `admin` become `member`.
 - Adds CHECK `workspace_members_proxy_not_admin`, trigger `trg_members_keep_admin` (error `KTH01`) and function `update_member_with_history` (service role only).
 - The file header has queries to find workspaces that already have no usable admin, and cross-workspace proxy managers. Run them; the migration does not repair these.
 
-Verified locally: fresh `001` applies; the old schema with dirty data plus `002` applied twice; the two resulting schemas dump identically, including grants.
+Verified locally: fresh `001` applies; the old schema with dirty data plus `006` applied twice; the two resulting schemas dump identically, including grants.
 
-`migrations/003_members_decisions.sql` (idempotent, one transaction; run after 002; also folded into `001_schema.sql`):
+`migrations/007_members_decisions.sql` (idempotent, one transaction; run after 006; also folded into `001_schema.sql`):
 
 - **Data changes:** login-less members that are not proxies become proxies with role `member`; proxies without a working manager get the longest-standing admin.
 - Adds function `release_member_access` and trigger `trg_members_release_access` (manager handover, invite cancellation).
 
-Verified locally: old `001` with dirty data, then `002`, `003`, `002`, `003`, dumps the same schema as a fresh `001`.
+Verified locally: old `001` with dirty data, then `006`, `007`, `006`, `007`, dumps the same schema as a fresh `001`.
 
 ## Commands and results
 
