@@ -157,7 +157,8 @@ function table() {
   const entryPayload = (entry) => ({ container_id: entry.container_id, entry_id: entry.id });
   const disputePayload = (dispute) => ({ dispute_id: dispute.id });
 
-  const containerSearch = ({ context, query }) => search.findContainers({ ...caller(context), query });
+  // Containers are searched across the workspace; this search rejects the caller fields the others need.
+  const containerSearch = ({ context, query }) => search.findContainers({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
   const groupSearch = ({ context, query }) => search.findGroups({ workspaceId: context.workspace.id, query, limit: CANDIDATE_LIMIT });
   // The open and upcoming cycles of the matching recurring pools (a pause or override only applies to those).
   const cycleSearch = async ({ context, query }) => {
@@ -336,7 +337,7 @@ function table() {
       select: (context, container, ids) => selectParticipantBatch({ context, containerId: container.id, memberIds: ids }),
       payload: (container, ids) => ({ container_id: container.id, member_ids: ids }), describe: describeGroupMembers },
     create_ledger_entry: { tool: tool('create_ledger_entry'), field: 'selected_container_id', key: 'ledgerSelection', autoBind: true,
-      search: ({ context, query }) => search.findContainers({ ...caller(context), query }),
+      search: containerSearch,
       select: (context, c) => selectLedgerContainer({ context, containerId: c.id }), payload: (c) => c.id, describe: describeContainer },
   };
 }
