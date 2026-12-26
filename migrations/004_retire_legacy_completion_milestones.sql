@@ -1,4 +1,4 @@
--- 003: one-time cleanup of milestones that event completion used to auto-create
+-- 004: one-time cleanup of milestones that event completion used to auto-create
 -- (audit TL-12). The timeline no longer hides them at read time, so until this runs
 -- they appear next to their completed event.
 --

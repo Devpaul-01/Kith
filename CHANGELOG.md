@@ -13,8 +13,8 @@ does not follow a dated release cadence.
   signed URLs, and simultaneous uploads are all kept.
 - The timeline pages through equal dates without loss, keeps archived completed
   events, and shows load errors instead of an empty history.
-- **Deploying:** run `migrations/002_append_milestone_photo.sql` before the new
-  code, then optionally `003_retire_legacy_completion_milestones.sql` once.
+- **Deploying:** run `migrations/003_append_milestone_photo.sql` before the new
+  code, then optionally `004_retire_legacy_completion_milestones.sql` once.
 
 ## Security
 

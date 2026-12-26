@@ -1671,7 +1671,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_containers_one_live_conversion
 -- (EP-19, former migration 009: containers.public_show_names now defaults to false,
 --  see the containers table definition above.)
 
--- ── Atomic milestone photo append (same as migration 002) ─────────────────────
+-- ── Atomic milestone photo append (same as migration 003) ─────────────────────
 CREATE OR REPLACE FUNCTION public.append_milestone_photo(
   p_workspace_id uuid,
   p_milestone_id uuid,

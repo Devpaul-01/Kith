@@ -1,4 +1,4 @@
--- 002: atomic milestone photo append (audit TL-08, TL-14).
+-- 003: atomic milestone photo append (audit TL-08, TL-14).
 --
 -- Apply to existing databases BEFORE deploying the code that calls it. Safe to run
 -- more than once. Changes no rows. Fresh databases already get this from 001.

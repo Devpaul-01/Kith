@@ -228,7 +228,7 @@ describe('Timeline audit regressions', () => {
     expect(ids.sort()).toEqual([c.id, m.id].sort());
   });
 
-  it('TL-12: migration 003 retires only the fingerprint the old code wrote, and is repeatable', async () => {
+  it('TL-12: migration 004 retires only the fingerprint the old code wrote, and is repeatable', async () => {
     const { Client } = require('pg');
     const t = await tenant();
     const at = new Date().toISOString();
@@ -241,7 +241,7 @@ describe('Timeline audit regressions', () => {
 
     const client = new Client({ connectionString: process.env.TEST_DATABASE_URL });
     await client.connect();
-    const sql = fs.readFileSync(path.join(__dirname, '../../../../migrations/003_retire_legacy_completion_milestones.sql'), 'utf8');
+    const sql = fs.readFileSync(path.join(__dirname, '../../../../migrations/004_retire_legacy_completion_milestones.sql'), 'utf8');
     try { await client.query(sql); await client.query(sql); } finally { await client.end(); }
 
     expect((await row(legacy.id)).deleted_at).not.toBeNull();

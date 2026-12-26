@@ -4,7 +4,7 @@
 
 All 20 confirmed findings are fixed and covered by regression tests. One part of the work cannot be closed from the repository: **whether the live storage bucket is private is unverified (SE-1)**, and there is a code-level reason to think it may be public. Check that before relying on milestone photo privacy.
 
-Before deploying: run `migrations/002_append_milestone_photo.sql` on the existing database **first**; photo confirmation fails without it.
+Before deploying: run `migrations/003_append_milestone_photo.sql` on the existing database **first**; photo confirmation fails without it.
 
 ## 2. Starting point
 
@@ -31,7 +31,7 @@ Before deploying: run `migrations/002_append_milestone_photo.sql` on the existin
 | TL-09 | P3 | FIXED | No trim | `.trim()` on server and both forms | API, component |
 | TL-10 | P3 | FIXED | Prefix check only | Path must be prefix plus one safe file name with extension; image MIME types only | Unit, API |
 | TL-11 | P3 | FIXED | No existence check | Scoped lookup before issuing | Unit, API |
-| TL-12 | P3 | FIXED | Read-time title and date de-duplication | Heuristic removed; optional one-time soft-delete migration 003 | API, including running 003 twice |
+| TL-12 | P3 | FIXED | Read-time title and date de-duplication | Heuristic removed; optional one-time soft-delete migration 004 | API, including running 004 twice |
 | TL-14 | P3 | FIXED | No duplicate check | Rejected inside the atomic append; 409 | API, sequential and concurrent |
 | TL-19 | P3 | FIXED | Form state initialised once | Refilled on each open | Component, E2E |
 | TL-23 | P3 | FIXED | Generic toasts; 404 ignored | Shared `userMessage`; 404 closes dialogs and refetches | Component, E2E |
@@ -70,8 +70,8 @@ Not run locally: the existing `e2e/`, `e2e-audit/` (other features) and `e2e-pwa
 
 ## 9. Database migrations and permissions
 
-- `002_append_milestone_photo.sql` (also folded into `001_schema.sql`): a `SECURITY INVOKER` function; execute revoked from `PUBLIC`, `anon`, `authenticated` and granted to `service_role`. Workspace and soft-delete conditions are inside the `UPDATE`. No rows change. Rollback: revert the app, then drop the function.
-- `003_retire_legacy_completion_milestones.sql` (optional, once): soft-deletes only rows matching every trait the old completion code wrote, and records each id in `audit_log`. Preview the `SELECT` first; the rollback statement is in the file. Until it runs, legacy rows appear next to their completed event.
+- `003_append_milestone_photo.sql` (also folded into `001_schema.sql`): a `SECURITY INVOKER` function; execute revoked from `PUBLIC`, `anon`, `authenticated` and granted to `service_role`. Workspace and soft-delete conditions are inside the `UPDATE`. No rows change. Rollback: revert the app, then drop the function.
+- `004_retire_legacy_completion_milestones.sql` (optional, once): soft-deletes only rows matching every trait the old completion code wrote, and records each id in `audit_log`. Preview the `SELECT` first; the rollback statement is in the file. Until it runs, legacy rows appear next to their completed event.
 - Both were applied to a fresh local database. Neither was run against any hosted database.
 
 ### Data already affected (not auto-corrected)
