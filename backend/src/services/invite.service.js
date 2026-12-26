@@ -155,7 +155,10 @@ async function acceptInvite({ token, userId, actorCtx }) {
     ...(rejoining && { metadata: { rejoined: true } }),
   });
 
-  return { workspace, member };
+  // A returning member's row still carries what admins noted about them.
+  const { admin_notes, ...joined } = member;
+
+  return { workspace, member: joined };
 }
 
 async function listInvites({ workspaceId }) {
