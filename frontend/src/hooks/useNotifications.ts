@@ -46,11 +46,12 @@ export function useMarkRead(){
     // Lives here, not in a mutate() callback: those are dropped when the calling item unmounts
     // (the drawer closes on tap), which would make a failure silent again.
     onError:()=>showToast.error("Couldn't mark this notification as read. Please try again."),
-    onSuccess:()=>{
-      // Invalidate the workspace this mutation was made for (captured at render), not whichever
-      // workspace is active by the time the response arrives.
-      qc.invalidateQueries({queryKey:KEYS.notifications(workspaceId)});
-      qc.invalidateQueries({queryKey:KEYS.notificationCount(workspaceId)});
+    // React Query runs the LATEST render's callbacks for an in-flight mutation, so the workspace
+    // has to be captured when the mutation starts, not read from the closure when it ends.
+    onMutate:()=>({workspaceId}),
+    onSuccess:(_data,_id,ctx)=>{
+      qc.invalidateQueries({queryKey:KEYS.notifications(ctx.workspaceId)});
+      qc.invalidateQueries({queryKey:KEYS.notificationCount(ctx.workspaceId)});
     },
   });
 }
@@ -60,9 +61,10 @@ export function useMarkAllRead(){
   const{workspaceId}=useWorkspace();
   return useMutation({
     mutationFn:()=>notificationService.markAllRead(workspaceId||undefined),
-    onSuccess:()=>{
-      qc.invalidateQueries({queryKey:KEYS.notifications(workspaceId)});
-      qc.invalidateQueries({queryKey:KEYS.notificationCount(workspaceId)});
+    onMutate:()=>({workspaceId}),
+    onSuccess:(_data,_vars,ctx)=>{
+      qc.invalidateQueries({queryKey:KEYS.notifications(ctx.workspaceId)});
+      qc.invalidateQueries({queryKey:KEYS.notificationCount(ctx.workspaceId)});
     },
   });
 }

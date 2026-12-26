@@ -195,3 +195,23 @@ describe('useMarkRead (F-01)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 });
+
+describe('useMarkRead — workspace switched while the request is in flight', () => {
+  it('invalidates the workspace the read was made in, not the one now active', async () => {
+    let finish!: () => void;
+    svc.markRead.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { wrapper, qc } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useMarkRead(), { wrapper });
+
+    act(() => { result.current.mutate('n-1'); });
+    await waitFor(() => expect(svc.markRead).toHaveBeenCalled());
+    switchTo(WS_B);
+    await act(async () => { finish(); });
+
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(spy).toHaveBeenCalledWith({ queryKey: KEYS.notifications(WS_A) });
+    expect(spy).toHaveBeenCalledWith({ queryKey: KEYS.notificationCount(WS_A) });
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: KEYS.notifications(WS_B) });
+  });
+});
