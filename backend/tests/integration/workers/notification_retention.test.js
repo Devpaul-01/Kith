@@ -52,4 +52,33 @@ describe('notification retention — real database', () => {
     expect(await runNotificationRetention({ retentionDays: null })).toEqual({ skipped: 'disabled', deleted: 0 });
     expect(await exists(id)).toBe(true);
   });
+
+  it('does not keep a notification alive for a delivery the outbox will never retry', async () => {
+    // The outbox only re-sends external channels with retry_count below the cap.
+    const stuckInApp = await add(200, [{ channel: 'in_app', status: 'pending' }]);
+    const exhausted  = await add(200, [{ channel: 'push', status: 'pending', retry_count: 9 }]);
+
+    await runNotificationRetention({ retentionDays: 90 });
+
+    expect(await exists(stuckInApp)).toBe(false);
+    expect(await exists(exhausted)).toBe(false);
+  });
+
+  it('reaches expired rows that sit behind a full batch of protected ones', async () => {
+    const blockers = Array.from({ length: 500 }, () =>
+      buildNotification({ recipient_id: member.id, workspace_id: ws.id, created_at: daysAgo(400) }));
+    const { error: nErr } = await supabaseAdmin.from('notifications').insert(blockers);
+    expect(nErr).toBeNull();
+    const { error: dErr } = await supabaseAdmin.from('notification_deliveries').insert(
+      blockers.map((n) => buildNotificationDelivery({ notification_id: n.id, channel: 'push', status: 'pending' })));
+    expect(dErr).toBeNull();
+    const behind = await add(200);
+
+    await runNotificationRetention({ retentionDays: 90 });
+
+    expect(await exists(behind)).toBe(false);
+    expect(await exists(blockers[0].id)).toBe(true);
+  });
+
 });
+

@@ -45,7 +45,7 @@ describe('notification retention', () => {
 
     const calls = db.getCalls();
     expect(calls.find((c) => c.method === 'lt' && c.args[0] === 'created_at').args[1]).toBe(new Date(now - 90 * 86400000).toISOString());
-    expect(calls.find((c) => c.method === 'limit').args[0]).toBe(500);
+    expect(calls.find((c) => c.method === 'range').args).toEqual([0, 99]);
     expect(calls.find((c) => c.method === 'order').args).toEqual(['created_at', { ascending: true }]);
   });
 
@@ -59,9 +59,10 @@ describe('notification retention', () => {
     const del = db.getCalls().filter((c) => c.method === 'in' && c.args[0] === 'id').pop();
     expect(del.args[1]).toEqual(['n1', 'n3']);
     expect(r).toMatchObject({ deleted: 2, retained: 1 });
-    const orFilter = db.getCalls().find((c) => c.method === 'or').args[0];
-    expect(orFilter).toContain('status.eq.pending');
-    expect(orFilter).toContain('status.eq.failed,retry_count.lt.9');
+    const calls = db.getCalls();
+    expect(calls.find((c) => c.method === 'in' && c.args[0] === 'status').args[1]).toEqual(['pending', 'failed']);
+    expect(calls.find((c) => c.method === 'neq').args).toEqual(['channel', 'in_app']);
+    expect(calls.find((c) => c.method === 'lt' && c.args[0] === 'retry_count').args[1]).toBe(9);
   });
 
   it('a page where everything is protected deletes nothing and stops (no infinite loop)', async () => {

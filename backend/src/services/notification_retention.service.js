@@ -21,8 +21,10 @@ const { MAX_DELIVERY_ATTEMPTS } = require('./notification_outbox.service');
 const logger = require('../utils/logger');
 
 const MIN_RETENTION_DAYS = 30;
-const BATCH_SIZE = 500;
-const MAX_BATCHES_PER_RUN = 20;
+// Ids travel in the request URL (`.in(...)`), so the batch is kept small: 500 uuids is ~18 KB
+// of query string, more than hosted API gateways can be relied on to accept.
+const BATCH_SIZE = 100;
+const MAX_BATCHES_PER_RUN = 100;
 
 /** @returns {number|null} retention in days, or null when retention is disabled/misconfigured */
 function getRetentionDays(env = process.env) {
@@ -49,18 +51,24 @@ async function runNotificationRetention({ retentionDays = getRetentionDays(), no
       .select('id')
       .lt('created_at', cutoff)
       .order('created_at', { ascending: true })
-      .limit(BATCH_SIZE);
+      .order('id', { ascending: true })
+      // Rows already kept stay at the front of the ordering (deleted ones vanish), so
+      // skipping past them reaches the expired rows behind a block of protected ones.
+      .range(retained, retained + BATCH_SIZE - 1);
     if (error) throw new Error(error.message);
     if (!candidates?.length) break;
 
     const ids = candidates.map((n) => n.id);
 
-    // Deliveries the outbox may still act on keep their notification alive.
+    // Deliveries the outbox may still act on keep their notification alive. Mirrors the
+    // outbox's own selection: external channels, pending/failed, attempts left.
     const { data: live, error: liveErr } = await supabaseAdmin
       .from('notification_deliveries')
       .select('notification_id')
       .in('notification_id', ids)
-      .or(`status.eq.pending,and(status.eq.failed,retry_count.lt.${MAX_DELIVERY_ATTEMPTS})`);
+      .in('status', ['pending', 'failed'])
+      .neq('channel', 'in_app')
+      .lt('retry_count', MAX_DELIVERY_ATTEMPTS);
     if (liveErr) throw new Error(liveErr.message);
 
     const protectedIds = new Set((live || []).map((d) => d.notification_id));
@@ -73,9 +81,7 @@ async function runNotificationRetention({ retentionDays = getRetentionDays(), no
       deleted += deletable.length;
     }
 
-    // Nothing left that we are allowed to delete in a full page of protected rows -> stop,
-    // otherwise we would re-read the same protected rows forever.
-    if (deletable.length === 0 || candidates.length < BATCH_SIZE) break;
+    if (candidates.length < BATCH_SIZE) break;
   }
 
   logger.info('Notification retention run complete', { retentionDays, deleted, retained });
