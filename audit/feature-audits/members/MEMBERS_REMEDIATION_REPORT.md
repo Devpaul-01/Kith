@@ -6,13 +6,13 @@ All 21 confirmed findings are **FIXED**, each with a regression test that was ru
 
 - **P0 (F-01, F-02):** both cross-workspace leaks are closed and tested.
 - **P1 (F-03 to F-06):** fixed. F-06 is enforced by a database trigger, tested with concurrent requests.
-- **Deploy order:** apply `migrations/002_members_integrity.sql` to the existing database **before** deploying this code. `PATCH member` calls a function the migration creates.
+- **Deploy order:** apply `migrations/002_members_integrity.sql` to the existing database **and then `migrations/003_members_decisions.sql`, **before** deploying this code. `PATCH member` calls a function 002 creates.
 - **Not verified:** nothing was run against hosted Supabase. All results are from local stacks.
 
 ## Branch and commits
 
 - Branch: `fix/members-audit-remediation`, from `main` at `01dc9fb` (audit baseline: `f919409`).
-- Code and tests end at `e42605d`; this report is committed on top. The pull request shows the final head.
+- The audit fixes end at `e42605d`. The product decisions (A-1 to A-6) were implemented in later commits. The pull request shows the final head.
 
 | Commit | Content |
 |---|---|
@@ -67,16 +67,20 @@ Test files: **API** = `backend/tests/integration/routes/member.audit.test.js` (r
 | S-5 currency comparison | NOT REPRODUCED | Every target write goes through `assertWorkspaceCurrency`, and the base currency locks once targets or entries exist. Only hand-edited or legacy rows could differ. No conversion was added. |
 | S-6 foreign participations | FIXED | API test with deliberately inconsistent legacy data fails without `!inner`. |
 
-## Product decisions (behaviour unchanged)
+## Product decisions
 
-| ID | Options | Impact | Recommendation |
-|---|---|---|---|
-| A-1 login-less non-proxy members | Keep; require proxy; require invite | They show as "inactive" and cannot be linked to an account later. They never count as admins. | Treat "no account" as proxy, and add a way to link an invite to an existing record. |
-| A-2 proxy managers | Keep optional; require and reassign | Proxies can have no manager, or a removed one (now labelled "removed"). | Require on create; ask for a replacement when removing a manager. |
-| A-3 removal semantics | Soft only; add restore; add ban | Anyone removed can rejoin with any unused invite link. | Revoke outstanding invites on removal, or add an explicit ban. |
-| A-4 audit trail | History tab only; also `audit_log` | Role changes and deactivation are missing from Activities. | Add them to `audit_log`. |
-| A-5 deactivated members, duplicate names | Explain; enforce unique names | Deactivated users now see the lost-access notice. Duplicate names are still allowed. | Keep duplicates; disambiguate in pickers. |
-| A-6 "paid" with no target | Keep; show "no target" | "Paid" with nothing paid misleads. | Add a `no_target` status. |
+The owner asked for the best option on each to be chosen and implemented.
+
+| ID | Decision | What changed |
+|---|---|---|
+| A-1 login-less members | Always a proxy | `POST member` creates a proxy and refuses role `admin`. A login-less member cannot be made admin or stop being a proxy (422). |
+| A-2 proxy managers | Required and reassigned | Defaults to the caller. When a manager is demoted, deactivated or removed, the longest-standing admin takes over (database trigger). |
+| A-3 removal | Cancel unused invite links | Removing a member who had a login deletes the workspace's unused links. Links are not tied to a person, so all unused ones go. No ban. |
+| A-4 audit trail | Add to Activities | New actions `member.role_changed`, `member.deactivated`, `member.reactivated`. |
+| A-5 duplicate names | Keep duplicates | No change. |
+| A-6 "paid" with no target | Show "No target" | New `no_target` status. |
+
+Not built: linking an invite to an existing login-less record. It is a new feature, so someone added without an account who later accepts an invite still gets a second record.
 
 ## Observations
 
@@ -95,13 +99,20 @@ Test files: **API** = `backend/tests/integration/routes/member.audit.test.js` (r
 
 Verified locally: fresh `001` applies; the old schema with dirty data plus `002` applied twice; the two resulting schemas dump identically, including grants.
 
+`migrations/003_members_decisions.sql` (idempotent, one transaction; run after 002; also folded into `001_schema.sql`):
+
+- **Data changes:** login-less members that are not proxies become proxies with role `member`; proxies without a working manager get the longest-standing admin.
+- Adds function `release_member_access` and trigger `trg_members_release_access` (manager handover, invite cancellation).
+
+Verified locally: old `001` with dirty data, then `002`, `003`, `002`, `003`, dumps the same schema as a fresh `001`.
+
 ## Commands and results
 
 | Command | Result |
 |---|---|
 | `backend: npx jest --selectProjects unit` | 1272/1272 (65 suites) |
-| `backend: npm run test:integration` | 304/304 (24 suites) |
-| `backend: npm run test:ratelimit` | 3/3 |
+| `backend: npm run test:integration` | 310/310 (24 suites) |
+| `backend: npm run test:ratelimit` | 3/3 (run before the decision changes, which do not touch rate limiting) |
 | `backend: npx eslint src` | clean |
 | `frontend: npx vitest run` | 604/604 (81 files); also in UTC and America/Los_Angeles |
 | `frontend: npm run typecheck` | clean |
@@ -120,6 +131,7 @@ The local E2E database (`@supabase/lite`) is embedded, so E2E 7 is weaker eviden
 
 - `member.service.test.js`: mocks updated for the new queries. The test asserting that a failed history insert does not fail the update described defect S-4 and was replaced. A stale version now raises `ConflictError`.
 - `member.routes.test.js`: stale version is 409, previously 422.
+- Changed because the decisions changed behaviour: the `createMemberSchema` defaults test (no `is_proxy` default); the manager test in `member.audit.test.js` (another admin now takes over); the create, edit and F-07/F-10 form tests in `MemberForms.test.tsx` (role select and proxy checkbox removed).
 - Other existing files only gained tests.
 
 ## Remaining risks

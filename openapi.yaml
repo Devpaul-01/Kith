@@ -3810,12 +3810,14 @@ components:
     CreateMemberRequest:
       type: object
       required: [display_name]
-      description: Creates a member directly (e.g. a proxy member with no login), as opposed to inviting a real user. A proxy cannot have role=admin.
+      description: >-
+        Adds someone without a login. They are always created as a proxy.
+        To add an admin, send an invite link instead.
       properties:
         display_name: { type: string, minLength: 2, maxLength: 80 }
-        is_proxy: { type: boolean, default: false }
-        proxy_managed_by: { type: string, format: uuid, nullable: true, description: "Must be an active admin member id if is_proxy=true." }
-        role: { $ref: '#/components/schemas/MemberRole' }
+        is_proxy: { type: boolean, description: "Accepted and ignored; the member is always a proxy." }
+        proxy_managed_by: { type: string, format: uuid, nullable: true, description: "Active admin member id. Defaults to the caller." }
+        role: { type: string, enum: [member, viewer] }
         relationship_to_head: { type: string, maxLength: 100 }
         relationship_category: { $ref: '#/components/schemas/RelationshipCategory' }
         date_of_birth: { type: string, format: date, nullable: true }
@@ -3823,6 +3825,8 @@ components:
     UpdateMemberRequest:
       type: object
       description: >-
+        For a member without a login, `is_proxy: false`, `role: admin` and
+        `proxy_managed_by: null` are rejected with 422.
         `role`, `is_proxy`, `proxy_managed_by`, `is_active`, `admin_notes`,
         and `relationship_category` are admin-only fields — a non-admin
         caller editing themself gets 403 FORBIDDEN if any are present.
@@ -4350,7 +4354,7 @@ components:
               paid_base_amount: { type: number }
               target_amount: { type: number, nullable: true }
               target_currency: { type: string, nullable: true }
-              status: { type: string, enum: [paid, pending] }
+              status: { type: string, enum: [paid, pending, no_target], description: "no_target when the container sets no amount for the member." }
     MemberEngagementItem:
       type: object
       properties:
