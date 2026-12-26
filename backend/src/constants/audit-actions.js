@@ -18,6 +18,12 @@ const AUDIT_ACTIONS = Object.freeze({
   CONTAINER_CONVERTED_TO_RECURRING: 'container.converted_to_recurring',
   CONTAINER_PUBLIC_LINK_REVOKED:    'container.public_link_revoked',
 
+  // Milestones
+  MILESTONE_CREATED:     'milestone.created',
+  MILESTONE_UPDATED:     'milestone.updated',
+  MILESTONE_DELETED:     'milestone.deleted',
+  MILESTONE_PHOTO_ADDED: 'milestone.photo_added',
+
   // Ledger
   LEDGER_CONFIRMED: 'ledger.confirmed',
   LEDGER_SUBMITTED: 'ledger.submitted',
@@ -69,6 +75,10 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.CONTAINER_PARTICIPANTS_ADDED]:     'added participants to a container',
   [AUDIT_ACTIONS.CONTAINER_CONVERTED_TO_RECURRING]: 'converted event to recurring pool',
   [AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED]:    'turned off a container public page',
+  [AUDIT_ACTIONS.MILESTONE_CREATED]:                'added a milestone',
+  [AUDIT_ACTIONS.MILESTONE_UPDATED]:                'updated a milestone',
+  [AUDIT_ACTIONS.MILESTONE_DELETED]:                'deleted a milestone',
+  [AUDIT_ACTIONS.MILESTONE_PHOTO_ADDED]:            'added a milestone photo',
   [AUDIT_ACTIONS.LEDGER_CONFIRMED]:                 'confirmed a contribution',
   [AUDIT_ACTIONS.LEDGER_SUBMITTED]:                 'submitted a contribution',
   [AUDIT_ACTIONS.LEDGER_CORRECTED]:                 'added a correction',

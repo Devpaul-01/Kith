@@ -13,6 +13,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
+const { withSignedPhotoUrls } = require('./milestone-photos.service');
 const { describeAuditAction, MEMBER_VISIBLE_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { addMoney, subtractMoney } = require('../utils/money');
@@ -77,6 +78,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
     .order('milestone_date', { ascending: false })
+    .order('id', { ascending: false })
     .limit(3);
 
   const [
@@ -250,7 +252,16 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
   }));
 
   // ── New: recent milestones, shaped ──
-  const recentMilestonesShaped = (recentMilestones || []).map((m) => ({
+  // Photos are stored as paths; sign them. A Storage problem drops the cover photo
+  // rather than the whole dashboard.
+  let signedMilestones = recentMilestones || [];
+  try {
+    signedMilestones = await withSignedPhotoUrls(workspaceId, signedMilestones);
+  } catch (err) {
+    logger.warn('Dashboard milestone photo signing failed', { workspaceId, error: err.message });
+    signedMilestones = signedMilestones.map((m) => ({ ...m, photos: [] }));
+  }
+  const recentMilestonesShaped = signedMilestones.map((m) => ({
     id: m.id,
     title: m.title,
     description: m.description,

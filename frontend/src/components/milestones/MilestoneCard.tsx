@@ -1,8 +1,10 @@
 // components/milestones/MilestoneCard.tsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { milestoneService } from '@/services/milestone.service';
-import { KEYS } from '@/constants/queryKeys';
+import { milestoneService, type UpdateMilestonePayload } from '@/services/milestone.service';
+import { invalidateTimeline } from '@/utils/timelineCache';
+import { parseApiError, userMessage } from '@/utils/errors';
+import { openSafeUrl, safeHttpUrl } from '@/utils/safeUrl';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -39,30 +41,97 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [editForm, setEditForm] = useState({
+  // The form is filled from the current milestone every time the dialog opens, and
+  // `original` remembers those values so that only fields the person changed are sent.
+  const snapshot = () => ({
     title: milestone.title,
     milestone_date: milestone.milestone_date,
     description: milestone.description || '',
-    milestone_type: milestone.milestone_type || 'custom',
+    milestone_type: milestone.milestone_type,
   });
+  const [editForm, setEditForm] = useState(snapshot);
+  const [original, setOriginal] = useState(snapshot);
+  const [titleError, setTitleError] = useState<string>();
+
+  const openEdit = () => {
+    setEditForm(snapshot());
+    setOriginal(snapshot());
+    setTitleError(undefined);
+    setShowEditModal(true);
+  };
+
+  const closePhotoModal = () => {
+    setShowPhotoModal(false);
+    setSelectedFile(null);
+  };
+
+  // A 404 means someone else deleted it: close the dialogs and refetch so the card goes.
+  const handleError = (error: unknown, fallback: string) => {
+    if (parseApiError(error).status === 404) {
+      setShowEditModal(false);
+      closePhotoModal();
+      showToast.error('This milestone no longer exists.');
+      invalidateTimeline(qc, workspaceId);
+      return;
+    }
+    showToast.error(userMessage(error, fallback));
+  };
 
   const updateMutation = useMutation({
-    mutationFn: () => milestoneService.update(workspaceId, milestone.id, editForm),
+    mutationFn: (changes: UpdateMilestonePayload) => milestoneService.update(workspaceId, milestone.id, changes),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.timeline(workspaceId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Milestone updated');
       setShowEditModal(false);
       onUpdate?.();
     },
-    onError: () => showToast.error('Failed to update milestone'),
+    onError: (error) => handleError(error, 'Failed to update milestone'),
   });
+
+  const handleSave = () => {
+    const title = editForm.title.trim();
+    if (!title) {
+      setTitleError('Title is required');
+      return;
+    }
+    const next = { ...editForm, title };
+    const changes = Object.fromEntries(
+      (Object.keys(next) as Array<keyof typeof next>)
+        .filter((key) => next[key] !== original[key])
+        .map((key) => [key, next[key]]),
+    ) as UpdateMilestonePayload;
+
+    if (!Object.keys(changes).length) {
+      setShowEditModal(false);
+      return;
+    }
+    updateMutation.mutate(changes);
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: () => milestoneService.delete(workspaceId, milestone.id),
+    onSuccess: () => {
+      invalidateTimeline(qc, workspaceId);
+      showToast.success('Milestone deleted');
+      onDelete?.();
+    },
+    onError: (error) => handleError(error, 'Failed to delete'),
+  });
+
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedFile?.type.startsWith('image/')) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
 
   const uploadPhotoMutation = useMutation({
     mutationFn: async () => {
       if (!selectedFile) throw new Error('No file selected');
-
-      const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-      const BUCKET = 'kith-files';
 
       const { upload_url, file_path } = await milestoneService.getPhotoUploadUrl(
         workspaceId,
@@ -82,24 +151,19 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
 
       if (!uploadRes.ok) throw new Error('Upload failed');
 
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${file_path}`;
-
       await milestoneService.confirmPhoto(workspaceId, milestone.id, {
         file_path,
         name: selectedFile.name,
         size: selectedFile.size,
         mime_type: selectedFile.type,
       });
-
-      return publicUrl;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.timeline(workspaceId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Photo uploaded');
-      setShowPhotoModal(false);
-      setSelectedFile(null);
+      closePhotoModal();
     },
-    onError: () => showToast.error('Failed to upload photo'),
+    onError: (error) => handleError(error, 'Failed to upload photo'),
     onSettled: () => setIsUploading(false),
   });
 
@@ -113,7 +177,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
   };
 
   const photos = milestone.photos || [];
-  const milestoneType = MILESTONE_TYPES.find(t => t.value === milestone.milestone_type)?.label || '📌 Custom';
+  const milestoneType = MILESTONE_TYPES.find(t => t.value === milestone.milestone_type)?.label;
 
   return (
     <>
@@ -124,9 +188,11 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold text-text-primary">{milestone.title}</p>
-                <span className="text-xs bg-surface-alt px-2 py-0.5 rounded-full text-text-secondary">
-                  {milestoneType}
-                </span>
+                {milestoneType && (
+                  <span className="text-xs bg-surface-alt px-2 py-0.5 rounded-full text-text-secondary">
+                    {milestoneType}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-primary font-medium mt-0.5">
                 📅 {formatDate(milestone.milestone_date)}
@@ -138,21 +204,39 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
               {/* Photos */}
               {photos.length > 0 && (
                 <div className="flex gap-2 mt-3 flex-wrap">
-                  {photos.map((photo, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => window.open(photo.url, '_blank')}
-                      className="w-16 h-16 rounded-lg overflow-hidden border border-border hover:border-primary transition-colors"
-                    >
-                      {photo.mime_type.startsWith('image/') ? (
-                        <img src={photo.url} alt={photo.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-surface-alt">
+                  {photos.map((photo, idx) => {
+                    const url = safeHttpUrl(photo.url);
+                    if (!url) {
+                      return (
+                        <div
+                          key={idx}
+                          role="img"
+                          aria-label={`${photo.name}: photo unavailable`}
+                          title="Photo unavailable"
+                          className="w-16 h-16 rounded-lg border border-border flex items-center justify-center bg-surface-alt opacity-60"
+                        >
                           <ImageIcon size={20} className="text-text-secondary" />
                         </div>
-                      )}
-                    </button>
-                  ))}
+                      );
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => openSafeUrl(url)}
+                        aria-label={`Open ${photo.name}`}
+                        className="w-16 h-16 rounded-lg overflow-hidden border border-border hover:border-primary transition-colors"
+                      >
+                        {photo.mime_type.startsWith('image/') ? (
+                          <img src={url} alt={photo.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-surface-alt">
+                            <ImageIcon size={20} className="text-text-secondary" />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -167,7 +251,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
                   <ImageIcon size={14} />
                 </button>
                 <button
-                  onClick={() => setShowEditModal(true)}
+                  onClick={openEdit}
                   className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
                   title="Edit milestone"
                 >
@@ -175,14 +259,9 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
                 </button>
                 <button
                   onClick={() => {
-                    if (confirm('Delete this milestone?')) {
-                      milestoneService.delete(workspaceId, milestone.id).then(() => {
-                        qc.invalidateQueries({ queryKey: KEYS.timeline(workspaceId) });
-                        showToast.success('Milestone deleted');
-                        onDelete?.();
-                      }).catch(() => showToast.error('Failed to delete'));
-                    }
+                    if (confirm('Delete this milestone?')) deleteMutation.mutate();
                   }}
+                  disabled={deleteMutation.isPending}
                   className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors"
                   title="Delete milestone"
                 >
@@ -200,7 +279,12 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
           <Input
             label="Title"
             value={editForm.title}
-            onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+            error={titleError}
+            maxLength={200}
+            onChange={(e) => {
+              setTitleError(undefined);
+              setEditForm({ ...editForm, title: e.target.value });
+            }}
           />
           <Input
             label="Date"
@@ -211,8 +295,9 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
           <Select
             label="Type"
             options={MILESTONE_TYPES}
-            value={editForm.milestone_type}
-            onChange={(e) => setEditForm({ ...editForm, milestone_type: e.target.value as MilestoneType })}
+            {...(editForm.milestone_type ? {} : { placeholder: 'Keep current type' })}
+            value={editForm.milestone_type ?? ''}
+            onChange={(e) => setEditForm({ ...editForm, milestone_type: (e.target.value || undefined) as MilestoneType | undefined })}
           />
           <Textarea
             label="Description"
@@ -224,7 +309,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
             <Button variant="secondary" fullWidth onClick={() => setShowEditModal(false)}>
               Cancel
             </Button>
-            <Button fullWidth onClick={() => updateMutation.mutate()} loading={updateMutation.isPending}>
+            <Button fullWidth onClick={handleSave} loading={updateMutation.isPending}>
               Save Changes
             </Button>
           </div>
@@ -232,13 +317,13 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
       </Modal>
 
       {/* Upload Photo Modal */}
-      <Modal open={showPhotoModal} onClose={() => setShowPhotoModal(false)} title="Add Photo to Milestone">
+      <Modal open={showPhotoModal} onClose={closePhotoModal} title="Add Photo to Milestone">
         <div className="space-y-4">
           {selectedFile ? (
             <div className="relative rounded-lg overflow-hidden bg-surface-alt">
-              {selectedFile.type.startsWith('image/') ? (
+              {previewUrl ? (
                 <img
-                  src={URL.createObjectURL(selectedFile)}
+                  src={previewUrl}
                   alt="Preview"
                   className="w-full h-48 object-cover"
                 />
@@ -249,6 +334,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
               )}
               <button
                 onClick={() => setSelectedFile(null)}
+                aria-label="Remove selected file"
                 className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1 transition"
               >
                 <X size={16} />
@@ -267,7 +353,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
             </label>
           )}
           <div className="flex gap-3">
-            <Button variant="secondary" fullWidth onClick={() => setShowPhotoModal(false)}>
+            <Button variant="secondary" fullWidth onClick={closePhotoModal}>
               Cancel
             </Button>
             <Button fullWidth onClick={handlePhotoUpload} loading={isUploading} disabled={!selectedFile}>

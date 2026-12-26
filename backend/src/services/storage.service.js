@@ -109,6 +109,39 @@ function publicObjectBase() {
 // One path segment as produced by generateUploadUrl: letters, digits, dot, dash, underscore.
 const FILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+// exactly one safe segment: no slashes, no "..", no encoded or odd characters
+function isSafeFileName(name) {
+  return FILE_NAME_RE.test(name) && !name.includes('..');
+}
+
+/**
+ * Stricter form of assertUploadPath for confirm steps: the path must be exactly
+ * "<prefix><file name>.<extension>", the shape generateUploadUrl issues.
+ */
+function assertStoredFileName(filePath, expectedPrefix) {
+  assertUploadPath(filePath, expectedPrefix);
+  const name = filePath.slice(expectedPrefix.length);
+  if (!isSafeFileName(name) || !/\.[A-Za-z0-9]{1,10}$/.test(name)) {
+    throw new ValidationError('Invalid file path', 'file_path');
+  }
+}
+
+/**
+ * Signed download URLs for many objects in one call. Returns a Map of path -> URL
+ * (null when Storage cannot sign that one object, e.g. it no longer exists).
+ * Throws if the request as a whole fails.
+ */
+async function generateDownloadUrls(filePaths, expiresIn = 900) {
+  const urls = new Map();
+  if (!filePaths.length) return urls;
+
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(filePaths, expiresIn);
+  if (error) throw new Error(`Storage error: ${error.message}`);
+
+  data.forEach((row, i) => urls.set(filePaths[i], row.error ? null : row.signedUrl));
+  return urls;
+}
+
 /**
  * Turns a client-supplied file reference into a TRUSTED { path, url }, or throws a 400.
  *
@@ -137,10 +170,7 @@ function resolveStoredFile({ url, path }, { workspaceId, folder }) {
     throw new ValidationError('File does not belong to this record', 'path');
   }
   const name = objectPath.slice(prefix.length);
-  // exactly one safe segment: no slashes, no "..", no encoded or odd characters
-  if (!FILE_NAME_RE.test(name) || name.includes('..')) {
-    throw new ValidationError('Invalid file path', 'path');
-  }
+  if (!isSafeFileName(name)) throw new ValidationError('Invalid file path', 'path');
 
   return { path: objectPath, url: `${publicObjectBase()}/${objectPath}` };
 }
@@ -235,4 +265,4 @@ async function deleteFile(filePath) {
   if (error) throw new Error(`Storage delete error: ${error.message}`);
 }
 
-module.exports = { generateUploadUrl, generateDownloadUrl, deleteFile, validateUpload, verifyUploadedFile, assertUploadPath, resolveStoredFile };
+module.exports = { generateUploadUrl, generateDownloadUrl, deleteFile, validateUpload, verifyUploadedFile, assertUploadPath, assertStoredFileName, generateDownloadUrls, resolveStoredFile };

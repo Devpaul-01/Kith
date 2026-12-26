@@ -412,7 +412,7 @@ export default function DashboardPage() {
                 className="flex-shrink-0 w-40 cursor-pointer"
                 onClick={() => nav('/app/timeline')}
               >
-                {m.cover_photo ? (
+                {m.cover_photo?.url ? (
                   <img
                     src={m.cover_photo.url}
                     alt={m.title}

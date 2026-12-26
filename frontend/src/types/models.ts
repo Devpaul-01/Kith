@@ -236,7 +236,7 @@ export interface Milestone {
   milestone_date: string;
   milestone_type?: 'birth' | 'graduation' | 'wedding' | 'death' | 'migration' | 'achievement' | 'custom';
   photos?: Array<{
-    url: string;
+    url: string | null;
     name: string;
     size: number;
     mime_type: string;

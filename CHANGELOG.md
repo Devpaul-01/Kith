@@ -6,6 +6,16 @@ does not follow a dated release cadence.
 
 ---
 
+## Timeline and milestones
+
+- An empty milestone update can no longer return another workspace's or a
+  deleted milestone. Editing a milestone keeps its type. Photos load through
+  signed URLs, and simultaneous uploads are all kept.
+- The timeline pages through equal dates without loss, keeps archived completed
+  events, and shows load errors instead of an empty history.
+- **Deploying:** run `migrations/002_append_milestone_photo.sql` before the new
+  code, then optionally `003_retire_legacy_completion_milestones.sql` once.
+
 ## Security
 
 - **The admin Activities page no longer receives raw database ids, IP

@@ -1,79 +1,108 @@
 // src/services/milestone.service.js
 //
-// Preserves the per-source-cursor pagination fix: a per-source cursor
-// (not one shared `before` cursor) so an uneven split between the two
-// merged sources (completed containers + milestones) can never skip an
-// already-fetched-but-unused item on the next page.
-//
-// Back-compat: a bare `before` still seeds both cursors (correct for the
-// first "load more" call); per-source cursors take precedence once the
-// client has them from a previous response.
+// The timeline merges two sources (completed events and milestones). Each source has
+// its own keyset cursor "<date>|<id>", so rows sharing a date are never skipped. A
+// bare date (no id) is still accepted and means "strictly before this date".
 
 const { supabaseAdmin }      = require('../config/supabase');
-const { NotFoundError }      = require('../utils/errors');
-const { generateUploadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
+const { NotFoundError, ConflictError } = require('../utils/errors');
+const logger                 = require('../utils/logger');
+const { generateUploadUrl, verifyUploadedFile, assertStoredFileName } = require('./storage.service');
+const { withSignedPhotoUrls } = require('./milestone-photos.service');
+const { invalidateDashboard } = require('./dashboard-cache.service');
+const { withTimeout }        = require('../utils/withTimeout');
+
+// Awaited so the next dashboard read is fresh, but bounded: with Redis down, commands
+// queue until it returns, and a committed write must not hang on that. The 30s cache
+// TTL covers a missed invalidation.
+async function refreshDashboard(workspaceId) {
+  try {
+    await withTimeout(invalidateDashboard(workspaceId), 1000, 'dashboard invalidation');
+  } catch (err) {
+    logger.warn('Dashboard invalidation skipped', { workspaceId, error: err.message });
+  }
+}
+
+// Never treat a failed query as "no data".
+function assertNoError(error, operation, context) {
+  if (!error) return;
+  logger.error(`Milestone ${operation} failed`, { ...context, error: error.message });
+  throw new Error(error.message);
+}
+
+// Newest first, with the id as tie-breaker so the order is total.
+function keysetPage(query, column, cursor) {
+  let q = query.order(column, { ascending: false }).order('id', { ascending: false });
+  if (!cursor) return q;
+  const [date, id] = cursor.split('|');
+  if (!id) return q.lt(column, date);
+  return q.or(`${column}.lt."${date}",and(${column}.eq."${date}",id.lt.${id})`);
+}
+
+const toContainerItem = (c) => ({ type: 'container_completed', date: c.completed_at,   title: c.name,  description: c.outcome_details, photos: c.outcome_files, reference_id: c.id, reference_type: 'container' });
+const toMilestoneItem = (m) => ({ type: 'milestone',          date: m.milestone_date, title: m.title, description: m.description,     photos: m.photos,        reference_id: m.id, reference_type: 'milestone', milestone_type: m.milestone_type });
 
 async function getTimeline({ workspaceId, limit, before, beforeContainer, beforeMilestone }) {
   const safeLimit = Math.min(100, parseInt(limit) || 50);
 
-  const resolvedBeforeContainer = beforeContainer || before;
-  const resolvedBeforeMilestone = beforeMilestone || before;
+  const containerCursor = beforeContainer || before;
+  const milestoneCursor = beforeMilestone || before;
 
-  let cQuery = supabaseAdmin
-    .from('containers')
-    .select('id, name, completed_at, outcome_details, outcome_files')
-    .eq('workspace_id', workspaceId)
-    .eq('status', 'completed')
-    .is('deleted_at', null)
-    .order('completed_at', { ascending: false })
-    .limit(safeLimit);
+  // Archived events stay in history if they were ever completed.
+  const cQuery = keysetPage(
+    supabaseAdmin
+      .from('containers')
+      .select('id, name, completed_at, outcome_details, outcome_files')
+      .eq('workspace_id', workspaceId)
+      .in('status', ['completed', 'archived'])
+      .not('completed_at', 'is', null)
+      .is('deleted_at', null),
+    'completed_at', containerCursor,
+  ).limit(safeLimit + 1);
 
-  if (resolvedBeforeContainer) cQuery = cQuery.lt('completed_at', resolvedBeforeContainer);
+  const mQuery = keysetPage(
+    supabaseAdmin
+      .from('milestones')
+      .select('id, title, description, milestone_date, milestone_type, photos')
+      .eq('workspace_id', workspaceId)
+      .is('deleted_at', null),
+    'milestone_date', milestoneCursor,
+  ).limit(safeLimit + 1);
 
-  let mQuery = supabaseAdmin
-    .from('milestones')
-    .select('id, title, description, milestone_date, photos')
-    .eq('workspace_id', workspaceId)
-    .is('deleted_at', null)
-    .order('milestone_date', { ascending: false })
-    .limit(safeLimit);
+  const [containerResult, milestoneResult] = await Promise.all([cQuery, mQuery]);
+  assertNoError(containerResult.error, 'timeline completed-event query', { workspaceId });
+  assertNoError(milestoneResult.error, 'timeline query', { workspaceId });
 
-  if (resolvedBeforeMilestone) mQuery = mQuery.lt('milestone_date', resolvedBeforeMilestone);
+  const containerItems = (containerResult.data || []).map(toContainerItem);
+  const milestoneItems = (milestoneResult.data || []).map(toMilestoneItem);
 
-  const [{ data: containers }, { data: milestones }] = await Promise.all([cQuery, mQuery]);
+  // Merge without re-sorting either source, so each cursor matches the database order.
+  const items = [];
+  let c = 0;
+  let m = 0;
+  while (items.length < safeLimit && (c < containerItems.length || m < milestoneItems.length)) {
+    const takeContainer = m >= milestoneItems.length
+      || (c < containerItems.length && new Date(containerItems[c].date) >= new Date(milestoneItems[m].date));
+    items.push(takeContainer ? containerItems[c++] : milestoneItems[m++]);
+  }
 
-  const containerItems = (containers || []).map((c) => ({ type: 'container_completed', date: c.completed_at,    title: c.name,  description: c.outcome_details, photos: c.outcome_files, reference_id: c.id, reference_type: 'container' }));
-  const milestoneItems = (milestones  || []).map((m) => ({ type: 'milestone',          date: m.milestone_date, title: m.title, description: m.description,     photos: m.photos,        reference_id: m.id, reference_type: 'milestone' }));
+  // A cursor only advances past items actually returned on this page.
+  const cursorFor = (list, used, incoming) =>
+    (used ? `${list[used - 1].date}|${list[used - 1].reference_id}` : incoming || null);
 
-  // EP-17 (legacy rows): completions used to also write a "<name> completed" milestone on
-  // the same day. Hide those when the container itself is on this page.
-  const completedKeys = new Set(containerItems.map((c) => `${c.title} completed|${String(c.date).slice(0, 10)}`));
-  const dedupedMilestones = milestoneItems.filter((m) => !completedKeys.has(`${m.title}|${String(m.date).slice(0, 10)}`));
-
-  const items = [...containerItems, ...dedupedMilestones]
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .slice(0, safeLimit);
-
-  // Cursors advance only past items actually RETURNED on this page.
-  // Basing them on the last row *fetched* from each source skips the
-  // fetched-but-trimmed rows, and a source with nothing on this page must
-  // keep the incoming cursor (resetting it to null restarts that source
-  // from the top and duplicates items on the next page).
-  const returnedContainers = items.filter((i) => i.reference_type === 'container');
-  const returnedMilestones = items.filter((i) => i.reference_type === 'milestone');
-  const lastContainer = returnedContainers[returnedContainers.length - 1];
-  const lastMilestone = returnedMilestones[returnedMilestones.length - 1];
-
-  const fetchedCount = (containers?.length || 0) + dedupedMilestones.length;
+  const signed = await withSignedPhotoUrls(
+    workspaceId,
+    items.filter((i) => i.type === 'milestone').map((i) => ({ id: i.reference_id, photos: i.photos })),
+  );
+  const photosById = new Map(signed.map((s) => [s.id, s.photos]));
 
   return {
-    items,
+    items: items.map((i) => (i.type === 'milestone' ? { ...i, photos: photosById.get(i.reference_id) } : i)),
     next_cursor: {
-      before_container: lastContainer?.date || resolvedBeforeContainer || null,
-      before_milestone: lastMilestone?.date || resolvedBeforeMilestone || null,
+      before_container: cursorFor(containerItems, c, containerCursor),
+      before_milestone: cursorFor(milestoneItems, m, milestoneCursor),
     },
-    has_more: fetchedCount > items.length
-      || (containers?.length === safeLimit) || (milestones?.length === safeLimit),
+    has_more: containerItems.length + milestoneItems.length > items.length,
   };
 }
 
@@ -84,11 +113,13 @@ async function createMilestone({ workspaceId, title, milestone_date, description
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  assertNoError(error, 'create', { workspaceId });
+  await refreshDashboard(workspaceId);
   return milestone;
 }
 
-async function getMilestone({ workspaceId, milestoneId }) {
+// The only lookup of a single milestone: always scoped to the workspace and live rows.
+async function findMilestone({ workspaceId, milestoneId }) {
   const { data: milestone, error } = await supabaseAdmin
     .from('milestones')
     .select('*')
@@ -97,10 +128,19 @@ async function getMilestone({ workspaceId, milestoneId }) {
     .is('deleted_at', null)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  assertNoError(error, 'lookup', { workspaceId, milestoneId });
   if (!milestone) throw new NotFoundError('Milestone not found');
 
   return milestone;
+}
+
+async function signOne(workspaceId, milestone) {
+  const [signed] = await withSignedPhotoUrls(workspaceId, [milestone]);
+  return signed;
+}
+
+async function getMilestone({ workspaceId, milestoneId }) {
+  return signOne(workspaceId, await findMilestone({ workspaceId, milestoneId }));
 }
 
 const MILESTONE_UPDATE_ALLOWED_FIELDS = ['title', 'description', 'milestone_date', 'milestone_type'];
@@ -109,51 +149,74 @@ async function updateMilestone({ workspaceId, milestoneId, data }) {
   const updates = {};
   for (const f of MILESTONE_UPDATE_ALLOWED_FIELDS) { if (data[f] !== undefined) updates[f] = data[f]; }
 
-  if (!Object.keys(updates).length) {
-    const { data: m } = await supabaseAdmin.from('milestones').select('*').eq('id', milestoneId).single();
-    return m;
-  }
+  if (!Object.keys(updates).length) return getMilestone({ workspaceId, milestoneId });
 
   updates.updated_at = new Date().toISOString();
 
   const { data: milestone, error } = await supabaseAdmin
     .from('milestones').update(updates).eq('id', milestoneId).eq('workspace_id', workspaceId).is('deleted_at', null).select().maybeSingle();
 
-  if (error) throw new Error(error.message);
+  assertNoError(error, 'update', { workspaceId, milestoneId });
   if (!milestone) throw new NotFoundError('Milestone not found');
 
-  return milestone;
+  await refreshDashboard(workspaceId);
+  return signOne(workspaceId, milestone);
 }
 
 async function deleteMilestone({ workspaceId, milestoneId }) {
-  await supabaseAdmin.from('milestones').update({ deleted_at: new Date().toISOString() }).eq('id', milestoneId).eq('workspace_id', workspaceId);
+  const { data, error } = await supabaseAdmin
+    .from('milestones')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', milestoneId)
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .select('id, title')
+    .maybeSingle();
+
+  assertNoError(error, 'delete', { workspaceId, milestoneId });
+  if (!data) throw new NotFoundError('Milestone not found');
+
+  await refreshDashboard(workspaceId);
+  return data;
 }
 
 async function getMilestonePhotoUploadUrl({ workspaceId, milestoneId, filename, contentType, fileSize }) {
+  await findMilestone({ workspaceId, milestoneId });
   return generateUploadUrl({ workspaceId, folder: `milestones/${milestoneId}`, filename, contentType, fileSize, fileType: 'milestone_photo' });
 }
 
+const duplicatePhoto = () => new ConflictError('This photo is already attached to the milestone.');
+
 async function confirmMilestonePhoto({ workspaceId, milestoneId, filePayload, actorMemberId }) {
-  const { data: milestone } = await supabaseAdmin.from('milestones').select('*').eq('id', milestoneId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle();
-  if (!milestone) throw new NotFoundError('Milestone not found');
+  const milestone = await findMilestone({ workspaceId, milestoneId });
+
+  assertStoredFileName(filePayload.file_path, `workspaces/${workspaceId}/milestones/${milestoneId}/`);
+
+  // Checked before verification: verification deletes a mismatching object, which
+  // must never happen to a file that is already attached. The database function
+  // below is what actually guarantees uniqueness under concurrency.
+  if (Array.isArray(milestone.photos) && milestone.photos.some((p) => p?.url === filePayload.file_path)) {
+    throw duplicatePhoto();
+  }
 
   // Verify the uploaded file's actual bytes match its declared content
   // type before trusting it as a milestone photo.
-  assertUploadPath(filePayload.file_path, `workspaces/${workspaceId}/milestones/${milestoneId}/`);
   await verifyUploadedFile(filePayload.file_path, filePayload.mime_type);
 
-  const fileObject    = { url: filePayload.file_path, name: filePayload.name, size: filePayload.size, mime_type: filePayload.mime_type, uploaded_by: actorMemberId, uploaded_at: new Date().toISOString() };
-  const currentPhotos = Array.isArray(milestone.photos) ? milestone.photos : [];
+  const fileObject = { url: filePayload.file_path, name: filePayload.name, size: filePayload.size, mime_type: filePayload.mime_type, uploaded_by: actorMemberId, uploaded_at: new Date().toISOString() };
 
-  const { data: updated, error } = await supabaseAdmin
-    .from('milestones')
-    .update({ photos: [...currentPhotos, fileObject], updated_at: new Date().toISOString() })
-    .eq('id', milestoneId)
-    .select()
-    .single();
+  const { data, error } = await supabaseAdmin.rpc('append_milestone_photo', {
+    p_workspace_id: workspaceId,
+    p_milestone_id: milestoneId,
+    p_photo: fileObject,
+  });
 
-  if (error) throw new Error(error.message);
-  return updated;
+  assertNoError(error, 'photo append', { workspaceId, milestoneId });
+  if (data?.status === 'duplicate') throw duplicatePhoto();
+  if (data?.status !== 'ok') throw new NotFoundError('Milestone not found');
+
+  await refreshDashboard(workspaceId);
+  return signOne(workspaceId, data.milestone);
 }
 
 module.exports = {

@@ -102,7 +102,7 @@ Workspace ("The Adeyemi Family")
 │   │     ├── Participants (subset of members, each with a money/task target)
 │   │     ├── Ledger Entries (each participant's contributions)
 │   │     ├── Tasks ("Book venue", "Order cake")
-│   │     └── Milestone (auto-created on completion)
+│   │     └── Appears on the family Timeline once completed
 │   │
 │   └── Recurring Pool: "Monthly Family Support Fund"
 │         ├── Cycles (auto-generated monthly/weekly/quarterly/yearly windows)
@@ -192,7 +192,7 @@ A flat list of every user-facing capability, organized by domain. Each is expand
 - Create an event container (one-off, has a date) or a recurring pool (ongoing, has a cadence)
 - Enable money tracking, task tracking, or both, independently
 - Update container details and settings
-- Complete an event (captures an outcome note/files, auto-creates a milestone)
+- Complete an event (captures an outcome note/files; the completed event joins the family Timeline)
 - Convert a completed/active event into a recurring pool (atomic conversion, preserves history)
 - Archive a container
 - Soft-delete (blocked if confirmed money has moved) and restore
@@ -243,7 +243,7 @@ A flat list of every user-facing capability, organized by domain. Each is expand
 
 **Milestones & Family Timeline**
 - Manually record family milestones (births, graduations, weddings, deaths, migrations, custom)
-- Automatic milestone creation when an event container is completed
+- Completed events appear on the Timeline automatically
 - Combined, reverse-chronological timeline merging milestones and completed events
 - Upload milestone photos
 
@@ -512,13 +512,13 @@ Admin-only. Creating a recurring container automatically enqueues an initial cyc
 The list view is enriched per-container with participant counts and confirmed-total-so-far, computed inline rather than requiring a separate call per container. The detail view additionally resolves the container's *current* cycle (for recurring pools) and the calling member's own participation record, so a member opening a container immediately sees "here's what I owe" without a second request.
 
 ### Completing an event
-Marks an event `completed`, captures an optional outcome description and outcome files (e.g., photos from the event, a final expense breakdown), and — this is a meaningful cross-feature link — **automatically creates a milestone** in the family timeline titled "{container name} completed." All participants are notified. This is why "milestones" and "completed events" are shown merged in the family timeline (see [Section 17](#17-milestones--timeline)) — a completed event *is* a family milestone by default, without anyone having to remember to log it separately.
+Marks an event `completed` and captures an optional outcome description and outcome files (e.g., photos from the event, a final expense breakdown). The completed event then appears in the family timeline (see [Section 17](#17-milestones--timeline)) without anyone having to log it separately; no separate milestone record is created. All participants are notified.
 
 ### Converting an event to a recurring pool
 A one-time event can be converted into an ongoing recurring pool — e.g., a family realizes their one-off "help pay for Dad's surgery" fund needs to become an ongoing monthly care fund. This is implemented as a single atomic database transaction (container creation + participant carry-over happen together or not at all), specifically to prevent the failure mode of a new recurring container existing with zero participants because a crash happened between the two steps. The source container remains untouched and linked via `converted_from_id` — nothing about the original event's history is lost or rewritten.
 
 ### Archiving, deleting, restoring
-- **Archive**: soft state change from active/completed to archived — reversible, doesn't affect data.
+- **Archive**: soft state change from active/completed to archived. No data is removed, and an event that had been completed stays on the Timeline. There is currently no "unarchive" action.
 - **Delete**: soft-delete (sets `deleted_at`), but **blocked** if the container has any confirmed ledger entries — you cannot make real financial history disappear by deleting its container.
 - **Restore**: un-deletes a soft-deleted container.
 
@@ -534,7 +534,7 @@ A rich, per-container financial rollup: for each participant, their current targ
 - Cover photos and outcome files both go through the same signed-upload-then-confirm flow as every other file in the system (see [Section 23](#23-file--media-management)).
 
 ### Related features
-Containers are the anchor point for [Participants](#13-participants--contribution-targets), the [Ledger](#14-the-ledger--financial-contribution-tracking), [Tasks](#16-tasks), and cycles. Completing one creates a [Milestone](#17-milestones--timeline). The [Dashboard](#18-dashboard) surfaces active containers and their progress. [Search](#19-search) indexes containers by name.
+Containers are the anchor point for [Participants](#13-participants--contribution-targets), the [Ledger](#14-the-ledger--financial-contribution-tracking), [Tasks](#16-tasks), and cycles. Completed events are listed on the [Timeline](#17-milestones--timeline). The [Dashboard](#18-dashboard) surfaces active containers and their progress. [Search](#19-search) indexes containers by name.
 
 ---
 
@@ -722,10 +722,10 @@ A family's shared history — births, graduations, weddings, deaths, migrations 
 Admins can manually log a milestone: a title, a date, a description, and a type (birth, graduation, wedding, death, migration, achievement, or custom). Milestone photos can be attached via the same signed-upload-then-confirm flow used everywhere else.
 
 ### Automatic milestones from completed events
-Completing an event container ([Section 12](#12-containers--events--recurring-pools)) automatically creates a corresponding milestone — so a wedding fundraiser, once marked complete, appears in the family timeline without anyone re-typing "we had the wedding" as a separate entry.
+Every completed event ([Section 12](#12-containers--events--recurring-pools)) is listed on the timeline directly from the event record — so a wedding fundraiser, once marked complete, appears without anyone re-typing it. It stays there if the event is later archived, and is hidden while the event is deleted.
 
 ### The combined timeline
-The `/timeline` endpoint merges completed containers and manually-logged milestones into a single reverse-chronological feed. Pagination here solves a subtle correctness problem: because the feed merges *two different underlying tables* with potentially very different item counts on any given page, a single shared "load the next 20 before this date" cursor could skip items if one source runs out before the other. The implementation instead tracks **two independent cursors** (one per source), so paging through a merged, unevenly-distributed timeline never silently drops an item that simply hadn't been "used" yet from whichever source was momentarily behind.
+The `/timeline` endpoint merges completed events and manually-logged milestones into a single reverse-chronological feed. Because the feed merges *two different tables*, it keeps **two independent cursors** (one per source). Each cursor is a date plus a record id, so entries sharing a date are neither skipped nor repeated when paging. Milestone creation, edits, deletions and new photos are audit-logged on a best-effort basis.
 
 ### Permissions
 Any active member can view the timeline. Creating, editing, and deleting milestones is admin-only.
@@ -839,7 +839,7 @@ A user only ever sees their own notifications — there's no concept of viewing 
 Every action that touches shared family money or membership needs to be traceable to a specific person at a specific time — not for surveillance, but for the same reason any shared financial arrangement between people who trust each other *and* want accountability needs a paper trail: it's what lets "who changed this?" always have a real answer instead of becoming a family argument.
 
 ### What gets logged
-An append-only record covering: container lifecycle (created, completed, archived, deleted, restored, settings changed, participants added, converted to recurring), ledger actions (confirmed, submitted, corrected, deleted), disputes (raised, resolved), workspace actions (settings changed, deleted, announcement sent), membership (created, invited, accepted, removed), groups (created, updated, deleted, members added/removed), cycle overrides, and tasks (created, completed, confirmed). Each entry captures the actor (both their user ID and their workspace-member ID), the workspace, the specific target entity, a metadata payload describing what changed, and the request's IP address and user agent.
+An append-only record covering: container lifecycle (created, completed, archived, deleted, restored, settings changed, participants added, converted to recurring), ledger actions (confirmed, submitted, corrected, deleted), disputes (raised, resolved), workspace actions (settings changed, deleted, announcement sent), membership (created, invited, accepted, removed), groups (created, updated, deleted, members added/removed), cycle overrides, and tasks (created, completed, confirmed), and milestones (created, updated, deleted, photo added). Each entry captures the actor (both their user ID and their workspace-member ID), the workspace, the specific target entity, a metadata payload describing what changed, and the request's IP address and user agent.
 
 ### Human-readable descriptions
 Raw action codes (`container.settings_changed`) are rendered into readable sentences ("updated container settings," or, when the metadata includes specific changed field names, "changed name, budget_target") for display in the activity feed — the goal being that a non-technical family member reading the dashboard's recent-activity widget sees a sentence, not a code.
@@ -908,7 +908,7 @@ A client declaring a file as `image/jpeg` when generating an upload URL doesn't 
 Files are namespaced by owner — `workspaces/{workspaceId}/{folder}/{filename}` for workspace-scoped files (proofs, cover photos, milestone photos), `users/{userId}/{folder}/{filename}` for user-scoped files (avatars) — with a randomized filename component so two uploads never collide even if a user re-uploads a file with the same original name.
 
 ### Downloads
-Files are served via short-lived signed download URLs (15-minute default expiry) rather than public URLs, so access to a proof photo or milestone image still requires the requester to have gone through the API's own authorization check to obtain the link in the first place.
+Milestone photos are stored as object paths and served through short-lived signed download URLs (15-minute expiry) generated after the API has authorized the request. This relies on the storage bucket being **private**. Container cover photos and outcome files are currently stored as public-object URLs, which only load from a public bucket; that needs resolving before the bucket’s privacy can be relied on.
 
 ---
 
@@ -1166,7 +1166,7 @@ Kith is deliberately built so that almost nothing is an island — most features
 
 **Groups → Participants.** Groups exist purely to make bulk participant-adding fast; they have no other function in the system. A group with no containers using it is inert.
 
-**Container completion → Milestones → Timeline.** Completing an event container is the single action in the system that reaches across domain boundaries to create an entity in a completely different feature (milestones) automatically, specifically so the family's narrative history stays complete without duplicate manual entry.
+**Container completion → Timeline.** Completing an event makes it part of the family’s history: the Timeline reads completed (and later archived) events alongside milestones, so no duplicate manual entry is needed.
 
 **Container type/cadence → Cycle generation → Cycle lifecycle → Target carry-forward.** A recurring container's cadence setting determines how cycle-generation computes cycle boundaries; cycle-lifecycle's nightly open/close sweep is what actually makes those cycles "live" (accepting contributions) or "closed" (potentially carrying forward unpaid balances onto the next cycle's target) — three separate systems chained by one container-level setting.
 

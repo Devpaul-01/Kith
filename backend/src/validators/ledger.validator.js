@@ -194,7 +194,7 @@ const cycleOverrideSchema = z.object({
 // ── Milestones ────────────────────────────────────────────────────
 
 const createMilestoneSchema = z.object({
-  title: z.string().min(1).max(200),
+  title: z.string().trim().min(1).max(200),
   milestone_date: z.string().date(),
   description: z.string().max(2000).optional(),
   milestone_type: z
@@ -203,12 +203,38 @@ const createMilestoneSchema = z.object({
 });
 
 const updateMilestoneSchema = z.object({
-  title: z.string().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(2000).optional().nullable(),
   milestone_date: z.string().date().optional(),
   milestone_type: z
     .enum(['birth', 'graduation', 'wedding', 'death', 'migration', 'achievement', 'custom'])
     .optional(),
+});
+
+// A cursor is "<date>|<id>" as returned in next_cursor, or a bare date/timestamp.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$/;
+
+function isCursor(value) {
+  const [date, id, ...rest] = value.split('|');
+  const match = DATE_RE.exec(date);
+  if (!match || rest.length) return false;
+  const day = new Date(`${match[1]}T00:00:00Z`);
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== match[1]) return false;
+  if (match[2] && Number.isNaN(Date.parse(date))) return false;
+  return id === undefined || UUID_RE.test(id);
+}
+
+const cursorSchema = z.string().refine(isCursor, 'Invalid pagination cursor');
+
+const timelineQuerySchema = z.object({
+  limit: z.string().regex(/^\d+$/, 'limit must be a whole number from 1 to 100')
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= 100, 'limit must be a whole number from 1 to 100')
+    .optional(),
+  before: cursorSchema.optional(),
+  before_container: cursorSchema.optional(),
+  before_milestone: cursorSchema.optional(),
 });
 
 module.exports = {
@@ -233,4 +259,5 @@ module.exports = {
   cycleOverrideSchema,
   createMilestoneSchema,
   updateMilestoneSchema,
+  timelineQuerySchema,
 };

@@ -448,7 +448,7 @@ standing savings pot).
 | PATCH | `/containers/{id}` | Admin | Update a container |
 | DELETE | `/containers/{id}` | Admin | Soft-delete (fails if confirmed ledger entries exist) |
 | POST | `/containers/{id}/restore` | Admin | Restore a soft-deleted container |
-| POST | `/containers/{id}/complete` | Admin | Mark completed (auto-creates a milestone) |
+| POST | `/containers/{id}/complete` | Admin | Mark completed (the event then appears on the timeline) |
 | POST | `/containers/{id}/convert-to-recurring` | Admin | Convert an event into a recurring pool |
 | POST | `/containers/{id}/archive` | Admin | Archive |
 | POST | `/containers/{id}/generate-public-link` | Admin | Generate a public share link |
@@ -765,8 +765,15 @@ The **timeline** merges two independent sources — completed containers
 and standalone milestones — sorted together by date. Pagination uses
 **per-source cursors** (`before_container`, `before_milestone`) rather
 than one shared cursor, so an uneven split between the two sources on
-one page can never cause the next page to skip an item. A bare `before`
-param (from a first "load more" tap) seeds both cursors identically.
+one page can never cause the next page to skip an item. Pass back the
+`next_cursor` values unchanged (`<date>|<id>`) while `has_more` is true. A bare
+date is also accepted, meaning "strictly before this date", and a bare `before`
+seeds both cursors. `limit` is 1–100 (default 50); invalid parameters are a 400.
+
+Milestone timeline items include `milestone_type`. Photo `url` values are signed
+and expire after 15 minutes; a photo whose file cannot be served has `url: null`
+and `unavailable: true`. Confirming a path that is already attached is a 409, and
+deleting an unknown or already-deleted milestone is a 404.
 
 ---
 

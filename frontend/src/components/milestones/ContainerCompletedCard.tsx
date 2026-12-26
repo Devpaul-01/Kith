@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { formatDate } from '@/utils/date';
-import { Image as ImageIcon, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import type { TimelineItem } from '@/services/milestone.service';
 import { safeHttpUrl, openSafeUrl } from '@/utils/safeUrl';
 
