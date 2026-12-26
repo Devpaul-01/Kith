@@ -12,7 +12,7 @@ stand-ins, and the new migration has not been run against the real database.
 
 ### Required before deploying
 
-Run `migrations/002_profile_contacts.sql` on the existing database **before** the new API is live.
+Run `migrations/005_profile_contacts.sql` on the existing database **before** the new API is live.
 Without it, `PATCH /v1/auth/contacts/:id` fails and the one-primary rule is not enforced by the database.
 It is re-runnable, deletes no rows, and where a user has several primaries of one type it keeps the
 most recently created one as primary. Rollback statements are in the file header.

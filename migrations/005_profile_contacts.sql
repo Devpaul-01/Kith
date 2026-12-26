@@ -1,4 +1,4 @@
--- 002_profile_contacts.sql  (also folded into 001_schema.sql for fresh installs)
+-- 005_profile_contacts.sql  (also folded into 001_schema.sql for fresh installs)
 --
 -- Run once on an EXISTING database, BEFORE deploying the API that serves
 -- PATCH /v1/auth/contacts/:id. Safe to re-run. No rows are deleted.

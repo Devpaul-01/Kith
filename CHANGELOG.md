@@ -23,7 +23,7 @@ does not follow a dated release cadence.
 - Editing a contact updates it (`PATCH /v1/auth/contacts/{id}`) instead of
   adding a second one. One primary contact per type is enforced by a unique
   index and per-user locking. **Existing databases must run
-  `migrations/002_profile_contacts.sql`.**
+  `migrations/005_profile_contacts.sql`.**
 - Contact and profile input is validated; countries are stored as ISO codes;
   profile responses no longer include push tokens or lifecycle columns.
 

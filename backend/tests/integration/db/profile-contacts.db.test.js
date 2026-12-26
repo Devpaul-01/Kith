@@ -2,7 +2,7 @@
 //
 // REAL PostgreSQL, no mocks: talks to the test database directly with `pg` so each
 // call below runs on its own connection (which is what makes the concurrency
-// tests genuinely concurrent). Covers PROF-03 / 08 / 09 and migration 002.
+// tests genuinely concurrent). Covers PROF-03 / 08 / 09 and migration 005.
 //
 // Needs TEST_DATABASE_URL (see .github/workflows/test.yml). Uses fresh users per test
 // and temporary databases for the migration test; never touches existing rows.
@@ -294,7 +294,7 @@ describe('update_user_contact — edit in place (PROF-09)', () => {
   }, 120000);
 });
 
-describe('migration 002 (PROF-03) on a database that already holds bad data', () => {
+describe('migration 005 (PROF-03) on a database that already holds bad data', () => {
   const admin = new Pool({ connectionString: URL_.replace(/\/[^/]+$/, '/postgres'), max: 1 });
   const names = [];
   const connect = async (name) => new Pool({ connectionString: URL_.replace(/\/[^/]+$/, `/${name}`), max: 1 });
@@ -306,7 +306,7 @@ describe('migration 002 (PROF-03) on a database that already holds bad data', ()
     await db.query(fs.readFileSync(path.join(REPO, 'migrations/001_schema.sql'), 'utf8'));
     return db;
   };
-  const migration = fs.readFileSync(path.join(REPO, 'migrations/002_profile_contacts.sql'), 'utf8');
+  const migration = fs.readFileSync(path.join(REPO, 'migrations/005_profile_contacts.sql'), 'utf8');
   afterAll(async () => {
     for (const n of names) await admin.query(`DROP DATABASE IF EXISTS ${n} WITH (FORCE)`);
     await admin.end();
