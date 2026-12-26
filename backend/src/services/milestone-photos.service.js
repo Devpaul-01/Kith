@@ -34,8 +34,15 @@ async function withSignedPhotoUrls(workspaceId, milestones) {
     }
   }
 
-  // One batched call for the whole page. A failure of the call itself propagates.
-  const signed = await generateDownloadUrls([...paths]);
+  // One batched call for the whole page. Callers include writes that have already
+  // committed and history reads that do not depend on photos, so a Storage failure
+  // marks the photos unavailable instead of failing the request.
+  let signed = new Map();
+  try {
+    signed = await generateDownloadUrls([...paths]);
+  } catch (err) {
+    logger.error('Milestone photo signing failed', { workspaceId, error: err.message });
+  }
 
   return milestones.map((m) => ({
     ...m,

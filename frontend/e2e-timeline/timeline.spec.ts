@@ -227,3 +227,23 @@ test('dashboard Recent Milestones follows timeline changes immediately', async (
   await expect(page.getByText('Old news')).toBeVisible();
   await expect(page.getByText('Edited news')).toHaveCount(0);
 });
+
+test('a signing outage hides photos but the timeline and edits keep working', async ({ page, context, request }) => {
+  const { ws, admin } = await family();
+  const id = await addMilestone(ws, admin.memberId, 'Outage photo');
+  const path = `workspaces/${ws}/milestones/${id}/old.png`;
+  await sql('UPDATE milestones SET photos = $2::jsonb WHERE id = $1', [id, JSON.stringify([{ url: path, name: 'old.png', size: 1, mime_type: 'image/png' }])]);
+  await signIn(context, admin, ws);
+  await request.post(`${env.GATEWAY}/__signing?down=1`);
+  try {
+    await page.goto('/app/timeline');
+    await expect(page.getByRole('img', { name: 'old.png: photo unavailable' })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit milestone' }).click();
+    await page.getByLabel('Title').fill('Saved during outage');
+    await save(page);
+    await expect(page.getByText('Milestone updated')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Saved during outage', { exact: true })).toBeVisible();
+  } finally {
+    await request.post(`${env.GATEWAY}/__signing?down=0`);
+  }
+});

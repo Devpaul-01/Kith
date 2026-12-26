@@ -114,8 +114,25 @@ describe('Timeline audit regressions', () => {
     expect(dash.body.data.recent_milestones[0].cover_photo.url).toBe(signed);
     expect((await row(m.id)).photos[0].url).toBe(p);
 
+  });
+
+  it('a Storage signing outage hides photos but does not fail reads or committed writes', async () => {
+    const t = await tenant();
+    const m = await milestone(t);
+    const p = photoPath(t, m, 'old.png');
+    await supabaseAdmin.from('milestones').update({ photos: [{ url: p, name: 'old.png', size: 1, mime_type: 'image/png' }] }).eq('id', m.id);
     signingFails = true;
-    expect((await as(t).get('/timeline')).status).toBe(500);
+
+    const timeline = await as(t).get('/timeline');
+    expect(timeline.status).toBe(200);
+    expect(timeline.body.data.items[0].photos[0]).toMatchObject({ url: null, unavailable: true });
+    expect((await as(t).get(`/milestones/${m.id}`)).status).toBe(200);
+    expect((await as(t).get('/dashboard')).status).toBe(200);
+
+    await as(t).patch(`/milestones/${m.id}`).send({ title: 'Saved during outage' }).expect(200);
+    expect((await row(m.id)).title).toBe('Saved during outage');
+    const { data: log } = await supabaseAdmin.from('audit_log').select('action').eq('workspace_id', t.ws);
+    expect(log.map((l) => l.action)).toContain('milestone.updated');
   });
 
   it('TL-04/TL-05: rows sharing a date (and a timestamp) are each returned exactly once', async () => {

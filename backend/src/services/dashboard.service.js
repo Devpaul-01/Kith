@@ -252,15 +252,8 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
   }));
 
   // ── New: recent milestones, shaped ──
-  // Photos are stored as paths; sign them. A Storage problem drops the cover photo
-  // rather than the whole dashboard.
-  let signedMilestones = recentMilestones || [];
-  try {
-    signedMilestones = await withSignedPhotoUrls(workspaceId, signedMilestones);
-  } catch (err) {
-    logger.warn('Dashboard milestone photo signing failed', { workspaceId, error: err.message });
-    signedMilestones = signedMilestones.map((m) => ({ ...m, photos: [] }));
-  }
+  // Photos are stored as paths; sign them.
+  const signedMilestones = await withSignedPhotoUrls(workspaceId, recentMilestones || []);
   const recentMilestonesShaped = signedMilestones.map((m) => ({
     id: m.id,
     title: m.title,

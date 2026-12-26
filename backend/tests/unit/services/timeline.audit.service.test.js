@@ -63,9 +63,11 @@ describe('TL-07: photo URLs are signed on read', () => {
     expect(m.photos.every((p) => p.url === null && p.unavailable)).toBe(true);
   });
 
-  it('fails the read when signing as a whole fails', async () => {
+  it('marks photos unavailable and logs when signing as a whole fails', async () => {
     storage.generateDownloadUrls.mockRejectedValue(new Error('Storage error: down'));
-    await expect(withSignedPhotoUrls(ws, [{ id: 'm1', photos: [{ url: path }] }])).rejects.toThrow('down');
+    const [m] = await withSignedPhotoUrls(ws, [{ id: 'm1', photos: [{ url: path }] }]);
+    expect(m.photos).toEqual([{ url: null, unavailable: true }]);
+    expect(logger.error).toHaveBeenCalled();
   });
 });
 

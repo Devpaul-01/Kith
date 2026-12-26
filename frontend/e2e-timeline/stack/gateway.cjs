@@ -5,6 +5,7 @@
 const http = require('http');
 const crypto = require('crypto');
 
+let signingDown = false; // toggled by a test to simulate a Storage signing outage
 const objects = new Map();
 const tokens = new Map();
 const sign = (key, seconds) => {
@@ -32,6 +33,10 @@ http.createServer(async (req, res) => {
     return req.pipe(upstream);
   }
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  if (url.pathname === '/__signing' && req.method === 'POST') {
+    signingDown = url.searchParams.get('down') === '1';
+    return json(res, 200, { down: signingDown });
+  }
 
   const path = decodeURIComponent(url.pathname.replace('/storage/v1/object/', ''));
   let m;
@@ -46,6 +51,7 @@ http.createServer(async (req, res) => {
   }
   if ((m = /^sign\/([^/]+)$/.exec(path)) && req.method === 'POST') {
     const { paths, expiresIn } = JSON.parse(await read(req));
+    if (signingDown) return json(res, 500, { message: 'storage down' });
     return json(res, 200, paths.map((p) => {
       const key = `${m[1]}/${p}`;
       return objects.has(key)
