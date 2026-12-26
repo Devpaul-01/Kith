@@ -123,4 +123,6 @@ All fixed: unknown or foreign `DELETE` returns 404; the photo write is workspace
 
 ## 14. Commit and remote
 
-See the pull request for the commit list; the hash is recorded below after the push.
+- Implementation commit: `18dc0187181a5228c6f241462a07b7de096a0097`
+- Remote branch `fix/timeline-audit-remediation`: verified with `git ls-remote`.
+- Pull request: https://github.com/Devpaul-01/Kith/pull/22 (not merged).
