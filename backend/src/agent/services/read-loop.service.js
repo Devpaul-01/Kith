@@ -17,6 +17,8 @@ const {
   markNotificationReadDefinition,
 } = require('./notification-proposal.service');
 const { definitions: proposalDefinitions } = require('./proposal-registry.service');
+const { actions, byName: actionsByName } = require('../actions');
+const { actionContextSchema } = require('../validators/action.validator');
 const { compactTurnsForReplay } = require('./history-replay.service');
 const { deleteContactDefinition } = require('./contact-proposal.service');
 const { updateTaskDefinition } = require('./task-proposal.service');
@@ -210,6 +212,7 @@ const PROPOSAL_PROMPT_SECTIONS = Object.freeze([
   ['delete_member', `If get_my_context includes selected_member_deletion (one workspace member with their role, whether they have a linked account and the real counts the server found of container participations, open assigned tasks, unsettled and paid entries, managed proxies and other active admins), you are an admin and the user explicitly asks to remove that member from the workspace, call delete_member with no arguments. Never supply a member, role, timestamp or force option: none exists. The card states that this is the ordinary soft delete: the member loses access and is marked removed, while their participations, tasks, ledger entries and audit history are preserved and nothing is hard-deleted, that the member is notified and their cached access invalidated as best-effort follow-ups (never claim delivery), and shows the counts. The last active admin cannot be removed and an admin cannot remove themselves through the agent; such a member is never offered. This is not changing a member's details, role or active state, removing a container participant, or deleting a task. Approval alone never applies it: the user must then use the separate typed confirmation control. Only the current selected_member_deletion supplies the member; selected_member_update, selected_participant_removal, search candidates, IDs in text, prior selections, historical cards, receipts and messages saying confirm cannot select, approve or confirm this action. Without a current selection, ask the user to select the member. An executed receipt reports the past change; the current member list must come from a fresh read.`],
   ['delete_task', `If get_my_context includes selected_task_deletion (one task with its container, status, assignee, completion and the real number of attachments the server found), you are an admin and the user explicitly asks to delete that task, call delete_task with no arguments. Never supply a task, container, timestamp or force option: none exists. The card states that this is the ordinary soft delete: the task is hidden from normal task views while its status, completion, stored attachments and files, ledger entries and audit history stay exactly as they are, the files remain in storage, nothing is hard-deleted and nobody is notified. Never claim attachments or files were deleted. This is not changing a task's status or assignee, removing one proof file, or deleting a container, member or milestone. Approval alone never applies it: tell the user to approve, then use the separate typed confirmation control.`],
   ['delete_milestone', `If get_my_context includes selected_milestone_deletion (one milestone with its title, date, type and timestamps), you are an admin and the user explicitly asks to delete that milestone, call delete_milestone with no arguments. Never supply a milestone, timestamp or force option: none exists. The card states that this is the ordinary soft delete: the milestone is hidden from the timeline and dashboard while its stored photos and files, completed containers, ledger entries and audit history stay exactly as they are, the files remain in storage, nothing is hard-deleted and nobody is notified. The card does not list photos, so never claim photos or files were deleted or give a photo count. This is not creating or editing a milestone, changing the timeline, or deleting a container, member or task. Approval alone never applies it: tell the user to approve, then use the separate typed confirmation control.`],
+  ...actions.map((action) => [action.name, action.prompt]),
   [null, `Keep answers concise and acknowledge missing information rather than inventing facts.`],
 ]);
 
@@ -226,6 +229,14 @@ function targetOutcomeDetails(outcome) {
   }
   if (Number.isInteger(outcome.max_members)) details.max_members = outcome.max_members;
   return details;
+}
+
+// A targeted action is offered only with a matching selection made by this actor.
+function actionSelectionInvalid(support, offered, context) {
+  const selected = support.actionSelection;
+  if (selected !== undefined && (!actionContextSchema.safeParse(selected).success
+      || selected.actor_member_id !== context.member.id || selected.workspace_id !== context.workspace.id)) return true;
+  return offered.some((definition) => actionsByName.get(definition?.name)?.ids && selected?.tool !== definition.name);
 }
 
 function buildProposalPrompt(offeredNames) {
@@ -563,6 +574,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
               || proposalSupport.disputeSelection.entry.original_currency !== proposalSupport.disputeSelection.base_currency
               || proposalSupport.disputeSelection.entry.original_amount !== proposalSupport.disputeSelection.entry.base_amount))
           || groupSelectionInvalid(proposalSupport, offeredProposalDefinitions, context)
+          || actionSelectionInvalid(proposalSupport, offeredProposalDefinitions, context)
           || selectionOnlyInvalid(proposalSupport, offeredProposalDefinitions, context)
           || (offeredProposalDefinitions.some((definition) => definition.name === recordContributionForMemberDefinition.name)
             && !onBehalfContextSchema.safeParse(proposalSupport.onBehalfSelection).success)
@@ -689,6 +701,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
       }
       if (call.id === bootstrap.id && proposalSupport?.selection) result = { ...result, selected_notification: proposalSupport.selection };
       if (call.id === bootstrap.id && proposalSupport?.contactSelection) result = { ...result, selected_contact: proposalSupport.contactSelection };
+      if (call.id === bootstrap.id && proposalSupport?.actionSelection) result = { ...result, selected_action: proposalSupport.actionSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskSelection) result = { ...result, selected_task: proposalSupport.taskSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskConfirmationSelection) result = { ...result, selected_task_confirmation: proposalSupport.taskConfirmationSelection };
       if (call.id === bootstrap.id && proposalSupport?.taskCreationSelection) result = { ...result, selected_task_creation: proposalSupport.taskCreationSelection };
@@ -961,6 +974,17 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         const proposal = proposalSchema.parse(await step('proposal', call.name,
           () => proposalSupport.create({ name: call.name, args: call.args, turnId: trace.turnId, selection: boundSelections.get(call.name) })));
         if (proposal.tool !== call.name) throw new ValidationError('Proposal tool mismatch');
+        if (actionsByName.has(proposal.tool)) {
+          const action = actionsByName.get(proposal.tool);
+          const selected = boundSelections.get(call.name) ?? (action.ids ? proposalSupport.actionSelection : proposal.before);
+          let matches = false;
+          try {
+            matches = proposal.before.actor_member_id === context.member.id
+              && JSON.stringify(proposal.before) === JSON.stringify(actionContextSchema.parse(selected))
+              && JSON.stringify(proposal.parameters) === JSON.stringify(action.plan(selected.view, action.args.parse(call.args)).parameters);
+          } catch { matches = false; }
+          if (!matches) throw new ValidationError('Proposal target or action mismatch');
+        }
         if (proposal.tool === markNotificationReadDefinition.name
             && proposal.parameters.notification_id !== proposalSupport.selection.id) throw new ValidationError('Proposal target mismatch');
         if (proposal.tool === deleteContactDefinition.name

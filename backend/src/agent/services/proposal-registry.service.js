@@ -37,8 +37,9 @@ const inviteCreation = require('./invite-creation-proposal.service');
 const containerCreation = require('./container-creation-proposal.service');
 const memberCreation = require('./member-creation-proposal.service');
 const participantAddition = require('./participant-addition-proposal.service');
+const reviewedActions = require('./action-proposal.service');
 
-const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion, participantRemoval, memberDeletion, taskDeletion, milestoneDeletion]);
+const domains = Object.freeze([notification, profile, contact, task, taskConfirmation, taskCreation, disputeRaise, disputeResolve, disputeNote, containerArchive, containerUpdate, taskReassign, taskBulkCreation, ledger, ledgerConfirmation, ledgerCorrection, ledgerDeletion, ledgerProofDeletion, groupProposals, inviteProposals, groupDeletion, ledgerOnBehalf, inviteCreation, containerCreation, memberCreation, participantAddition, memberUpdate, participantBatch, participantUpdate, participantTarget, cycleOverride, taskStatusOverride, containerCompletion, containerDeletion, participantRemoval, memberDeletion, taskDeletion, milestoneDeletion, reviewedActions]);
 const definitions = Object.freeze(domains.flatMap((domain) => domain.definitions));
 const entries = new Map();
 for (const domain of domains) {

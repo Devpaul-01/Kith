@@ -11,6 +11,7 @@ const TARGET_PURPOSES = Object.freeze([
   'bulk_create_tasks', 'update_group', 'mark_notification_read', 'revoke_invite', 'delete_milestone',
   'create_invite', 'create_group', 'add_group_members', 'add_participants_batch',
   'update_participant', 'set_target', 'remove_participant', 'override_cycle', 'delete_proof',
+  'update_task_details',
 ]);
 // These need a container and a member, so the model describes each in the user's words.
 const COMPOUND_PURPOSES = Object.freeze(['create_task', 'add_participants', 'reassign_task', 'record_contribution_for_member',
@@ -42,6 +43,7 @@ const selectTargetDefinition = Object.freeze({
 const SELECTION_LIST_MAX = 25;
 const selectionValueSchema = z.union([
   z.string().uuid(), z.null(), z.number().int().min(0).max(99), z.array(z.string().uuid()).max(SELECTION_LIST_MAX),
+  z.string().regex(/^[a-z_]{3,64}$/), // the tool name of a selected_action payload
 ]);
 const selectionPayloadSchema = z.union([z.string().uuid(), z.record(selectionValueSchema)]);
 const selectionRequestSchema = z.object({

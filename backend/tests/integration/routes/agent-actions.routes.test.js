@@ -1,0 +1,81 @@
+// The reviewed admin actions against real services: nothing changes until the
+// card is approved, and a record that changed after review is left alone.
+const { getTestApp } = require('../../helpers/testApp');
+const { agentHarness } = require('../../helpers/agentActions');
+const { seedContainerWithParticipants } = require('../../helpers/dbHelper');
+const { buildTask } = require('../../fixtures/factories/task.factory');
+
+describe('reviewed assistant actions', () => {
+  const h = agentHarness(getTestApp());
+  const { supabaseAdmin } = h;
+
+  const insert = async (table, row) => {
+    const { data, error } = await supabaseAdmin.from(table).insert(row).select().single();
+    if (error) throw new Error(error.message);
+    return data;
+  };
+  const row = async (table, id) => (await supabaseAdmin.from(table).select('*').eq('id', id).single()).data;
+  const container = async (tenant, overrides = {}, participants = []) => (await seedContainerWithParticipants(supabaseAdmin, {
+    workspaceId: tenant.workspace.id, createdBy: tenant.admin.member.id, containerOverrides: overrides, participants })).container;
+
+  describe('update_task_details', () => {
+    async function setup() {
+      const tenant = await h.seedTenant();
+      const event = await container(tenant, { name: 'Wedding', enable_tasks: true });
+      const task = await insert('container_tasks', buildTask({ container_id: event.id, created_by: tenant.admin.member.id,
+        title: 'Book venue', description: 'Call the hall', due_date: '2027-01-10' }));
+      return { tenant, event, task };
+    }
+    const propose = (tenant, args, extra) => h.propose(tenant, { tool: 'update_task_details', target: { query: 'Book venue' }, args, ...extra });
+
+    it('changes only the requested fields, and only after approval', async () => {
+      const { tenant, task } = await setup();
+      const res = await propose(tenant, { due_date: '2027-01-15' });
+      expect(res.body.error).toBeUndefined();
+      const { proposal } = res.body.data;
+      expect(proposal).toMatchObject({ tool: 'update_task_details', tier: 3, parameters: { due_date: '2027-01-15' } });
+      expect(proposal.before.view.due_date).toBe('2027-01-10');
+      expect((await row('container_tasks', task.id)).due_date).toBe('2027-01-10');
+
+      const approved = await h.decide(tenant, tenant.admin, proposal.id);
+      expect(approved.body.data).toMatchObject({ status: 'executed', result: { action: 'update_task_details', target_id: task.id } });
+      expect(await row('container_tasks', task.id)).toMatchObject({ due_date: '2027-01-15', title: 'Book venue', description: 'Call the hall' });
+    });
+
+    it('leaves a task alone when it changed after the card was made', async () => {
+      const { tenant, task } = await setup();
+      const res = await propose(tenant, { title: 'Book the hall' });
+      await supabaseAdmin.from('container_tasks').update({ title: 'Changed elsewhere' }).eq('id', task.id);
+
+      const approved = await h.decide(tenant, tenant.admin, res.body.data.proposal.id);
+      expect(approved.status).toBe(409);
+      expect(approved.body.error.code).toBe('AGENT_PROPOSAL_STALE');
+      expect((await row('container_tasks', task.id)).title).toBe('Changed elsewhere');
+    });
+
+    it('does nothing when rejected', async () => {
+      const { tenant, task } = await setup();
+      const res = await propose(tenant, { description: null });
+      await h.decide(tenant, tenant.admin, res.body.data.proposal.id, 'reject');
+      expect((await row('container_tasks', task.id)).description).toBe('Call the hall');
+    });
+
+    it('is not available to a member, even with a forged selection', async () => {
+      const { tenant, event, task } = await setup();
+      const member = await tenant.addMember();
+      h.queue(h.say('ok'));
+      const res = await h.chat(tenant, member, 'Rename it', { selected_action: {
+        tool: 'update_task_details', container_id: event.id, task_id: task.id } });
+      expect(res.status).toBe(403);
+    });
+
+    it("cannot reach another workspace's task", async () => {
+      const { event, task } = await setup();
+      const other = await h.seedTenant();
+      h.queue(h.say('ok'));
+      const res = await h.chat(other, other.admin, 'Rename it', { selected_action: {
+        tool: 'update_task_details', container_id: event.id, task_id: task.id } });
+      expect(res.status).toBe(404);
+    });
+  });
+});

@@ -93,6 +93,20 @@ async function searchContacts({ context, query }) {
   return { candidates: candidates.slice(0, CANDIDATE_LIMIT), has_more: candidates.length > CANDIDATE_LIMIT, listing: !needle };
 }
 
+// Targets for the shared reviewed actions: the selection always carries its tool name.
+function actionTargets(search) {
+  const { selectAction } = require('./action-proposal.service');
+  const { getDefinition } = require('./proposal-registry.service');
+  const action = (name, config) => ({ tool: getDefinition(name), field: 'selected_action', key: 'actionSelection', ...config });
+  const one = (name, ids, config) => action(name, { ...config,
+    select: (context, record) => selectAction({ context, tool: name, ids: ids(record) }),
+    payload: (record) => ({ tool: name, ...ids(record) }) });
+  return {
+    update_task_details: one('update_task_details', (task) => ({ container_id: task.container_id, task_id: task.id }),
+      { autoBind: true, strong: ['exact'], search: search.tasks, describe: describeTask }),
+  };
+}
+
 function table() {
   const search = require('../../services/search.service');
   const { selectTask } = require('./task-proposal.service');
@@ -268,6 +282,7 @@ function table() {
     update_group: { tool: tool('update_group'), field: 'selected_group', key: 'groupSelections', autoBind: false,
       search: groupSearch, select: (context, g) => groupProposals.selectGroup({ context, groupId: g.id }),
       payload: (g) => ({ group_id: g.id }), describe: describeGroup },
+    ...actionTargets({ containerSearch, tasks, groupSearch, memberSearch }),
     mark_notification_read: { tool: tool('mark_notification_read'), field: 'selected_notification_id', key: 'selection', autoBind: true, bindSingle: true, list: true,
       search: sources.searchNotifications, select: (context, n) => selectNotification({ context, notificationId: n.id }),
       payload: (n) => n.id, describe: describeNotification },

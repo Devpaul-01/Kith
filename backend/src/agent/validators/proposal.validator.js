@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { ACTION_NAMES, actionProposalSchema, actionResultSchema } = require('./action.validator');
 const {
   raiseDisputeTargetSchema, raiseDisputeDataSchema, raiseDisputeContextSchema,
   raisedDisputeStateSchema, disputedEntrySchema, raiseDisputeResultSchema,
@@ -963,6 +964,7 @@ const createMemberProposalSchema = z.object({
 }).strict();
 
 const proposalSchema = z.union([
+  actionProposalSchema,
   singleNotificationProposalSchema, allNotificationsProposalSchema, updateProfileProposalSchema, deleteContactProposalSchema,
   updateTaskProposalSchema,
   confirmTaskProposalSchema,
@@ -1324,6 +1326,7 @@ const proposalSchema = z.union([
 });
 
 const proposalResultSchema = z.union([
+  actionResultSchema,
   notificationReadResultSchema, notificationBulkReadResultSchema, profileUpdateResultSchema, contactDeletionResultSchema,
   taskProgressResultSchema,
   taskConfirmationResultSchema,
@@ -1680,7 +1683,14 @@ const containerCreationStatusFields = z.object({
 const memberCreationStatusFields = z.object({
   ...commonStatusFields, tool: z.literal('create_member'), member_id: z.string().uuid(),
 }).strict();
+const actionStatusFields = z.object({
+  ...commonStatusFields, tool: z.enum(ACTION_NAMES), target_id: z.string().uuid(),
+}).strict();
 const proposalStatusSchema = z.union([
+  ...incompleteStatuses.map((status) => actionStatusFields.extend({ status: z.literal(status) })),
+  ...['audit_pending', 'executed'].map((status) => actionStatusFields.extend({
+    status: z.literal(status), result: actionResultSchema,
+  }).refine((value) => value.tool === value.result.action, 'Action receipt mismatch')),
   ...[...incompleteStatuses, 'awaiting_confirmation', 'confirmation_pending']
     .map((status) => resolveDisputeStatusFields.extend({ status: z.literal(status) })),
   ...['audit_pending', 'executed'].map((status) => resolveDisputeStatusFields.extend({

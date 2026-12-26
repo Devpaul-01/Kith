@@ -46,6 +46,8 @@ const { selectParticipantUpdate, updateParticipantDefinition } = require('./part
 const { selectTargetSet, setTargetDefinition } = require('./participant-target-proposal.service');
 const { selectCycleOverride, overrideCycleDefinition } = require('./cycle-override-proposal.service');
 const { createProposal, getProposalReceipts } = require('./proposal.service');
+const reviewedActions = require('./action-proposal.service');
+const { byName: actionsByName } = require('../actions');
 const { resolveTarget } = require('./target-resolution.service');
 const { getDefinition } = require('./proposal-registry.service');
 const { extractProposalReferences } = require('./proposal-history.service');
@@ -169,6 +171,9 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       taskId: input.data.selected_task_deletion.task_id });
   const milestoneDeletionSelection = input.data.selected_milestone_deletion === undefined ? undefined
     : await selectMilestoneDeletion({ context: actorContext, milestoneId: input.data.selected_milestone_deletion.milestone_id });
+    const { tool: actionTool, ...actionIds } = input.data.selected_action ?? {};
+    const actionSelection = actionTool === undefined ? undefined
+      : await reviewedActions.selectAction({ context: actorContext, tool: actionTool, ids: actionIds });
     return {
       definitions: Object.freeze([
         ...(selection ? [markNotificationReadDefinition] : []),
@@ -210,9 +215,13 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
       ...(milestoneDeletionSelection ? [deleteMilestoneDefinition] : []),
         createContainerDefinition,
         createMemberDefinition,
+        // An action with no target to pick is always offered; the others only once one is selected.
+        ...reviewedActions.definitions.filter((definition) => !actionsByName.get(definition.name).ids
+          || actionSelection?.tool === definition.name),
       ].filter((definition) => definition.minRole === 'member'
         || (definition.minRole === 'admin' && actorContext.member.role === 'admin'))),
       ...(selection ? { selection } : {}),
+      ...(actionSelection ? { actionSelection } : {}),
       ...(contactSelection ? { contactSelection } : {}),
       ...(taskSelection ? { taskSelection } : {}),
       ...(taskConfirmationSelection ? { taskConfirmationSelection } : {}),
@@ -252,6 +261,7 @@ async function runChatTurn({ data, context, onEvent, signal, actorCtx } = {}) {
         context: actorContext, tool: name,
         selection: resolved !== undefined ? resolved
           : [createContainerDefinition.name, createMemberDefinition.name].includes(name) ? undefined
+          : actionsByName.has(name) ? (actionSelection?.tool === name ? actionSelection : undefined)
           : name === confirmLedgerEntryDefinition.name ? ledgerEntrySelection
         : name === addCorrectionDefinition.name ? correctionSelection
         : name === deleteLedgerEntryDefinition.name ? deletionSelection

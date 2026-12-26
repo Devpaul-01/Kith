@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { tokenUsageSchema } = require('./provider-metadata.validator');
+const { actionTargetSchema } = require('./action.validator');
 const { taskTargetSchema, ledgerConfirmationTargetSchema, participantAdditionTargetSchema, participantBatchTargetSchema, participantUpdateTargetSchema, targetSetSelectionSchema, cycleOverrideSelectionSchema, taskStatusOverrideSelectionSchema, containerCompletionTargetSchema, containerDeletionTargetSchema, participantRemovalTargetSchema, memberDeletionTargetSchema, taskDeletionTargetSchema, milestoneDeletionTargetSchema, taskCreationTargetSchema, raiseDisputeTargetSchema, resolveDisputeTargetSchema, disputeNoteTargetSchema, containerArchiveTargetSchema, containerUpdateTargetSchema, memberUpdateTargetSchema, taskReassignTargetSchema, taskBulkTargetSchema, correctionTargetSchema, deletionTargetSchema, proofDeletionTargetSchema, groupCreationTargetSchema, groupTargetSchema, groupMembersTargetSchema, inviteTargetSchema, onBehalfTargetSchema, inviteCreationTargetSchema } = require('./proposal.validator');
 
 const READ_TURN_LIMITS = Object.freeze({
@@ -39,6 +40,7 @@ const chatInputSchema = readTurnInputSchema.extend({
   selected_participant_target: targetSetSelectionSchema.optional(),
   selected_cycle_override: cycleOverrideSelectionSchema.optional(),
   selected_task_status_override: taskStatusOverrideSelectionSchema.optional(),
+  selected_action: actionTargetSchema.optional(),
   selected_container_completion: containerCompletionTargetSchema.optional(),
   selected_container_deletion: containerDeletionTargetSchema.optional(),
   selected_participant_removal: participantRemovalTargetSchema.optional(),
