@@ -3,10 +3,16 @@ const { supabaseAdmin } = require('../config/supabase');
 const { getQueue }      = require('../queues');
 const logger            = require('../utils/logger');
 
+// Same id/options the outbox uses, so the sender and the safety net can never both put
+// a job on the queue for one delivery. (Required lazily-safe: the outbox module only
+// depends on queues/config, not on this file.)
+const { deliveryJobId, JOB_OPTS } = require('./notification_outbox.service');
+
 // ── Template Registry ─────────────────────────────────────────────
 
 const TEMPLATES = {
   contribution_submitted:  { title: 'New contribution pending',         body: '{actor} submitted {amount} for {container}',                     channels: ['in_app','push'] },
+  proof_uploaded:          { title: 'Payment proof uploaded',           body: '{actor} uploaded proof of payment for {amount} in {container}',   channels: ['in_app','push'] },
   contribution_confirmed:  { title: 'Your contribution confirmed',      body: 'Your {amount} for {container} was confirmed',                    channels: ['in_app','push'] },
   contribution_rejected:   { title: 'Contribution not accepted',         body: 'Your {amount} for {container} was not accepted. {reason}',       channels: ['in_app','push'] },
   contribution_disputed:   { title: 'Contribution disputed',            body: '{actor} disputed a {amount} entry in {container}',               channels: ['in_app','push','email'], urgent: true },
@@ -23,16 +29,27 @@ const TEMPLATES = {
   container_completed:     { title: 'Event completed',                  body: '{container} has been completed',                                 channels: ['in_app','push'] },
   admin_announcement:      { title: '{title}',                          body: '{body}',                                                         channels: ['in_app','push','email'], urgent: true },
   overdue_summary_admin:   { title: 'Overdue contributions',            body: '{count} contributors overdue in {container}',                    channels: ['in_app'] },
-  member_removed:          { title: 'Removed from workspace',           body: 'You have been removed from {workspace}',                         channels: ['in_app','push'] },
+  // Push only. A removed member has no active membership, and every inbox route (list, count,
+  // read, read-all) requires one, so an in_app row would be unreachable for its only recipient.
+  // Letting a removed user read it would need a second, membership-free auth path into the
+  // notifications table; the product has no screen to show it on either (the workspace is gone
+  // from their switcher). Push still reaches them, and carries no deep link (see member.service).
+  member_removed:          { title: 'Removed from workspace',           body: 'You have been removed from {workspace}',                         channels: ['push'] },
   task_confirmed:          { title: 'Task confirmed',                   body: '{actor} confirmed: {task_title}',                                channels: ['in_app'] },
 };
 
-function renderTemplate(template, variables) {
-  let text = template;
-  for (const [key, value] of Object.entries(variables)) {
-    text = text.replaceAll(`{${key}}`, String(value ?? ''));
-  }
-  return text;
+/**
+ * Fills `{name}` placeholders in a single pass over the TEMPLATE.
+ *
+ * Values are inserted literally and never re-scanned, so a user-supplied value
+ * such as "{body}" or "{actor}" stays exactly that text instead of being
+ * expanded by a later substitution (audit F-09). Placeholders with no matching
+ * variable are left untouched; null/undefined values render as ''.
+ */
+function renderTemplate(template, variables = {}) {
+  return String(template).replace(/\{(\w+)\}/g, (match, key) => (
+    Object.prototype.hasOwnProperty.call(variables, key) ? String(variables[key] ?? '') : match
+  ));
 }
 
 function buildDedupKey(type, variables) {
@@ -148,7 +165,7 @@ async function _sendToRecipient({ type, workspaceId, recipientId, title, body, r
           reference_id:         referenceId,
           workspace_id:         workspaceId,
         },
-        { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: { age: 86400 }, removeOnFail: false }
+        { ...JOB_OPTS, jobId: deliveryJobId(deliveryId) }
       );
     } catch (queueErr) {
       // Mark delivery as failed so the outbox worker can recover it.

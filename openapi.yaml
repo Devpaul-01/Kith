@@ -422,8 +422,10 @@ paths:
       tags: [Auth]
       summary: Get a signed upload URL for the profile avatar
       description: >-
-        After PUTting the file to upload_url, call PATCH /auth/profile
-        with avatar_url set to the resulting public path.
+        After PUTting the file to upload_url, call PATCH /auth/profile with
+        avatar_url set to the returned file_path. The server checks the path is
+        the caller's and the object is a JPG, PNG or WebP of 5MB or less.
+        Responses return avatar_url as a signed URL valid for 24 hours.
       requestBody:
         required: true
         content:
@@ -496,6 +498,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /auth/contacts/{contactId}:
+    patch:
+      tags: [Auth]
+      summary: Edit one contact method in place
+      description: >-
+        Send any subset of fields. null clears label or country_code. Setting
+        is_primary=true demotes the other contacts of that type. Changing the
+        type or value resets is_verified.
+      parameters:
+        - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                type: { $ref: '#/components/schemas/ContactType' }
+                value: { type: string, minLength: 1, maxLength: 200 }
+                label: { type: string, maxLength: 80, nullable: true }
+                country_code: { type: string, maxLength: 10, nullable: true }
+                is_primary: { type: boolean }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { type: object, properties: { contact: { $ref: '#/components/schemas/UserContact' } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No such contact for this user }
+        '409': { description: The user already has a contact with that type and value }
     delete:
       tags: [Auth]
       summary: Delete a contact method
@@ -3239,8 +3272,8 @@ components:
         email: { type: string, format: email }
         full_name: { type: string, nullable: true }
         bio: { type: string, nullable: true }
-        country_of_residence: { type: string, nullable: true }
-        timezone: { type: string, nullable: true }
+        country_of_residence: { type: string, nullable: true, description: 'ISO 3166-1 alpha-2. Older rows may hold a country name.' }
+        timezone: { type: string, nullable: true, description: 'IANA identifier' }
         preferred_language: { type: string, example: en }
         avatar_url: { type: string, format: uri, nullable: true }
         auth_provider: { type: string, enum: [email, google] }
@@ -3248,7 +3281,6 @@ components:
         email_digest_enabled: { type: boolean }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-        deleted_at: { type: string, format: date-time, nullable: true }
     UserContact:
       type: object
       properties:
@@ -3793,7 +3825,7 @@ components:
           properties:
             reminder_days_before: { type: array, items: { type: integer, minimum: 0 } }
             overdue_notify_after_days: { type: array, items: { type: integer, minimum: 0 } }
-            weekly_digest_enabled: { type: boolean }
+            weekly_digest_enabled: { type: boolean, deprecated: true, description: "Accepted for backward compatibility but not used: no weekly digest exists. The UI no longer shows it." }
         invite_message:
           type: object
           properties:

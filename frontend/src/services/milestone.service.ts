@@ -1,5 +1,6 @@
 // services/milestone.service.ts
 import { api } from '@/lib/axios';
+import type { Milestone } from '@/types/models';
 
 export interface CreateMilestonePayload {
   title: string;
@@ -20,9 +21,22 @@ export interface TimelineItem {
   date: string;
   title: string;
   description: string | null;
-  photos: Array<{ url: string; name: string; size: number; mime_type: string }> | null;
+  /** `url` is null when a milestone photo cannot currently be served. */
+  photos: Array<{ url: string | null; name: string; size: number; mime_type: string }> | null;
   reference_id: string;
   reference_type: 'container' | 'milestone';
+  milestone_type?: Milestone['milestone_type'];
+}
+
+export interface TimelineCursor {
+  before_container: string | null;
+  before_milestone: string | null;
+}
+
+export interface TimelinePageData {
+  items: TimelineItem[];
+  next_cursor: TimelineCursor;
+  has_more: boolean;
 }
 
 export interface MilestonePhotoFile {
@@ -35,8 +49,13 @@ export interface MilestonePhotoFile {
 }
 
 export const milestoneService = {
-  getTimeline: (workspaceId: string, params?: Record<string, unknown>): Promise<{ items: TimelineItem[] }> =>
-    api.get(`/v1/workspaces/${workspaceId}/timeline`, { params }).then(r => r.data),
+  getTimeline: (workspaceId: string, cursor?: TimelineCursor): Promise<TimelinePageData> =>
+    api.get(`/v1/workspaces/${workspaceId}/timeline`, {
+      params: {
+        before_container: cursor?.before_container ?? undefined,
+        before_milestone: cursor?.before_milestone ?? undefined,
+      },
+    }).then(r => r.data),
 
   create: (workspaceId: string, payload: CreateMilestonePayload) =>
     api.post(`/v1/workspaces/${workspaceId}/milestones`, payload).then(r => r.data),

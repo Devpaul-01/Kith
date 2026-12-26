@@ -10,6 +10,8 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { getMessaging }  = require('../config/firebase');
 const { getResend }     = require('../config/resend');
+const { getRedis }       = require('../config/redis');
+const { acquireLock, releaseLock } = require('../utils/redisLock');
 const logger            = require('../utils/logger');
 
 // title/body ultimately originate from user-controlled strings (container
@@ -39,7 +41,46 @@ function isDeadTokenError(err) {
   return DEAD_TOKEN_CODES.has(err?.code) || DEAD_TOKEN_CODES.has(err?.errorInfo?.code);
 }
 
+// Longer than any single FCM/Resend call, short enough that a crashed worker's lock
+// clears before the outbox (5-minute cadence) looks at the delivery again.
+const DELIVERY_LOCK_TTL_MS = 2 * 60 * 1000;
+const deliveryLockKey = (deliveryId) => `kith:lock:notification-delivery:${deliveryId}`;
+
+/**
+ * Sends one delivery job. A per-delivery Redis lock is taken BEFORE the idempotency read,
+ * so two workers handed the same delivery (a stalled job re-run while the original is
+ * still talking to FCM, or a pre-jobId job left in the queue across a deploy) cannot both
+ * pass the "not yet delivered" check and both send. The loser returns without sending;
+ * if the winner fails, BullMQ retries and the outbox remain the recovery paths.
+ */
 async function deliverNotification(jobData) {
+  const { delivery_id } = jobData;
+  let redis = null;
+  let token = null;
+  try {
+    redis = getRedis();
+    token = await acquireLock(redis, deliveryLockKey(delivery_id), DELIVERY_LOCK_TTL_MS);
+    if (!token) {
+      logger.warn('Delivery already being processed by another worker, skipping', { delivery_id });
+      return;
+    }
+  } catch (err) {
+    // Redis trouble must not stop notifications; DB-level idempotency below still applies.
+    logger.warn('Delivery lock unavailable, continuing without it', { delivery_id, error: err.message });
+    redis = null;
+  }
+
+  try {
+    await sendDelivery(jobData);
+  } finally {
+    if (redis && token) {
+      await releaseLock(redis, deliveryLockKey(delivery_id), token)
+        .catch((err) => logger.warn('Failed to release delivery lock', { delivery_id, error: err.message }));
+    }
+  }
+}
+
+async function sendDelivery(jobData) {
   const {
     notification_id, delivery_id, channel, type,
     recipient_user_id, push_token, push_token_platform, push_enabled,
@@ -73,7 +114,7 @@ async function deliverNotification(jobData) {
           : !push_enabled ? 'push-disabled: user has push turned off'
           : 'no-device-token: user has no registered device';
         logger.warn('Push skipped', { delivery_id, notification_id, reason });
-        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: reason }).eq('id', delivery_id);
+        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: reason }).eq('id', delivery_id).neq('status', 'delivered');
         return;
       }
 
@@ -81,7 +122,7 @@ async function deliverNotification(jobData) {
       if (recipient_user_id) {
         const { data: user } = await supabaseAdmin.from('users').select('push_token').eq('id', recipient_user_id).single();
         if (user?.push_token !== push_token) {
-          await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: 'token-rotated: device token changed after this was queued' }).eq('id', delivery_id);
+          await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped', error_message: 'token-rotated: device token changed after this was queued' }).eq('id', delivery_id).neq('status', 'delivered');
           return;
         }
       }
@@ -117,7 +158,7 @@ async function deliverNotification(jobData) {
       // this column existed) fails open to "send" rather than silently
       // going quiet for every existing user.
       if (!resend || !email || email_digest_enabled === false) {
-        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped' }).eq('id', delivery_id);
+        await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped' }).eq('id', delivery_id).neq('status', 'delivered');
         return;
       }
 
@@ -147,7 +188,8 @@ async function deliverNotification(jobData) {
     await supabaseAdmin
       .from('notification_deliveries')
       .update({ status: 'failed', error_message: err.message?.slice(0, 500) })
-      .eq('id', delivery_id);
+      .eq('id', delivery_id)
+      .neq('status', 'delivered'); // a late failure must never undo a successful delivery
 
     if (channel === 'push' && isDeadTokenError(err)) {
       // Scoped to this user AND this exact token: if the client has already

@@ -1,5 +1,12 @@
-import{useState}from'react';import showToast from'@/lib/toast';import type{FileInfo}from'@/types/models';
+import{useState}from'react';import showToast from'@/lib/toast';import{userMessage}from'@/utils/errors';import type{FileInfo}from'@/types/models';
 interface UploadResult{upload_url:string;file_path:string;}
+// Server sentences are written for people; "Request failed with status code 400" and "Failed to fetch" are not.
+function uploadErrorMessage(e:unknown):string{
+  const err=e as{isAxiosError?:boolean;name?:string;message?:string};
+  if(err?.isAxiosError)return userMessage(e,'Could not save the file. Please try again.');
+  if(err?.name==='TypeError')return'Upload failed. Check your connection and try again.';
+  return err?.message||'Upload failed. Please try again.';
+}
 export function useFileUpload(){
   const[uploading,setUploading]=useState(false);
   const[progress,setProgress]=useState(0);
@@ -14,7 +21,7 @@ export function useFileUpload(){
       await confirmFn(file_path,file.name);
       setProgress(100);
       return{file_path};
-    }catch(e:unknown){showToast.error((e as{message?:string})?.message??'Upload failed');return null;}
+    }catch(e:unknown){showToast.error(uploadErrorMessage(e));return null;}
     finally{setUploading(false);}
   }
   return{uploadFile,uploading,progress};

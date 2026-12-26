@@ -11,6 +11,8 @@ node_modules/
 .backend/.env.save.2
 
 # Build outputs
+dist-e2e/
+test-results/
 dist/
 build/
 .next/

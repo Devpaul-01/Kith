@@ -33,7 +33,7 @@ export function ProfilePreferences({ user }: ProfilePreferencesProps) {
     // The second argument is the value passed to mutate(); it is not in scope otherwise.
     onSuccess: (data: any, email_digest_enabled: boolean) => {
       setDbUser(data.user, memberships);
-      showToast.success(email_digest_enabled ? 'Email digest enabled' : 'Email digest disabled');
+      showToast.success(email_digest_enabled ? 'Email notifications enabled' : 'Email notifications disabled');
     },
     onError: (error: any) => {
       console.error('Email digest toggle error:', error);
@@ -72,8 +72,8 @@ export function ProfilePreferences({ user }: ProfilePreferencesProps) {
         {/* Email Digest Toggle */}
         <label className="flex items-center justify-between cursor-pointer select-none p-3 bg-surface-alt rounded-lg">
           <div>
-            <p className="text-sm font-medium text-text-primary">Weekly Email Digest</p>
-            <p className="text-xs text-text-secondary">Receive a weekly summary of activity</p>
+            <p className="text-sm font-medium text-text-primary">Email notifications — disputes and announcements</p>
+            <p className="text-xs text-text-secondary">Get an email when a contribution is disputed or an admin posts an announcement. Doesn't affect in-app or push notifications.</p>
           </div>
           <div className="relative inline-block w-10 h-5">
             <input

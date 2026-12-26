@@ -55,7 +55,8 @@ function safeId(value: unknown): string | undefined {
  */
 export function containerPath(id: string, type: string | null | undefined): string {
   if (type?.startsWith('task_')) return `/app/containers/${id}/tasks`;
-  if (type?.startsWith('contribution_')) return `/app/containers/${id}/ledger`;
+  // proof_uploaded: a payment proof was attached to a contribution - the ledger is where it is reviewed.
+  if (type?.startsWith('contribution_') || type === 'proof_uploaded') return `/app/containers/${id}/ledger`;
   return `/app/containers/${id}`;
 }
 

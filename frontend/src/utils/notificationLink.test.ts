@@ -17,6 +17,10 @@ describe('resolveNotificationLink', () => {
     }
   });
 
+  it('proof_uploaded opens the ledger, where the proof is reviewed (F-05)', () => {
+    expect(link(n('proof_uploaded', 'container', ID))).toBe(`/app/containers/${ID}/ledger`);
+  });
+
   it('other container notifications open the container', () => {
     expect(link(n('container_completed', 'container', ID))).toBe(`/app/containers/${ID}`);
   });

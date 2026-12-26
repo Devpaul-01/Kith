@@ -62,6 +62,14 @@ const SCHEDULED_JOBS = [
     cron:      '*/5 * * * *',    // Every 5 minutes
     data:      {},
   },
+  {
+    // Notification retention (F-07). Registered always, but a no-op unless
+    // NOTIFICATION_RETENTION_DAYS is configured (see notification_retention.service.js).
+    jobName:   'notification-retention',
+    queueName: 'notification-outbox-queue',
+    cron:      '30 3 * * *',     // Daily 03:30 UTC
+    data:      {},
+  },
 ];
 
 async function setupScheduler() {

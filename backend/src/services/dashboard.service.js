@@ -13,6 +13,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const logger = require('../utils/logger');
+const { withSignedPhotoUrls } = require('./milestone-photos.service');
 const { describeAuditAction, MEMBER_VISIBLE_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { addMoney, subtractMoney } = require('../utils/money');
@@ -77,6 +78,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
     .order('milestone_date', { ascending: false })
+    .order('id', { ascending: false })
     .limit(3);
 
   const [
@@ -250,7 +252,9 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
   }));
 
   // ── New: recent milestones, shaped ──
-  const recentMilestonesShaped = (recentMilestones || []).map((m) => ({
+  // Photos are stored as paths; sign them.
+  const signedMilestones = await withSignedPhotoUrls(workspaceId, recentMilestones || []);
+  const recentMilestonesShaped = signedMilestones.map((m) => ({
     id: m.id,
     title: m.title,
     description: m.description,

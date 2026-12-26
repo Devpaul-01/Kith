@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { milestoneService } from '@/services/milestone.service';
-import { KEYS } from '@/constants/queryKeys';
+import { invalidateTimeline } from '@/utils/timelineCache';
+import { userMessage } from '@/utils/errors';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -23,7 +24,7 @@ const MILESTONE_TYPES = [
 ];
 
 const createSchema = z.object({
-  title: z.string().min(1, 'Title is required'),
+  title: z.string().trim().min(1, 'Title is required').max(200, 'Title must be 200 characters or fewer'),
   milestone_date: z.string().min(1, 'Date is required'),
   description: z.string().optional(),
   milestone_type: z.string().default('custom'),
@@ -49,12 +50,12 @@ export function CreateMilestoneModal({ open, onClose, workspaceId }: CreateMiles
   const createMutation = useMutation({
     mutationFn: (data: CreateForm) => milestoneService.create(workspaceId, data),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.timeline(workspaceId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Milestone created');
       reset();
       onClose();
     },
-    onError: () => showToast.error('Failed to create milestone'),
+    onError: (error) => showToast.error(userMessage(error, 'Failed to create milestone')),
   });
 
   const onSubmit = (data: CreateForm) => {

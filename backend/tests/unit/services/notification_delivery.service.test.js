@@ -9,6 +9,7 @@ jest.mock('../../../src/config/supabase', () => {
     __mockInstance: instance,
   };
 });
+jest.mock('../../../src/config/redis', () => require('../../mocks/redis.mock'));
 jest.mock('../../../src/config/firebase', () => require('../../mocks/firebase.mock'));
 jest.mock('../../../src/config/resend', () => require('../../mocks/resend.mock'));
 jest.mock('../../../src/utils/logger', () => ({

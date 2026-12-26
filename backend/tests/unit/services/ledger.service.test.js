@@ -828,10 +828,11 @@ describe('services/ledger.service', () => {
     });
 
     it('successful confirm on pending -> proof_uploaded status', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', contributor_id: CALLER_ID, status: 'pending', proofs: [] }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', contributor_id: CALLER_ID, status: 'pending', proofs: [], original_amount: 75, original_currency: 'USD' }, error: null });
       storage.verifyUploadedFile.mockResolvedValueOnce(true);
       mockSupabaseInstance.mockNextResponse({ data: { id: 'e1', status: 'proof_uploaded' }, error: null }); // update
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null }); // admins
+      mockSupabaseInstance.mockNextResponse({ data: { name: 'Family Rent' }, error: null }); // container name
 
       const result = await ledgerService.confirmProof({
         workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, entryId: 'e1',
@@ -841,7 +842,17 @@ describe('services/ledger.service', () => {
       });
 
       expect(result.status).toBe('proof_uploaded');
-      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_submitted', recipientIds: ['admin-1'], referenceType: 'container', referenceId: CONTAINER_ID }));
+      // F-05: a proof is its own event - never a second, malformed contribution_submitted.
+      expect(notification.send).toHaveBeenCalledTimes(1);
+      expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'proof_uploaded',
+        recipientIds: ['admin-1'],
+        referenceType: 'container',
+        referenceId: CONTAINER_ID,
+        dedupKey: 'proof_uploaded:e1',
+        variables: { actor: 'Bob', amount: '75 USD', container: 'Family Rent' },
+      }));
+      expect(notification.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_submitted' }));
     });
   });
 

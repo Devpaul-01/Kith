@@ -376,7 +376,7 @@ cd frontend
 npm run dev
 ```
 
-A `GET /health` endpoint reports Postgres and Redis connectivity and is suitable for a load-balancer health check. The database schema is maintained as a single up-to-date file, `migrations/001_schema.sql`, applied directly to the target Supabase project rather than through an incremental migration runner — it also defines the atomic Postgres RPC functions the app relies on (e.g. `convert_event_to_recurring_atomic`, `raise_dispute_atomic`, `set_contributor_target_atomic`).
+A `GET /health` endpoint reports Postgres and Redis connectivity and is suitable for a load-balancer health check. The database schema is maintained as a single up-to-date file, `migrations/001_schema.sql`, applied directly to the target Supabase project rather than through an incremental migration runner (changes to an existing database ship as numbered files alongside it, run by hand) — it also defines the atomic Postgres RPC functions the app relies on (e.g. `convert_event_to_recurring_atomic`, `raise_dispute_atomic`, `set_contributor_target_atomic`).
 
 ### Scripts
 

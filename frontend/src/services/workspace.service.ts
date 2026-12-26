@@ -31,7 +31,7 @@ export interface WorkspaceSettings {
   notification_prefs?: {
     reminder_days_before: number[];
     overdue_notify_after_days: number[];
-    weekly_digest_enabled: boolean;
+    weekly_digest_enabled?: boolean;
   };
   reminder_templates?: {
     due_soon: string;

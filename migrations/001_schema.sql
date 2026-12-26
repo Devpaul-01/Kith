@@ -80,6 +80,7 @@ CREATE TABLE public.user_contacts (
 );
 
 CREATE INDEX idx_user_contacts_user ON public.user_contacts USING btree (user_id);
+CREATE UNIQUE INDEX uq_user_contacts_one_primary ON public.user_contacts USING btree (user_id, type) WHERE is_primary;
 
 CREATE TABLE public.workspaces (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -644,6 +645,8 @@ CREATE TABLE public.notifications (
 CREATE INDEX idx_notifications_recipient ON public.notifications USING btree (recipient_id, is_read);
 
 CREATE INDEX idx_notifications_workspace ON public.notifications USING btree (workspace_id, created_at DESC);
+-- Supports the notification retention scan (same as migration 002).
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications USING btree (created_at);
 
 CREATE TABLE public.notification_deliveries (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -1220,12 +1223,16 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.replace_user_contacts_atomic(p_user_id uuid, p_types text[], p_contacts jsonb) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.replace_user_contacts_atomic(p_user_id uuid, p_types text[], p_contacts jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = public, pg_temp
     AS $$
 DECLARE
     v_result jsonb;
 BEGIN
+    -- Serialise every contact write for one user (PROF-08).
+    PERFORM pg_advisory_xact_lock(hashtextextended('user_contacts:' || p_user_id::text, 0));
+
     DELETE FROM public.user_contacts
     WHERE user_id = p_user_id
       AND type = ANY(p_types);
@@ -1249,24 +1256,24 @@ BEGIN
       AND uc.type = ANY(p_types);
 
     RETURN v_result;
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE EXCEPTION 'Failed to replace user contacts: %', SQLERRM;
 END;
 $$;
-
-CREATE FUNCTION public.upsert_primary_contact(p_user_id uuid, p_type text, p_value text, p_label text, p_country_code text, p_is_primary boolean) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.upsert_primary_contact(p_user_id uuid, p_type text, p_value text, p_label text, p_country_code text, p_is_primary boolean) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = public, pg_temp
     AS $$
 DECLARE
     v_contact public.user_contacts;
 BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('user_contacts:' || p_user_id::text, 0));
+
     IF p_is_primary THEN
         UPDATE public.user_contacts
         SET is_primary = false
         WHERE user_id = p_user_id
           AND type = p_type
-          AND value <> p_value;
+          AND value <> p_value
+          AND is_primary;
     END IF;
 
     INSERT INTO public.user_contacts (
@@ -1283,9 +1290,53 @@ BEGIN
     RETURNING * INTO v_contact;
 
     RETURN to_jsonb(v_contact);
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE EXCEPTION 'Failed to upsert contact: %', SQLERRM;
+END;
+$$;
+-- Edit one contact in place (PROF-09). Returns NULL when the contact is not the caller's.
+CREATE OR REPLACE FUNCTION public.update_user_contact(p_user_id uuid, p_contact_id uuid, p_changes jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = public, pg_temp
+    AS $$
+DECLARE
+    v_old     public.user_contacts;
+    v_new     public.user_contacts;
+    v_type    text;
+    v_value   text;
+    v_primary boolean;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('user_contacts:' || p_user_id::text, 0));
+
+    SELECT * INTO v_old
+    FROM public.user_contacts
+    WHERE id = p_contact_id AND user_id = p_user_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    v_type    := COALESCE(p_changes->>'type', v_old.type);
+    v_value   := COALESCE(p_changes->>'value', v_old.value);
+    v_primary := COALESCE((p_changes->>'is_primary')::boolean, v_old.is_primary);
+
+    IF v_primary THEN
+        UPDATE public.user_contacts
+        SET is_primary = false
+        WHERE user_id = p_user_id AND type = v_type AND id <> p_contact_id AND is_primary;
+    END IF;
+
+    UPDATE public.user_contacts
+    SET type         = v_type,
+        value        = v_value,
+        label        = CASE WHEN p_changes ? 'label' THEN NULLIF(p_changes->>'label', '') ELSE v_old.label END,
+        country_code = CASE WHEN p_changes ? 'country_code' THEN NULLIF(p_changes->>'country_code', '') ELSE v_old.country_code END,
+        is_primary   = v_primary,
+        -- A different number or address has not been verified.
+        is_verified  = (v_old.is_verified AND v_type = v_old.type AND v_value = v_old.value),
+        verified_at  = CASE WHEN v_type = v_old.type AND v_value = v_old.value THEN v_old.verified_at END
+    WHERE id = p_contact_id
+    RETURNING * INTO v_new;
+
+    RETURN to_jsonb(v_new);
 END;
 $$;
 
@@ -1775,6 +1826,59 @@ BEGIN
   RETURN jsonb_build_object('status', 'ok', 'member', to_jsonb(v_new));
 END;
 $$;
+
+-- ── Atomic milestone photo append (same as migration 003) ─────────────────────
+CREATE OR REPLACE FUNCTION public.append_milestone_photo(
+  p_workspace_id uuid,
+  p_milestone_id uuid,
+  p_photo        jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_row public.milestones;
+BEGIN
+  IF p_photo IS NULL OR coalesce(p_photo->>'url', '') = '' THEN
+    RAISE EXCEPTION 'INVALID_PHOTO';
+  END IF;
+
+  -- One statement: concurrent callers queue on the row lock and each one re-reads
+  -- the latest photos array, so no append is lost and no path is added twice.
+  UPDATE public.milestones
+     SET photos = photos || jsonb_build_array(p_photo), updated_at = now()
+   WHERE id = p_milestone_id
+     AND workspace_id = p_workspace_id
+     AND deleted_at IS NULL
+     AND NOT photos @> jsonb_build_array(jsonb_build_object('url', p_photo->>'url'))
+  RETURNING * INTO v_row;
+
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', 'ok', 'milestone', to_jsonb(v_row));
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.milestones
+              WHERE id = p_milestone_id AND workspace_id = p_workspace_id AND deleted_at IS NULL) THEN
+    RETURN jsonb_build_object('status', 'duplicate');
+  END IF;
+
+  RETURN jsonb_build_object('status', 'not_found');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.append_milestone_photo(uuid, uuid, jsonb) FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON FUNCTION public.append_milestone_photo(uuid, uuid, jsonb) FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON FUNCTION public.append_milestone_photo(uuid, uuid, jsonb) FROM authenticated;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    GRANT EXECUTE ON FUNCTION public.append_milestone_photo(uuid, uuid, jsonb) TO service_role;
+  END IF;
+END $$;
 
 -- ── SEC-001: lock down the public schema (former migration 002) ───────────────
 -- All data access goes through the Express API with the service_role key, which

@@ -36,6 +36,12 @@ describe('<PreferencesTab />', () => {
     await userEvent.click(screen.getByRole('button', { name: /save/i }));
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
-    expect(onUpdate.mock.calls[0][0].notification_prefs).toMatchObject({ reminder_days_before: [5, 2], overdue_notify_after_days: [3, 7], weekly_digest_enabled: true });
+    expect(onUpdate.mock.calls[0][0].notification_prefs).toEqual({ reminder_days_before: [5, 2], overdue_notify_after_days: [3, 7] });
+  });
+
+  it('does not offer a weekly digest (none exists) and never submits one (F-06)', async () => {
+    render(<PreferencesTab settings={settings} onUpdate={vi.fn()} isUpdating={false} />);
+    expect(screen.queryByText(/weekly digest/i)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

@@ -140,8 +140,7 @@ describe('usePushLifecycle — foreground messages', () => {
     const handler = fb.onForegroundMessage.mock.calls[0][0];
     act(() => handler({ notification: { title: 'Payment received', body: 'Ada paid 20 USD' }, data: { reference_type: 'container', reference_id: CONTAINER, workspace_id: WS_B } }));
 
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['notifications'] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['notifications', 'count'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['notifications'] }); // prefix: every workspace's list + count
     expect(toastMock.custom).toHaveBeenCalledTimes(1);
   });
 

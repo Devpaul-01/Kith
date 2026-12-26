@@ -32,6 +32,7 @@ router.post('/avatar/upload-url', requireAuth, loadDbUser, uploadLimiter, ctrl.g
 router.patch('/contacts', requireAuth, loadDbUser, ctrl.updateContacts);
 router.get('/contacts',                  requireAuth, loadDbUser, ctrl.getUserContacts);
 router.post('/contacts',                 requireAuth, loadDbUser, ctrl.upsertContact);
+router.patch('/contacts/:contactId',     requireAuth, loadDbUser, ctrl.updateContact);
 router.delete('/contacts/:contactId',    requireAuth, loadDbUser, ctrl.deleteContact);
 router.post('/push-token', requireAuth, loadDbUser, ctrl.registerPushToken);
 router.delete('/push-token', requireAuth, loadDbUser, ctrl.unregisterPushToken);

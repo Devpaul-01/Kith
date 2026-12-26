@@ -6,17 +6,15 @@ export interface User {
   bio?: string;
   country_of_residence?: string;
   timezone?: string;
-  avatar_url?: string;
+  /** A ready-to-load image URL (or null); the server turns the stored file path into one. */
+  avatar_url?: string | null;
   preferred_language?: string;
   /** How the account signs in. Google/Apple accounts have no password to change. */
   auth_provider?: 'email' | 'google' | 'apple';
   push_enabled: boolean;
-  push_token?: string;
-  push_token_platform?: 'web' | 'ios' | 'android';
   email_digest_enabled: boolean;
   created_at: string;
   updated_at: string;
-  last_seen_at?: string;
 }
 
 export interface UserContact {
@@ -39,7 +37,7 @@ export interface WorkspaceMember{id:string;user_id:string|null;workspace_id:stri
   joined_at?:string;relationship_to_head?:string|null;relationship_category?:RelationshipCategory;date_of_birth?:string|null;admin_notes?:string|null;proxy_managed_by?:string|null;
   /** Single-member reads only: the manager's name, resolved by the API. */
   proxy_manager?:{display_name:string;status:'active'|'inactive'|'removed'}|null;}
-export interface WorkspaceSettings{reminder_days_before:number;overdue_notify_after_days:number;weekly_digest_enabled:boolean;reminder_template?:string;invite_message_template?:string;}
+export interface WorkspaceSettings{reminder_days_before:number;overdue_notify_after_days:number;weekly_digest_enabled?:boolean;reminder_template?:string;invite_message_template?:string;}
 // In models.ts - replace the existing Group interface
 export interface Group {
   id: string;
@@ -241,7 +239,7 @@ export interface Milestone {
   milestone_date: string;
   milestone_type?: 'birth' | 'graduation' | 'wedding' | 'death' | 'migration' | 'achievement' | 'custom';
   photos?: Array<{
-    url: string;
+    url: string | null;
     name: string;
     size: number;
     mime_type: string;

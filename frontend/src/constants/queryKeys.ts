@@ -29,7 +29,12 @@ group: (w: string, g: string) => ['workspaces', w, 'groups', g] as const,
   dispute:(w:string,d:string)=>['workspaces',w,'disputes',d] as const,
   tasks:(w:string,c:string)=>['workspaces',w,'containers',c,'tasks'] as const,
   timeline:(w:string)=>['workspaces',w,'timeline'] as const,
-  notifications:()=>['notifications'] as const,
-  notificationCount:()=>['notifications','count'] as const,
+  // Notification caches are keyed by workspace: the server answers per workspace, so a shared key
+  // let workspace A's list and unread badge be shown while workspace B was active (audit F-02).
+  // notificationsRoot() is the prefix of every workspace's notification queries - use it only to
+  // invalidate/clear them all (push arrival, sign-out), never to read.
+  notificationsRoot:()=>['notifications'] as const,
+  notifications:(workspaceId:string)=>['notifications',workspaceId,'list'] as const,
+  notificationCount:(workspaceId:string)=>['notifications',workspaceId,'count'] as const,
   publicContainer:(t:string)=>['public','containers',t] as const,
 };

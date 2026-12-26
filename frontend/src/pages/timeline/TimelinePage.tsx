@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { milestoneService, type TimelineItem } from '@/services/milestone.service';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { milestoneService, type TimelineCursor, type TimelineItem } from '@/services/milestone.service';
+import { userMessage } from '@/utils/errors';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -21,13 +22,29 @@ export default function TimelinePage() {
   const [showCreate, setShowCreate] = useState(false);
   const [filter, setFilter] = useState<FilterType>('all');
 
-  const { data, isLoading, refetch } = useQuery({
+  const {
+    data, error, isPending, isError, isSuccess, fetchStatus, refetch,
+    hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError,
+  } = useInfiniteQuery({
     queryKey: KEYS.timeline(workspaceId),
-    queryFn: () => milestoneService.getTimeline(workspaceId),
+    queryFn: ({ pageParam }) => milestoneService.getTimeline(workspaceId, pageParam),
+    initialPageParam: undefined as TimelineCursor | undefined,
+    getNextPageParam: (page) => (page.has_more ? page.next_cursor : undefined),
     staleTime: 300_000,
+    // Photo links are signed for 15 minutes; renew them on a page left open.
+    refetchInterval: 600_000,
   });
 
-  const items: TimelineItem[] = (data as { items?: TimelineItem[] })?.items ?? [];
+  // An entry whose date was edited between two page loads can appear on both.
+  const items: TimelineItem[] = [
+    ...new Map(
+      (data?.pages ?? []).flatMap((page) => page.items).map((item) => [`${item.reference_type}-${item.reference_id}`, item]),
+    ).values(),
+  ];
+
+  const offline = isPending && fetchStatus === 'paused';
+  const isLoading = isPending && !offline;
+  const loadFailed = !data && (isError || offline);
 
   const filteredItems = items.filter(item => {
     if (filter === 'milestones') return item.type === 'milestone';
@@ -53,9 +70,9 @@ export default function TimelinePage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-text-primary">Timeline</h1>
-          <div className="flex items-center gap-3 mt-1 text-xs text-text-secondary">
+          {data && <div className="flex items-center gap-3 mt-1 text-xs text-text-secondary">
             <span className="flex items-center gap-1">
-              <Calendar size={12} /> {stats.total} total events
+              <Calendar size={12} /> {stats.total} {hasNextPage ? 'events loaded' : 'total events'}
             </span>
             <span className="flex items-center gap-1">
               <Clock size={12} /> {stats.milestones} milestones
@@ -63,7 +80,7 @@ export default function TimelinePage() {
             <span className="flex items-center gap-1">
               <CheckCircle size={12} /> {stats.completed} completed
             </span>
-          </div>
+          </div>}
         </div>
         {isAdmin && (
           <Button size="sm" onClick={() => setShowCreate(true)}>
@@ -77,13 +94,41 @@ export default function TimelinePage() {
 
       {/* Loading */}
       {isLoading && (
-        <div className="flex justify-center py-16">
+        <div className="flex justify-center py-16" role="status" aria-label="Loading timeline">
           <Spinner size="lg" />
         </div>
       )}
 
+      {/* Could not load at all */}
+      {loadFailed && (
+        <div role="alert">
+          <EmptyState
+            icon={<Clock size={36} />}
+            title="We couldn't load your timeline"
+            description={offline
+              ? 'You appear to be offline. Check your connection and try again.'
+              : userMessage(error, 'Something went wrong on our side. Your history has not been changed.')}
+            action={<Button size="sm" onClick={() => refetch()}>Try again</Button>}
+          />
+        </div>
+      )}
+
+      {/* A refresh failed but earlier data is still on screen */}
+      {data && isError && !isFetchNextPageError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm text-text-secondary">
+          <span>This list may be out of date. We couldn't refresh it.</span>
+          <Button size="sm" variant="secondary" onClick={() => refetch()}>Try again</Button>
+        </div>
+      )}
+
+      {data && filteredItems.length === 0 && hasNextPage && (
+        <p className="py-6 text-center text-sm text-text-secondary">
+          Nothing matches this filter in the entries loaded so far.
+        </p>
+      )}
+
       {/* Empty State */}
-      {!isLoading && filteredItems.length === 0 && (
+      {isSuccess && filteredItems.length === 0 && !hasNextPage && (
         <EmptyState
           icon={<Clock size={36} />}
           title={filter === 'all' ? 'No timeline events yet' : filter === 'milestones' ? 'No milestones yet' : 'No completed events yet'}
@@ -105,33 +150,44 @@ export default function TimelinePage() {
       )}
 
       {/* Timeline List */}
-      {!isLoading && filteredItems.length > 0 && (
+      {filteredItems.length > 0 && (
         <div className="relative">
           <div className="absolute left-5 top-0 bottom-0 w-0.5 bg-border" />
           <div className="space-y-6">
-            {filteredItems.map((item, idx) => (
+            {filteredItems.map((item) => (
               item.type === 'milestone' ? (
                 <MilestoneCard
-                  key={`${item.reference_type}-${item.reference_id}-${idx}`}
+                  key={`${item.reference_type}-${item.reference_id}`}
                   milestone={{
                     id: item.reference_id,
                     workspace_id: workspaceId,
                     title: item.title,
                     description: item.description || undefined,
                     milestone_date: item.date.split('T')[0],
+                    milestone_type: item.milestone_type,
                     photos: item.photos || [],
                     created_at: item.date,
                     updated_at: item.date,
                   }}
                   workspaceId={workspaceId}
                   isAdmin={isAdmin}
-                  onUpdate={() => refetch()}
                 />
               ) : (
-                <ContainerCompletedCard key={`${item.reference_type}-${item.reference_id}-${idx}`} item={item} />
+                <ContainerCompletedCard key={`${item.reference_type}-${item.reference_id}`} item={item} />
               )
             ))}
           </div>
+        </div>
+      )}
+
+      {hasNextPage && (
+        <div className="flex flex-col items-center gap-2">
+          {isFetchNextPageError && (
+            <p role="alert" className="text-sm text-danger">We couldn't load older entries.</p>
+          )}
+          <Button variant="secondary" size="sm" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>
+            Load older
+          </Button>
         </div>
       )}
 

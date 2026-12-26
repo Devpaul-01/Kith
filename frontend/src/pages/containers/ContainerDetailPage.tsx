@@ -11,6 +11,7 @@ import { containerService } from '@/services/container.service';
 import { api } from '@/lib/axios';
 import type { UpdateContainerPayload } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
+import { invalidateTimeline } from '@/utils/timelineCache';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -94,6 +95,7 @@ function EditContainerModal({
       containerService.update(workspaceId, containerId, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, containerId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Container updated');
       onClose();
     },
@@ -495,7 +497,7 @@ export function CompleteContainerModal({
       <div className="space-y-4">
         <ul className="text-sm text-text-secondary list-disc list-inside space-y-1">
           <li>Status changes to "completed"</li>
-          <li>A milestone is created in the timeline</li>
+          <li>The event is added to the family timeline</li>
           <li>All participants are notified</li>
         </ul>
 
@@ -616,6 +618,7 @@ export default function ContainerDetailPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, id!) });
       qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Container archived');
     },
     onError: () => showToast.error('Failed to archive container'),
@@ -623,7 +626,7 @@ export default function ContainerDetailPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => containerService.delete(workspaceId, id!),
-    onSuccess: () => { showToast.success('Container deleted'); navigate('/app/containers'); },
+    onSuccess: () => { invalidateTimeline(qc, workspaceId); showToast.success('Container deleted'); navigate('/app/containers'); },
     onError: (error: any) => {
       showToast.error(error?.response?.data?.error?.message || 'Failed to delete container');
     },
@@ -665,6 +668,7 @@ export default function ContainerDetailPage() {
     if (confirm('Delete this container? You can restore it later from "Recently deleted" on the Events & Pools page.')) deleteMutation.mutate();
   };
   const handleCompleteSuccess = () => {
+    invalidateTimeline(qc, workspaceId);
     qc.invalidateQueries({ queryKey: KEYS.container(workspaceId, id!) });
     qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
   };

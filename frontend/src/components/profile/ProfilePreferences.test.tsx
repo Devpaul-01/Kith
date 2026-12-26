@@ -31,7 +31,7 @@ describe('<ProfilePreferences /> email digest toggle', () => {
 
     await userEvent.click(digestBox());
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Email digest enabled'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Email notifications enabled'));
     expect(api.updateProfile).toHaveBeenCalledWith({ email_digest_enabled: true });
     expect(useAuthStore.getState().dbUser?.email_digest_enabled).toBe(true);
     expect(toast.error).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ describe('<ProfilePreferences /> email digest toggle', () => {
 
     await userEvent.click(digestBox());
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Email digest disabled'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Email notifications disabled'));
     expect(api.updateProfile).toHaveBeenCalledWith({ email_digest_enabled: false });
   });
 
@@ -56,5 +56,14 @@ describe('<ProfilePreferences /> email digest toggle', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update preference'));
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('<ProfilePreferences /> wording (F-06)', () => {
+  it('describes what the setting really controls: dispute and announcement emails, not a weekly digest', () => {
+    mount(true);
+    expect(screen.getByText(/email notifications — disputes and announcements/i)).toBeInTheDocument();
+    expect(screen.getByText(/disputed or an admin posts an announcement/i)).toBeInTheDocument();
+    expect(screen.queryByText(/weekly/i)).toBeNull();
   });
 });

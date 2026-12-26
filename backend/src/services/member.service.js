@@ -367,8 +367,10 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
         type:          'member_removed',
         workspaceId,
         recipientIds:  [memberId],
-        referenceType: 'member',
-        referenceId:   memberId,
+        // No reference: the member page is inside the workspace they just lost access to, so a
+        // deep link would only land them on a screen they can no longer open.
+        referenceType: null,
+        referenceId:   null,
         variables:     { workspace: workspaceName || 'the workspace' },
       });
     } catch (notifErr) {

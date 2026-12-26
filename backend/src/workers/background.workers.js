@@ -18,6 +18,7 @@ const { runTaskOverdueCheck }      = require('../services/task_overdue.service')
 const { runInviteCleanup }         = require('../services/invite_cleanup.service');
 const { runEngagementCheck }       = require('../services/engagement_check.service');
 const { runNotificationOutboxScan } = require('../services/notification_outbox.service');
+const { runNotificationRetention } = require('../services/notification_retention.service');
 
 function createReminderWorker() {
   return new Worker(
@@ -70,7 +71,8 @@ function createEngagementCheckWorker() {
 function createNotificationOutboxWorker() {
   return new Worker(
     'notification-outbox-queue',
-    async () => runNotificationOutboxScan(),
+    // Two repeatable jobs share this queue: the 5-minute outbox scan and the daily retention purge.
+    async (job) => (job.name === 'notification-retention' ? runNotificationRetention() : runNotificationOutboxScan()),
     { connection: getRedis(), concurrency: 1 }
   );
 }

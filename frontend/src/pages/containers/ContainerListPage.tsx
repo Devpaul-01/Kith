@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { containerService } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
+import { invalidateTimeline } from '@/utils/timelineCache';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Card } from '@/components/ui/Card';
@@ -42,6 +43,7 @@ export default function ContainerListPage() {
     mutationFn: (containerId: string) => containerService.restore(workspaceId, containerId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.containers(workspaceId) });
+      invalidateTimeline(qc, workspaceId);
       showToast.success('Container restored');
     },
     onError: () => showToast.error('Failed to restore container'),

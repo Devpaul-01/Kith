@@ -39,21 +39,14 @@ describe('services/milestone.service', () => {
       expect(result.items[1].title).toBe('Party');
     });
 
-    // EP-17: older completions also wrote a "<name> completed" milestone on the same day.
-    it('hides the legacy "<name> completed" milestone when the container itself is listed', async () => {
+    // TL-12: a title and date match must never hide a real record.
+    it('lists a milestone titled "<name> completed" alongside its completed event', async () => {
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'c1', name: 'Reunion', completed_at: '2026-03-05T10:00:00Z', outcome_details: null, outcome_files: [] }], error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [
-        { id: 'm1', title: 'Reunion completed', milestone_date: '2026-03-05', description: null, photos: [] },
-        { id: 'm2', title: 'Reunion completed', milestone_date: '2025-01-01', description: null, photos: [] },
-        { id: 'm3', title: 'First steps', milestone_date: '2026-03-05', description: null, photos: [] },
-      ], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1', title: 'Reunion completed', milestone_date: '2026-03-05', description: null, photos: [] }], error: null });
 
       const result = await milestoneService.getTimeline({ workspaceId: WORKSPACE_ID, limit: 50 });
 
-      expect(result.items.map((i) => `${i.type}:${i.title}`).sort()).toEqual([
-        'container_completed:Reunion', 'milestone:First steps', 'milestone:Reunion completed',
-      ]);
-      expect(result.items.find((i) => i.reference_id === 'm1')).toBeUndefined();
+      expect(result.items.map((i) => i.reference_id).sort()).toEqual(['c1', 'm1']);
       expect(result.has_more).toBe(false);
     });
 
@@ -63,7 +56,7 @@ describe('services/milestone.service', () => {
 
       const result = await milestoneService.getTimeline({ workspaceId: WORKSPACE_ID, limit: 50 });
 
-      expect(result.next_cursor).toEqual({ before_container: '2026-01-01', before_milestone: '2026-02-01' });
+      expect(result.next_cursor).toEqual({ before_container: '2026-01-01|c1', before_milestone: '2026-02-01|m1' });
     });
 
     it('a bare "before" seeds BOTH cursors on first call (back-compat)', async () => {
@@ -92,14 +85,15 @@ describe('services/milestone.service', () => {
       expect(milestoneLtCall.args[1]).toBe('2026-04-01');
     });
 
-    it('has_more is true when either source returns a full page', async () => {
-      const fullPage = Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, name: 'X', completed_at: '2026-01-01', outcome_details: null, outcome_files: [] }));
+    it('has_more is true when a source holds more than a page', async () => {
+      const fullPage = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, name: 'X', completed_at: '2026-01-01', outcome_details: null, outcome_files: [] }));
       mockSupabaseInstance.mockNextResponse({ data: fullPage, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
       const result = await milestoneService.getTimeline({ workspaceId: WORKSPACE_ID, limit: 5 });
 
       expect(result.has_more).toBe(true);
+      expect(result.items).toHaveLength(5);
     });
 
     it('clamps limit to a maximum of 100', async () => {
@@ -109,7 +103,8 @@ describe('services/milestone.service', () => {
       await milestoneService.getTimeline({ workspaceId: WORKSPACE_ID, limit: 500 });
 
       const limitCalls = mockSupabaseInstance.getCalls().filter((c) => c.method === 'limit');
-      limitCalls.forEach((c) => expect(c.args[0]).toBe(100));
+      expect(limitCalls).toHaveLength(2);
+      limitCalls.forEach((c) => expect(c.args[0]).toBe(101)); // one extra row answers has_more
     });
   });
 
@@ -135,7 +130,10 @@ describe('services/milestone.service', () => {
 
       const result = await milestoneService.updateMilestone({ workspaceId: WORKSPACE_ID, milestoneId: MILESTONE_ID, data: {} });
 
-      expect(result).toEqual({ id: MILESTONE_ID, title: 'X' });
+      expect(result).toEqual({ id: MILESTONE_ID, title: 'X', photos: [] });
+      expect(mockSupabaseInstance.getCalls()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ method: 'eq', args: ['workspace_id', WORKSPACE_ID] }),
+      ]));
       expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'update').length).toBe(0);
     });
 
@@ -167,10 +165,12 @@ describe('services/milestone.service', () => {
       ).rejects.toBeInstanceOf(BusinessRuleError);
     });
 
-    it('success: appends to existing photos array', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: MILESTONE_ID, photos: [{ url: 'existing.png' }] }, error: null });
+    it('success: appends through the atomic database function, scoped to the workspace', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MILESTONE_ID, photos: [] }, error: null });
       storage.verifyUploadedFile.mockResolvedValueOnce(true);
-      mockSupabaseInstance.mockNextResponse({ data: { id: MILESTONE_ID, photos: [{ url: 'existing.png' }, { url: 'new.png' }] }, error: null });
+      storage.generateDownloadUrls.mockResolvedValueOnce(new Map());
+      const rpc = jest.fn().mockResolvedValue({ data: { status: 'ok', milestone: { id: MILESTONE_ID, photos: [{ url: 'a' }, { url: 'b' }] } }, error: null });
+      require('../../../src/config/supabase').supabaseAdmin.rpc = rpc;
 
       const result = await milestoneService.confirmMilestonePhoto({
         workspaceId: WORKSPACE_ID, milestoneId: MILESTONE_ID,
@@ -178,6 +178,9 @@ describe('services/milestone.service', () => {
         actorMemberId: 'm1',
       });
 
+      expect(rpc).toHaveBeenCalledWith('append_milestone_photo', expect.objectContaining({
+        p_workspace_id: WORKSPACE_ID, p_milestone_id: MILESTONE_ID, p_photo: expect.objectContaining({ url: 'new.png' }),
+      }));
       expect(result.photos).toHaveLength(2);
     });
   });

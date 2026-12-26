@@ -17,7 +17,6 @@ export function parseDayList(text: string): number[] {
 const preferencesSchema = z.object({
   reminder_days_before: z.string(),
   overdue_notify_after_days: z.string(),
-  weekly_digest_enabled: z.boolean().default(true),
   due_soon_template: z.string().max(500).optional(),
   overdue_template: z.string().max(500).optional(),
   invite_template: z.string().max(500).optional(),
@@ -37,7 +36,6 @@ export function PreferencesTab({ settings, onUpdate, isUpdating }: PreferencesTa
     defaultValues: {
       reminder_days_before: settings.notification_prefs?.reminder_days_before?.join(',') || '3,1',
       overdue_notify_after_days: settings.notification_prefs?.overdue_notify_after_days?.join(',') || '3,7',
-      weekly_digest_enabled: settings.notification_prefs?.weekly_digest_enabled ?? true,
       due_soon_template: settings.reminder_templates?.due_soon || '',
       overdue_template: settings.reminder_templates?.overdue || '',
       invite_template: settings.invite_message?.template || '',
@@ -49,7 +47,6 @@ export function PreferencesTab({ settings, onUpdate, isUpdating }: PreferencesTa
       notification_prefs: {
         reminder_days_before: parseDayList(data.reminder_days_before),
         overdue_notify_after_days: parseDayList(data.overdue_notify_after_days),
-        weekly_digest_enabled: data.weekly_digest_enabled,
       },
       reminder_templates: {
         due_soon: data.due_soon_template || '',
@@ -80,14 +77,6 @@ export function PreferencesTab({ settings, onUpdate, isUpdating }: PreferencesTa
               hint="Send overdue notifications this many days after due date"
               {...register('overdue_notify_after_days')}
             />
-            <label className="flex items-center gap-3 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                className="w-4 h-4 accent-primary"
-                {...register('weekly_digest_enabled')}
-              />
-              <span className="text-sm text-text-primary">Send weekly digest email</span>
-            </label>
           </div>
         </div>
 
