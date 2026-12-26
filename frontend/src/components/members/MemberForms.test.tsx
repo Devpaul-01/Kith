@@ -192,6 +192,23 @@ describe('<CreateMemberModal />', () => {
     expect(create.mock.calls[0][1]).toMatchObject({ role: 'member', is_proxy: true, proxy_managed_by: 'a1' });
   });
 
+  it('shows the caller as manager while the admin list is still loading, and keeps them once it arrives', () => {
+    useWorkspaceStore.setState({ member: admin('a1') });
+    const client = new QueryClient();
+    const modal = (admins: WorkspaceMember[]) => (
+      <QueryClientProvider client={client}>
+        <CreateMemberModal open onClose={vi.fn()} workspaceId="ws-1" admins={admins} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(modal([]));
+    const manager = screen.getByLabelText('Managed By (Admin)') as HTMLSelectElement;
+    expect(manager).toHaveValue('a1');
+
+    rerender(modal([admin('a2'), admin('a1')]));
+    expect(manager).toHaveValue('a1');
+    expect(manager.selectedOptions[0].text).toBe('Admin a1');
+  });
+
   it('refuses a date of birth before 1900 (F-20)', async () => {
     useWorkspaceStore.setState({ member: admin('a1') });
     open([admin('a1')]);
