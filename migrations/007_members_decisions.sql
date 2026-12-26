@@ -1,6 +1,6 @@
--- 003_members_decisions.sql
+-- 007_members_decisions.sql
 --
--- Run after 002, for a database already built from an earlier 001 (fresh databases
+-- Run after 006, for a database already built from an earlier 001 (fresh databases
 -- get all of this from 001). Apply before deploying the matching API. Safe to re-run.
 --
 -- Data changes:

@@ -1,4 +1,4 @@
--- 002_members_integrity.sql
+-- 006_members_integrity.sql
 --
 -- For a database ALREADY built from 001_schema.sql (fresh databases get all of
 -- this from 001). Apply it BEFORE deploying the matching API: PATCH member calls
