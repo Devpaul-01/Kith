@@ -263,4 +263,100 @@ test.describe('Members', () => {
     await expect(page.getByText('Member removed')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(f.member.id));
   });
+
+  test('13. Add Member shows the manager it will save', async ({ page }) => {
+    const f = await family('Thirteen');
+    await signIn(page, f.admin);
+    await goTo(page, '/app/members');
+    await page.getByRole('button', { name: 'Add Member' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Managed By').locator('option:checked')).toContainText(/You|Ada Thirteen/);
+    await dialog.getByLabel('Display Name *').fill('Baby Thirteen');
+    await dialog.getByRole('button', { name: 'Add Member' }).click();
+    await expect(page.getByText('Member added successfully')).toBeVisible();
+
+    await page.getByRole('link', { name: /Baby Thirteen/ }).click();
+    await expect(page.getByText('Managed By').locator('..')).toContainText(f.admin.name);
+  });
+
+  test('14. an admin edits a member who has no login', async ({ page }) => {
+    const f = await family('Fourteen');
+    const added = await call('POST', f.path, f.admin.token, { display_name: 'Gran Fourteen' });
+    expect(added.status, JSON.stringify(added.error)).toBe(201);
+    const gran = (await members(f.ws, f.admin.token)).find((m) => m.display_name === 'Gran Fourteen');
+
+    await signIn(page, f.admin);
+    await goTo(page, `/app/members/${gran.id}`);
+    await page.getByTitle('Edit member').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Role')).toBeDisabled();
+    await expect(dialog.getByText('No login, so they cannot be an admin.')).toBeVisible();
+    await expect(dialog.getByLabel('Managed By (Admin)')).toHaveValue(f.admin.id);
+    await dialog.getByLabel('Display Name').fill('Grandma Fourteen');
+    await dialog.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('Member updated successfully')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Grandma Fourteen' })).toBeVisible();
+    await page.getByRole('button', { name: 'Profile History' }).click();
+    await expect(page.getByText(/Gran Fourteen/).first()).toBeVisible();
+  });
+
+  test('15. deactivating and reactivating a member shows up in Activities', async ({ page }) => {
+    const f = await family('Fifteen');
+    await signIn(page, f.admin);
+    await goTo(page, `/app/members/${f.member.id}`);
+    for (const status of ['Inactive', 'Active']) {
+      await page.getByTitle('Edit member').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Status').selectOption({ label: status });
+      await dialog.getByRole('button', { name: 'Save Changes' }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await goTo(page, '/app/activities');
+    const log = page.getByRole('main');
+    await expect(log.getByText(/deactivated/i).first()).toBeVisible();
+    await expect(log.getByText(/reactivated/i).first()).toBeVisible();
+  });
+
+  test("16. removing an admin hands over their members and cancels their invite links", async ({ page, browser }) => {
+    const f = await family('Sixteen');
+    expect((await call('PATCH', `${f.path}/${f.member.id}`, f.admin.token, { role: 'admin' })).status).toBe(200);
+    expect((await call('POST', f.path, f.member.token, { display_name: 'Ward Sixteen' })).status).toBe(201);
+    const link = await invite(f.ws, f.member.token);
+    const ward = (await members(f.ws, f.admin.token)).find((m) => m.display_name === 'Ward Sixteen');
+
+    await signIn(page, f.admin);
+    await goTo(page, `/app/members/${f.member.id}`);
+    await page.getByTitle('Remove member').click();
+    await page.getByRole('button', { name: 'Remove Member', exact: true }).click();
+    await expect(page.getByText('Member removed')).toBeVisible();
+
+    await page.getByRole('link', { name: /Ward Sixteen/ }).click();
+    await expect(page).toHaveURL(new RegExp(ward.id));
+    await expect(page.getByText('Managed By').locator('..')).toContainText(f.admin.name);
+
+    const visitor = await separateBrowser(browser);
+    await visitor.goto(`/invite/${link}`);
+    await expect(visitor.getByText('This invite link is invalid or has expired.')).toBeVisible();
+    await visitor.context().close();
+  });
+
+  test('17. a contribution with no target is not shown as paid or pending', async ({ page }) => {
+    const f = await family('Seventeen');
+    const created = await call('POST', `/v1/workspaces/${f.ws}/containers`, f.admin.token, {
+      name: 'Open Collection', container_type: 'event', enable_money: true,
+    });
+    expect(created.status, JSON.stringify(created.error)).toBeLessThan(300);
+    const container = created.data.container ?? created.data;
+    const joined = await call('POST', `/v1/workspaces/${f.ws}/containers/${container.id}/participants`, f.admin.token, {
+      participants: [{ workspace_member_id: f.member.id, money_enabled: true }],
+    });
+    expect(joined.status, JSON.stringify(joined.error)).toBeLessThan(300);
+
+    await signIn(page, f.admin);
+    await goTo(page, `/app/members/${f.member.id}`);
+    await page.getByRole('button', { name: 'Contributions', exact: true }).click();
+    await expect(page.getByText('Open Collection')).toBeVisible();
+    await expect(page.getByText('No target')).toBeVisible();
+    await expect(page.getByText(/^(paid|pending)$/)).toHaveCount(0);
+  });
 });
