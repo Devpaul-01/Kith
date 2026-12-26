@@ -20,6 +20,7 @@ const TEMPLATES = {
   carry_forward_applied:   { title: 'Unpaid balance carried forward',   body: 'A {amount} unpaid balance from the last cycle was added to your target for {container}', channels: ['in_app','push'] },
   cycle_closing_soon:      { title: 'Pool cycle ending soon',           body: '{container} cycle ends {due_date}. {outstanding} remaining.',    channels: ['in_app','push'] },
   container_completed:     { title: 'Event completed',                  body: '{container} has been completed',                                 channels: ['in_app','push'] },
+  manual_reminder:         { title: 'Contribution reminder',            body: 'Reminder: {amount} is still outstanding for {container}', channels: ['in_app','push'] },
   admin_announcement:      { title: '{title}',                          body: '{body}',                                                         channels: ['in_app','push','email'], urgent: true },
   overdue_summary_admin:   { title: 'Overdue contributions',            body: '{count} contributors overdue in {container}',                    channels: ['in_app'] },
   member_removed:          { title: 'Removed from workspace',           body: 'You have been removed from {workspace}',                         channels: ['in_app','push'] },

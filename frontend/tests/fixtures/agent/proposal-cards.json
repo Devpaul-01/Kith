@@ -2312,6 +2312,61 @@
   }
  },
  {
+  "id": "00000000-0000-4000-8000-000000000106",
+  "tool": "announce_to_workspace",
+  "tier": 3,
+  "summary": "Send an announcement to 5 people",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "announce_to_workspace",
+   "ids": {},
+   "view": {
+    "recipients": {
+     "all": 5,
+     "admin": 1,
+     "member": 4
+    }
+   }
+  },
+  "after": {
+   "recipient_count": 5,
+   "audience": "all",
+   "title": "Meeting",
+   "body": "Sunday at 4pm"
+  }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000107",
+  "tool": "remind_members",
+  "tier": 3,
+  "summary": "Remind 1 unpaid in Dues",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "remind_members",
+   "ids": {},
+   "view": {
+    "container_name": "Dues",
+    "recipients": [
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Bayo",
+      "amount": 100,
+      "currency": "USD"
+     }
+    ],
+    "recently_reminded": 1,
+    "not_reachable": 0
+   }
+  },
+  "after": {
+   "reminding": 1
+  }
+ },
+ {
   "id": "00000000-0000-4000-8000-000000000108",
   "tool": "remove_group_member",
   "tier": 3,

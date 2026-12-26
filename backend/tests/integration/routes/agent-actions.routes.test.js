@@ -2,9 +2,10 @@
 // card is approved, and a record that changed after review is left alone.
 const { getTestApp } = require('../../helpers/testApp');
 const { agentHarness } = require('../../helpers/agentActions');
-const { seedContainerWithParticipants } = require('../../helpers/dbHelper');
+const { seedContainerWithParticipants, seedLedgerEntry } = require('../../helpers/dbHelper');
 const { buildTask } = require('../../fixtures/factories/task.factory');
 const { buildGroup, buildGroupMember } = require('../../fixtures/factories/group.factory');
+const { buildContributorTarget } = require('../../fixtures/factories/participant.factory');
 
 describe('reviewed assistant actions', () => {
   const h = agentHarness(getTestApp());
@@ -157,6 +158,58 @@ describe('reviewed assistant actions', () => {
       await expectExecuted(tenant, card);
       const members = (await rowsWhere('container_participants', 'container_id', event.id)).map((p) => p.workspace_member_id);
       expect(members.sort()).toEqual([ada.member.id, bayo.member.id].sort());
+    });
+  });
+
+  describe('announce_to_workspace', () => {
+    const announce = (tenant, args = { title: 'Meeting', body: 'Sunday at 4pm' }) => h.propose(tenant, { tool: 'announce_to_workspace', args });
+
+    it('sends nothing until approved, then reaches the chosen audience', async () => {
+      const tenant = await h.seedTenant();
+      const member = await tenant.addMember();
+      const res = await announce(tenant, { title: 'Meeting', body: 'Sunday at 4pm', target_role: 'member' });
+      expect(res.body.data.proposal.after.recipient_count).toBe(1);
+      expect(await rowsWhere('notifications', 'workspace_id', tenant.workspace.id)).toHaveLength(0);
+      await expectExecuted(tenant, res);
+      const sent = await rowsWhere('notifications', 'workspace_id', tenant.workspace.id);
+      expect(sent.map((n) => [n.recipient_id, n.title, n.body])).toEqual([[member.member.id, 'Meeting', 'Sunday at 4pm']]);
+    });
+
+    it('stops at the daily limit', async () => {
+      const tenant = await h.seedTenant();
+      process.env.AGENT_ANNOUNCE_DAILY_CAP = '1';
+      try {
+        const first = await announce(tenant);
+        const second = await announce(tenant);
+        await expectExecuted(tenant, first);
+        const over = await h.decide(tenant, tenant.admin, second.body.data.proposal.id);
+        expect(over.status).toBe(409);
+        expect(await rowsWhere('notifications', 'workspace_id', tenant.workspace.id)).toHaveLength(1);
+      } finally { delete process.env.AGENT_ANNOUNCE_DAILY_CAP; }
+    });
+  });
+
+  describe('remind_members', () => {
+    it('reminds only unpaid members, and not twice in a day', async () => {
+      const tenant = await h.seedTenant();
+      const [owes, paid] = [await tenant.addMember(), await tenant.addMember()];
+      const event = await container(tenant, { name: 'Dues' }, [
+        { workspace_member_id: owes.member.id }, { workspace_member_id: paid.member.id }]);
+      for (const participant of await rowsWhere('container_participants', 'container_id', event.id)) {
+        await insert('contributor_targets', buildContributorTarget({ container_participant_id: participant.id,
+          container_id: event.id, workspace_member_id: participant.workspace_member_id, set_by: tenant.admin.member.id }));
+      }
+      await seedLedgerEntry(supabaseAdmin, { workspace_id: tenant.workspace.id, container_id: event.id,
+        contributor_id: paid.member.id, recorded_by: tenant.admin.member.id, status: 'confirmed', original_amount: 100, base_amount: 100 });
+
+      const res = await h.propose(tenant, { tool: 'remind_members', target: { query: 'Dues' } });
+      expect(res.body.data.proposal.before.view.recipients.map((r) => [r.id, r.amount])).toEqual([[owes.member.id, 100]]);
+      await expectExecuted(tenant, res);
+      expect((await rowsWhere('notifications', 'workspace_id', tenant.workspace.id)).map((n) => n.recipient_id)).toEqual([owes.member.id]);
+
+      h.queue(h.say('Already reminded.'));
+      const again = await h.chat(tenant, tenant.admin, 'x', { selected_action: { tool: 'remind_members', container_id: event.id } });
+      expect(again.status).toBe(422);
     });
   });
 

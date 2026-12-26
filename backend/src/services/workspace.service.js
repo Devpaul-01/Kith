@@ -174,7 +174,7 @@ async function updateSettings({ workspaceId, data, actorMemberId, actorCtx }) {
 
 const VALID_ANNOUNCE_ROLES = ['admin', 'member'];
 
-async function announceToWorkspace({ workspaceId, title, body, target_role, actorCtx }) {
+async function announceToWorkspace({ workspaceId, title, body, target_role, actorCtx, dedupKey }) {
   let query = supabaseAdmin
     .from('workspace_members')
     .select('id')
@@ -204,6 +204,7 @@ async function announceToWorkspace({ workspaceId, title, body, target_role, acto
     referenceType: 'workspace',
     referenceId:   workspaceId,
     variables:     { title, body },
+    ...(dedupKey ? { dedupKey } : {}),
   });
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.WORKSPACE_ANNOUNCEMENT_SENT, targetType: 'workspace', targetId: workspaceId, metadata: { title, recipient_count: recipientIds.length, target_role: target_role || 'all' } });

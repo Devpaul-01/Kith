@@ -70,6 +70,8 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   restore_container: { title: 'Restore container', outcome: 'Container restored' },
   create_public_link: { title: 'Public link', outcome: 'Public link created' },
   add_participants_from_group: { title: 'Add a group', outcome: 'Group added' },
+  announce_to_workspace: { title: 'Send announcement', outcome: 'Announcement sent' },
+  remind_members: { title: 'Send payment reminders', outcome: 'Reminders sent' },
   remove_group_member: { title: 'Remove from group', outcome: 'Removed from the group' },
 };
 
@@ -267,6 +269,22 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
       fresh('Already participants', 'count', view.already_in),
       fresh('Inactive, skipped', 'count', view.inactive),
     ] };
+  },
+  announce_to_workspace: (_before, after) => ({ rows: [
+    fresh('Recipients', 'count', after.recipient_count), fresh('Title', 'title', after.title),
+    fresh('Message', 'description', after.body),
+    fresh('Sent to', 'summary', after.audience === 'all' ? 'Everyone' : after.audience === 'admin' ? 'Admins' : 'Members'),
+  ] }),
+  remind_members: (before) => {
+    const view = object(before.view);
+    const recipients = objects(view.recipients);
+    const rows: CardRow[] = [
+      fresh('Reminding', 'count', recipients.length),
+      fresh('Who', 'summary', joinNames(recipients.map((r) => `${String(r.name)} (${String(r.amount)} ${String(r.currency)})`))),
+    ];
+    if (num(view.recently_reminded) > 0) rows.push(fresh('Reminded in the last day, skipped', 'count', view.recently_reminded));
+    if (num(view.not_reachable) > 0) rows.push(fresh('Cannot receive notifications', 'count', view.not_reachable));
+    return { caption: caption(view.container_name), rows };
   },
   remove_group_member: (before, after) => {
     const view = object(before.view);

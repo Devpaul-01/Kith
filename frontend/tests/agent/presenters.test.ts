@@ -24,7 +24,7 @@ const CODE_WORD = /\b[a-z]+_[a-z_]+\b/;
 
 describe('proposal presenters on real cards', () => {
   it('covers every backend tool', () => {
-    expect(Object.keys(PROPOSAL_TOOLS)).toHaveLength(48);
+    expect(Object.keys(PROPOSAL_TOOLS)).toHaveLength(50);
     expect(new Set(proposals.map((p) => p.tool))).toEqual(new Set(Object.keys(PROPOSAL_TOOLS)));
   });
 

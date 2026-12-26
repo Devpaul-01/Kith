@@ -8,6 +8,8 @@ const actions = [
   require('./restore-container.action'),
   require('./create-public-link.action'),
   require('./add-participants-from-group.action'),
+  require('./announce-to-workspace.action'),
+  require('./remind-members.action'),
   require('./remove-group-member.action'),
 ];
 

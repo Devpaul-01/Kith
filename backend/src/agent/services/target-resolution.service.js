@@ -111,6 +111,8 @@ function actionTargets(search) {
       { autoBind: false, search: sources.searchDeletedContainers, describe: describeContainer }),
     create_public_link: one('create_public_link', (c) => ({ container_id: c.id }),
       { autoBind: false, search: search.containerSearch, describe: describeContainer }),
+    remind_members: one('remind_members', (c) => ({ container_id: c.id }),
+      { autoBind: true, strong: ['exact'], search: search.containerSearch, describe: describeContainer }),
     add_participants_from_group: action('add_participants_from_group', {
       autoBind: false, primary: search.containerSearch, primaryLabel: 'container', secondary: search.groupSearch, secondaryRequired: true,
       select: (context, container, group) => selectAction({ context, tool: 'add_participants_from_group',

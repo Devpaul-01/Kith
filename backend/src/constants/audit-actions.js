@@ -41,6 +41,7 @@ const AUDIT_ACTIONS = Object.freeze({
   WORKSPACE_SETTINGS_CHANGED:  'workspace.settings_changed',
   WORKSPACE_DELETED:           'workspace.deleted',
   WORKSPACE_ANNOUNCEMENT_SENT: 'workspace.announcement_sent',
+  CONTRIBUTION_REMINDER_SENT: 'contribution.reminder_sent',
 
   // Members
   MEMBER_CREATED:  'member.created',
@@ -100,6 +101,7 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED]:       'updated workspace settings',
   [AUDIT_ACTIONS.WORKSPACE_DELETED]:                'deleted workspace',
   [AUDIT_ACTIONS.WORKSPACE_ANNOUNCEMENT_SENT]:      'sent an announcement',
+  [AUDIT_ACTIONS.CONTRIBUTION_REMINDER_SENT]:       'sent contribution reminders',
   [AUDIT_ACTIONS.MEMBER_CREATED]:                   'added a member',
   [AUDIT_ACTIONS.MEMBER_UPDATED]:                   'updated a member',
   [AUDIT_ACTIONS.MEMBER_INVITED]:                   'invited a new member',

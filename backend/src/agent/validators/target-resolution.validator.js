@@ -11,7 +11,7 @@ const TARGET_PURPOSES = Object.freeze([
   'bulk_create_tasks', 'update_group', 'mark_notification_read', 'revoke_invite', 'delete_milestone',
   'create_invite', 'create_group', 'add_group_members', 'add_participants_batch',
   'update_participant', 'set_target', 'remove_participant', 'override_cycle', 'delete_proof',
-  'update_task_details', 'update_milestone', 'restore_container', 'create_public_link', 'add_participants_from_group', 'remove_group_member',
+  'update_task_details', 'update_milestone', 'restore_container', 'create_public_link', 'add_participants_from_group', 'remind_members', 'remove_group_member',
 ]);
 // These need a container and a member, so the model describes each in the user's words.
 const COMPOUND_PURPOSES = Object.freeze(['create_task', 'add_participants', 'reassign_task', 'record_contribution_for_member',

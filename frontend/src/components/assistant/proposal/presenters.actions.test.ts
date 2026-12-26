@@ -14,13 +14,23 @@ describe('reviewed action cards', () => {
     expect(rows(card('update_task_details', view, { ...view, title: 'Book hall' }))).toEqual([['Title', 'Book hall']]);
   });
 
+  it('shows the exact announcement and how many get it', () => {
+    expect(rows(card('announce_to_workspace', {}, { recipient_count: 4, title: 'Meet', body: 'At 4pm', audience: 'all' })))
+      .toEqual([['Recipients', '4'], ['Title', 'Meet'], ['Message', 'At 4pm'], ['Sent to', 'Everyone']]);
+  });
+
   it('warns that a new public link replaces the old one', () => {
     const labels = rows(card('create_public_link', { name: 'Gala', has_link: true, show_names: true }, {})).map(([label]) => label);
     expect(labels).toContain('Old link');
   });
 
+  it('names who is reminded and what they owe', () => {
+    const view = { container_name: 'Dues', recipients: [{ name: 'Ada', amount: 20, currency: 'USD' }], recently_reminded: 0, not_reachable: 0 };
+    expect(rows(card('remind_members', view, {}))).toEqual([['Reminding', '1'], ['Who', 'Ada (20 USD)']]);
+  });
+
   it('has a title for every reviewed action', () => {
-    for (const tool of ['add_participants_from_group', 'create_milestone', 'create_public_link', 'remove_group_member', 'restore_container', 'update_milestone', 'update_task_details']) {
+    for (const tool of ['add_participants_from_group', 'announce_to_workspace', 'create_milestone', 'create_public_link', 'remind_members', 'remove_group_member', 'restore_container', 'update_milestone', 'update_task_details']) {
       expect(PROPOSAL_TOOLS[tool]).toBeDefined();
     }
   });
