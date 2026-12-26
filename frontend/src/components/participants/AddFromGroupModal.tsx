@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
+import { KEYS } from '@/constants/queryKeys';
 
 interface AddFromGroupModalProps {
   open: boolean;
@@ -33,8 +34,8 @@ export function AddFromGroupModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Fetch groups
-  const { data: groupsData, isLoading: groupsLoading } = useQuery({
-    queryKey: ['groups', workspaceId],
+  const { data: groupsData, isLoading: groupsLoading, isError: groupsFailed, refetch: refetchGroups } = useQuery({
+    queryKey: KEYS.groups(workspaceId),
     queryFn: () => groupService.list(workspaceId),
     enabled: open,
   });
@@ -99,9 +100,14 @@ export function AddFromGroupModal({
             <div className="flex justify-center py-4">
               <Spinner size="sm" />
             </div>
+          ) : groupsFailed && groups.length === 0 ? (
+            <div role="alert" className="flex items-center justify-between gap-3">
+              <p className="text-sm text-text-secondary">We couldn’t load your groups.</p>
+              <Button variant="ghost" size="sm" type="button" onClick={() => refetchGroups()}>Try again</Button>
+            </div>
           ) : groups.length === 0 ? (
             <p className="text-sm text-text-secondary italic">
-              No groups available. Create a group first in the Members section.
+              No groups available. Create a group first in the Groups section.
             </p>
           ) : (
             <select

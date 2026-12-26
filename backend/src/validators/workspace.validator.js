@@ -98,19 +98,26 @@ const updateMemberSchema = z.object({
 
 // ── Group ──────────────────────────────────────────────────────────
 
+// Largest member list one request may carry. The UI picks members one tick at a
+// time, so this is well above real use.
+const MAX_GROUP_MEMBER_IDS = 500;
+const groupMemberIds = z
+  .array(z.string().uuid())
+  .max(MAX_GROUP_MEMBER_IDS, `Send at most ${MAX_GROUP_MEMBER_IDS} members at a time`);
+
 const createGroupSchema = z.object({
   name:        requiredName(1, 80),
-  description: freeText(300).optional(),
-  member_ids:  z.array(z.string().uuid()).optional().default([]),
+  description: freeText(300).optional().nullable(),
+  member_ids:  groupMemberIds.optional().default([]),
 });
 
 const updateGroupSchema = z.object({
   name:        requiredName(1, 80).optional(),
-  description: z.string().max(300).optional().nullable(),
+  description: freeText(300).optional().nullable(),
 });
 
 const addGroupMembersSchema = z.object({
-  member_ids: z.array(z.string().uuid()).min(1),
+  member_ids: groupMemberIds.min(1),
 });
 
 // ── Container ─────────────────────────────────────────────────────

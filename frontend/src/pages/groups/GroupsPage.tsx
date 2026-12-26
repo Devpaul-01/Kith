@@ -7,6 +7,7 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/Spinner';
 import { Avatar } from '@/components/ui/Avatar';
 import { GroupDetailModal } from '@/components/groups/GroupDetailModal';
@@ -21,12 +22,16 @@ export default function GroupsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: KEYS.groups(workspaceId),
     queryFn: () => groupService.list(workspaceId),
   });
 
   const groups: Group[] = (data as { groups?: Group[] })?.groups ?? [];
+  // A failed request says nothing about how many groups exist. With a list from
+  // earlier keep showing it and say it may be old; with nothing, show the error.
+  const loadFailed = isError && groups.length === 0;
+  const refreshFailed = isError && groups.length > 0;
 
   const deleteMutation = useMutation({
     mutationFn: (groupId: string) => groupService.delete(workspaceId, groupId),
@@ -49,9 +54,11 @@ export default function GroupsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-text-primary">Groups</h1>
-          <p className="text-xs text-text-secondary mt-0.5">
-            {groups.length} group{groups.length !== 1 ? 's' : ''} total
-          </p>
+          {!isLoading && !loadFailed && (
+            <p className="text-xs text-text-secondary mt-0.5">
+              {groups.length} group{groups.length !== 1 ? 's' : ''} total
+            </p>
+          )}
         </div>
         {isAdmin && (
           <Button size="sm" onClick={() => setShowCreate(true)}>
@@ -67,8 +74,19 @@ export default function GroupsPage() {
         </div>
       )}
 
+      {/* Load error */}
+      {!isLoading && loadFailed && (
+        <ErrorState message="We couldn’t load your groups." onRetry={() => refetch()} />
+      )}
+      {refreshFailed && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-alt px-3 py-2">
+          <p className="text-xs text-text-secondary">We couldn’t refresh your groups. This list may be out of date.</p>
+          <Button variant="ghost" size="sm" onClick={() => refetch()}>Try again</Button>
+        </div>
+      )}
+
       {/* Empty State */}
-      {!isLoading && groups.length === 0 && (
+      {!isLoading && !isError && groups.length === 0 && (
         <EmptyState
           icon={<Users2 size={36} />}
           title="No groups yet"
@@ -114,6 +132,8 @@ export default function GroupsPage() {
                       handleDelete(group.id, group.name);
                     }}
                     disabled={deleteMutation.isPending}
+                    aria-label={`Delete group ${group.name}`}
+                    title="Delete group"
                     className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors"
                   >
                     <Trash2 size={14} />

@@ -53,6 +53,8 @@ export default function MemberDetailPage() {
     mutationFn: (force?: boolean) => memberService.delete(workspaceId, id!, force),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.members(workspaceId) });
+      // Group counts and avatars include this person until refetched.
+      qc.invalidateQueries({ queryKey: KEYS.groups(workspaceId) });
       showToast.success('Member removed');
       navigate('/app/members');
     },

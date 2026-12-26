@@ -32,36 +32,37 @@ describe('services/group.service', () => {
   });
 
   describe('createGroup', () => {
-    it('one invalid + one valid initial member_id -> invalid silently skipped, valid one added', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID, name: 'Cousins' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'valid-1' }], error: null }); // only valid-1 is real
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // upsert
+    const create = (memberIds) => groupService.createGroup({
+      workspaceId: WORKSPACE_ID, name: 'Cousins', description: null, memberIds, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+    });
 
-      await groupService.createGroup({
-        workspaceId: WORKSPACE_ID, name: 'Cousins', description: null,
-        memberIds: ['valid-1', 'invalid-1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+    it('sends the group and its members to one atomic database function', async () => {
+      mockSupabaseInstance.mockNextRpcResponse({ data: { group: { id: GROUP_ID, name: 'Cousins' }, added_count: 1 }, error: null });
+
+      await create(['valid-1', 'invalid-1']);
+
+      expect(mockSupabaseInstance.getRpcCalls()).toHaveLength(1);
+      expect(mockSupabaseInstance.getRpcCalls()[0]).toMatchObject({
+        fnName: 'create_group_with_members',
+        params: { p_workspace_id: WORKSPACE_ID, p_created_by: 'admin-1', p_member_ids: ['valid-1', 'invalid-1'] },
       });
-
-      const upsertCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'upsert');
-      expect(upsertCall.args[0]).toEqual([{ group_id: GROUP_ID, workspace_member_id: 'valid-1', added_by: 'admin-1' }]);
     });
 
-    it('member-add failure does not fail group creation (logged, not thrown)', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID, name: 'Cousins' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1' }], error: null });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'insert failed' } });
+    // Previously asserted the opposite (logged, not thrown). That behaviour was
+    // audit finding GRP-04: an admin was told a group was saved when it was empty.
+    it('member-add failure fails group creation', async () => {
+      mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { message: 'insert failed' } });
 
-      await expect(
-        groupService.createGroup({ workspaceId: WORKSPACE_ID, name: 'Cousins', description: null, memberIds: ['m1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
-      ).resolves.toEqual({ id: GROUP_ID, name: 'Cousins' });
+      await expect(create(['m1'])).rejects.toThrow('insert failed');
+      expect(audit.log).not.toHaveBeenCalled();
     });
 
-    it('audit log metadata includes initial_member_count', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID, name: 'Cousins' }, error: null });
+    it('audit log records the number of members actually saved', async () => {
+      mockSupabaseInstance.mockNextRpcResponse({ data: { group: { id: GROUP_ID, name: 'Cousins' }, added_count: 1 }, error: null });
 
-      await groupService.createGroup({ workspaceId: WORKSPACE_ID, name: 'Cousins', description: null, memberIds: [], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+      await create(['valid-1', 'invalid-1', 'invalid-2']);
 
-      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ metadata: { name: 'Cousins', initial_member_count: 0 } }));
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ metadata: { name: 'Cousins', initial_member_count: 1 } }));
     });
   });
 
@@ -107,58 +108,58 @@ describe('services/group.service', () => {
   });
 
   describe('addGroupMembers', () => {
-    it('group not found -> NotFoundError', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+    const add = (memberIds, groupId = GROUP_ID) => groupService.addGroupMembers({
+      workspaceId: WORKSPACE_ID, groupId, memberIds, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX,
+    });
+    const respond = (added, invalid) =>
+      mockSupabaseInstance.mockNextRpcResponse({ data: { added_count: added, invalid_count: invalid }, error: null });
 
-      await expect(
-        groupService.addGroupMembers({ workspaceId: WORKSPACE_ID, groupId: 'missing', memberIds: ['m1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
-      ).rejects.toBeInstanceOf(NotFoundError);
+    it('group not found -> NotFoundError', async () => {
+      mockSupabaseInstance.mockNextRpcResponse({ data: { status: 'not_found' }, error: null });
+
+      await expect(add(['m1'], 'missing')).rejects.toBeInstanceOf(NotFoundError);
     });
 
-    it('re-adding an already-present member is counted in already_in_group, no duplicate row', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID }, error: null }); // group check
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1' }], error: null }); // valid members
-      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // upsert returns nothing new (ignoreDuplicates)
+    it('re-adding an already-present member is counted in already_in_group', async () => {
+      respond(0, 0);
 
-      const result = await groupService.addGroupMembers({ workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberIds: ['m1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
-
-      expect(result).toEqual({ added_count: 0, already_in_group: 1 });
+      expect(await add(['m1'])).toEqual({ added_count: 0, already_in_group: 1, invalid_count: 0 });
     });
 
     it('already_in_group covers both invalid AND already-present members combined', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'valid-1' }], error: null }); // only valid-1 real
-      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // upsert: valid-1 already present, 0 new
+      respond(0, 1);
 
-      const result = await groupService.addGroupMembers({ workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberIds: ['valid-1', 'invalid-1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
-
-      expect(result).toEqual({ added_count: 0, already_in_group: 2 }); // 1 already-present + 1 invalid
+      expect(await add(['valid-1', 'invalid-1'])).toEqual({ added_count: 0, already_in_group: 2, invalid_count: 1 });
     });
 
     it('audit log only fires when added > 0', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'm1' }], error: null });
-      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // 0 added
+      respond(0, 0);
 
-      await groupService.addGroupMembers({ workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberIds: ['m1'], actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+      await add(['m1']);
 
       expect(audit.log).not.toHaveBeenCalled();
     });
   });
 
   describe('removeGroupMember', () => {
+    const remove = (memberId) => groupService.removeGroupMember({
+      workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberId, actorCtx: ACTOR_CTX,
+    });
+
     it('removing a non-member: count 0 -> no audit log call', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID }, error: null }); // ownership check
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
 
-      await groupService.removeGroupMember({ groupId: GROUP_ID, memberId: 'not-in-group', actorCtx: ACTOR_CTX });
+      await remove('not-in-group');
 
       expect(audit.log).not.toHaveBeenCalled();
     });
 
     it('removing an actual member: count 1 -> audit log called', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: GROUP_ID }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 });
 
-      await groupService.removeGroupMember({ groupId: GROUP_ID, memberId: 'm1', actorCtx: ACTOR_CTX });
+      await remove('m1');
 
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'group.member_removed' }));
     });
