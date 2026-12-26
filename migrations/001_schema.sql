@@ -643,6 +643,8 @@ CREATE TABLE public.notifications (
 CREATE INDEX idx_notifications_recipient ON public.notifications USING btree (recipient_id, is_read);
 
 CREATE INDEX idx_notifications_workspace ON public.notifications USING btree (workspace_id, created_at DESC);
+-- Supports the notification retention scan (same as migration 002).
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications USING btree (created_at);
 
 CREATE TABLE public.notification_deliveries (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
