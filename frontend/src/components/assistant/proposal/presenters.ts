@@ -64,6 +64,7 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   delete_member: { title: 'Remove member', outcome: 'Member removed', confirmVerb: 'remove this member' },
   delete_task: { title: 'Delete task', outcome: 'Task deleted', confirmVerb: 'delete this task' },
   delete_milestone: { title: 'Delete milestone', outcome: 'Milestone deleted', confirmVerb: 'delete this milestone' },
+  update_task_details: { title: 'Edit task', outcome: 'Task updated' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -134,6 +135,12 @@ const change = (label: string, key: string, before: unknown, after: unknown): Ca
   ({ label, before: formatValue(key, before), after: formatValue(key, after) });
 
 const caption = (...parts: unknown[]) => parts.filter((p) => typeof p === 'string' && p).join(' · ') || undefined;
+
+/** Rows for the fields that actually change, in the given order. */
+function editedRows(labels: Record<string, string>, view: Data, after: Data): CardRow[] {
+  return Object.entries(labels).filter(([key]) => view[key] !== after[key])
+    .map(([key, label]) => change(label, key, view[key], after[key]));
+}
 
 function genericRows(proposal: Proposal): CardRow[] {
   return Object.entries(proposal.after)
@@ -220,6 +227,12 @@ const kept = (counts: [unknown, string][]): string =>
   sentence(counts.filter(([n]) => num(n) > 0).map(([n, noun]) => plural(n, noun))) || 'Nothing else is affected';
 
 const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
+  // Reviewed actions keep the stored record in `before.view`; `after` is the same view once applied.
+  update_task_details: (before, after) => {
+    const view = object(before.view);
+    return { caption: caption(view.title, view.container_name), rows: editedRows(
+      { title: 'Title', due_date: 'Due date', description: 'Description' }, view, after) };
+  },
   mark_notification_read: (before) => ({
     caption: caption(before.title),
     rows: [change('Read', 'is_read', false, true)],

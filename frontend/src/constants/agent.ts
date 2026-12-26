@@ -30,7 +30,7 @@ export const SELECTED_FIELDS = [
   'selected_container_deletion', 'selected_cycle_id', 'selected_cycle_override',
   'selected_member_update', 'selected_member_deletion', 'selected_milestone_deletion',
   'selected_group', 'selected_group_creation', 'selected_group_members', 'selected_group_deletion',
-  'selected_invite', 'selected_invite_creation',
+  'selected_invite', 'selected_invite_creation', 'selected_action',
 ] as const;
 
 export const isSelectedField = (field: string): boolean =>
