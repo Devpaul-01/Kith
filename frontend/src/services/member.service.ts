@@ -47,7 +47,7 @@ export interface ContributionSummary {
     paid_base_amount: number;
     target_amount: number | null;
     target_currency: string | null;
-    status: 'paid' | 'pending';
+    status: 'paid' | 'pending' | 'no_target';
   }>;
 }
 

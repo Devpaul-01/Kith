@@ -79,7 +79,9 @@ export function ContributionSummaryTab({ workspaceId, memberId }: ContributionSu
                     )}
                   </div>
                 </div>
-                <Badge status={container.status === 'paid' ? 'success' : 'warning'} label={container.status} />
+                {container.status === 'no_target'
+                  ? <Badge status="inactive" label="No target" />
+                  : <Badge status={container.status === 'paid' ? 'success' : 'warning'} label={container.status} />}
               </div>
             ))}
           </div>

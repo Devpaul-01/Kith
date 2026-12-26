@@ -108,20 +108,16 @@ describe('<EditMemberModal /> for an admin', () => {
     expect(update.mock.calls[0][2]).toMatchObject({ is_active: false });
   });
 
-  it('cannot turn someone with their own login into a proxy (F-10)', () => {
+  it('offers no proxy switch or manager for someone with their own login (F-10)', () => {
     edit();
-    expect(screen.getByRole('checkbox')).toBeDisabled();
-    expect(screen.getByText(/signs in with their own account/i)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Managed By (Admin)')).not.toBeInTheDocument();
   });
 
-  it('keeps a proxy from being an admin (F-07)', async () => {
-    edit({ member: member({ user_id: null, role: 'admin' }) });
-    await userEvent.click(screen.getByRole('checkbox'));
+  it('keeps someone without a login from being an admin (F-07, A-1)', () => {
+    edit({ member: member({ user_id: null, is_proxy: true, proxy_managed_by: 'a1' }) });
     expect(screen.getByLabelText('Role')).toBeDisabled();
-    expect(screen.getByLabelText('Role')).toHaveValue('member');
-    await save();
-    await waitFor(() => expect(update).toHaveBeenCalled());
-    expect(update.mock.calls[0][2]).toMatchObject({ is_proxy: true, role: 'member' });
+    expect(screen.getByLabelText('Managed By (Admin)')).toHaveValue('a1');
   });
 
   it('counts only admins who can sign in when protecting the last one', () => {
@@ -175,29 +171,30 @@ describe('<CreateMemberModal />', () => {
   const submit = () => userEvent.click(screen.getByRole('button', { name: /add member/i }));
 
   it('adds a member with the date of birth left blank (F-04)', async () => {
-    open();
+    useWorkspaceStore.setState({ member: admin('a1') });
+    open([admin('a1')]);
     await userEvent.type(screen.getByLabelText('Display Name *'), 'Baby Obi');
     await submit();
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(create.mock.calls[0][1]).toMatchObject({ display_name: 'Baby Obi', date_of_birth: null });
   });
 
-  it('adds a proxy as a plain member, managed by an active admin only (F-07, O-3)', async () => {
+  it('adds someone as a proxy managed by me unless another active admin is chosen (A-1, A-2, O-3)', async () => {
+    useWorkspaceStore.setState({ member: admin('a1') });
     open([admin('a1'), admin('a2', { is_active: false }), member({ id: 'plain' })]);
-    await userEvent.type(screen.getByLabelText('Display Name *'), 'Grandma Obi');
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'admin');
-    await userEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByLabelText('Role')).toBeDisabled();
+    expect(screen.queryByLabelText('Role')).not.toBeInTheDocument();
     const manager = screen.getByLabelText('Managed By (Admin)') as HTMLSelectElement;
     expect(Array.from(manager.options).map((o) => o.text)).toEqual(['Select an admin', 'Admin a1']);
-    await userEvent.selectOptions(manager, 'a1');
+    expect(manager).toHaveValue('a1');
+    await userEvent.type(screen.getByLabelText('Display Name *'), 'Grandma Obi');
     await submit();
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(create.mock.calls[0][1]).toMatchObject({ role: 'member', is_proxy: true, proxy_managed_by: 'a1' });
   });
 
   it('refuses a date of birth before 1900 (F-20)', async () => {
-    open();
+    useWorkspaceStore.setState({ member: admin('a1') });
+    open([admin('a1')]);
     await userEvent.type(screen.getByLabelText('Display Name *'), 'Old Obi');
     const dob = screen.getByLabelText('Date of Birth');
     fireEvent.change(dob, { target: { value: '1800-01-01' } });

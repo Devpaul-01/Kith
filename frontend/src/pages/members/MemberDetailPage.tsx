@@ -234,6 +234,7 @@ export default function MemberDetailPage() {
             </div>
             <p className="text-text-secondary">
               Are you sure you want to remove <strong>{member.display_name}</strong> from this workspace?
+              {member.user_id && ' Unused invite links will stop working, so create a new one if you invite them or anyone else.'}
             </p>
             {isLastAdmin && (
               <p className="text-sm text-danger bg-danger/10 p-2 rounded-lg">
