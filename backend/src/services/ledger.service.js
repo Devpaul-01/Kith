@@ -9,6 +9,7 @@ const { NotFoundError, BusinessRuleError, ConflictError, ForbiddenError } = requ
 const { generateUploadUrl, generateDownloadUrl, verifyUploadedFile, assertUploadPath } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
+const auditSubject = require('./audit-subject');
 const { exportLedgerCSV } = require('./export.service');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
@@ -183,6 +184,17 @@ async function validateContributorForContainer({ workspaceId, containerId, contr
 async function getContainerName(containerId) {
   const { data } = await supabaseAdmin.from('containers').select('name').eq('id', containerId).maybeSingle();
   return data?.name || 'this pool';
+}
+
+// What an audit entry for a ledger action should say it was about: the pool, the
+// member who paid and the amount, captured now so the entry still reads correctly
+// after a rename or delete (ACT-06). Names are best effort (see audit-subject.js).
+async function ledgerAuditMetadata({ containerId, contributorId, amount, currency }) {
+  const [container_name, contributor_name] = await Promise.all([
+    auditSubject.containerName(containerId),
+    auditSubject.memberName(contributorId),
+  ]);
+  return { container_name, contributor_name, amount: amount != null ? `${amount} ${currency || ''}`.trim() : null };
 }
 
 async function countActiveAdmins(workspaceId) {
@@ -428,6 +440,7 @@ async function createEntry({ workspaceId, containerId, data: rawData, isAdmin, c
     action:     status === 'confirmed' ? AUDIT_ACTIONS.LEDGER_CONFIRMED : AUDIT_ACTIONS.LEDGER_SUBMITTED,
     targetType: 'ledger_entry',
     targetId:   entry.id,
+    metadata:   await ledgerAuditMetadata({ containerId, contributorId, amount: data.original_amount, currency: data.original_currency }),
   });
 
   return { entry, idempotent: false };
@@ -486,7 +499,7 @@ async function updateEntry({ workspaceId, containerId, entryId, data, isAdmin, c
 async function deleteEntry({ containerId, entryId, isAdmin, callerId, actorCtx }) {
   const { data: entry, error: fetchErr } = await supabaseAdmin
     .from('ledger_entries')
-    .select('id, status, contributor_id')
+    .select('id, status, contributor_id, original_amount, original_currency')
     .eq('id', entryId)
     .eq('container_id', containerId)
     .maybeSingle();
@@ -515,6 +528,7 @@ async function deleteEntry({ containerId, entryId, isAdmin, callerId, actorCtx }
     action:     AUDIT_ACTIONS.LEDGER_DELETED,
     targetType: 'ledger_entry',
     targetId:   entryId,
+    metadata:   await ledgerAuditMetadata({ containerId, contributorId: entry.contributor_id, amount: entry.original_amount, currency: entry.original_currency }),
   });
 }
 
@@ -630,7 +644,7 @@ async function confirmEntry({ workspaceId, containerId, entryId, actorMemberId, 
   if (!updated) throw new ConflictError('This entry was just changed by someone else. Refresh and try again.');
 
   await notification.send({ type: 'contribution_confirmed', workspaceId, recipientIds: [entry.contributor_id], referenceType: 'container', referenceId: containerId, variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: await getContainerName(containerId) } });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CONFIRMED, targetType: 'ledger_entry', targetId: entryId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CONFIRMED, targetType: 'ledger_entry', targetId: entryId, metadata: await ledgerAuditMetadata({ containerId, contributorId: entry.contributor_id, amount: entry.original_amount, currency: entry.original_currency }) });
 
   return updated;
 }
@@ -664,7 +678,7 @@ async function rejectEntry({ workspaceId, containerId, entryId, reason, actorMem
     referenceType: 'container', referenceId: containerId,
     variables: { amount: `${entry.original_amount} ${entry.original_currency}`, container: await getContainerName(containerId), reason: reason || '' },
   });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_REJECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { reason: reason || null } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_REJECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { ...(await ledgerAuditMetadata({ containerId, contributorId: entry.contributor_id, amount: entry.original_amount, currency: entry.original_currency })), reason: reason || null } });
 
   return updated;
 }
@@ -734,7 +748,7 @@ async function addCorrection({ workspaceId, containerId, entryId, data, actorMem
 
   if (error) throw new Error(error.message);
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CORRECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { correction_entry_id: correction.id, previous_amount: effective, corrected_amount: data.corrected_amount } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.LEDGER_CORRECTED, targetType: 'ledger_entry', targetId: entryId, metadata: { correction_entry_id: correction.id, previous_amount: effective, corrected_amount: data.corrected_amount, ...(await ledgerAuditMetadata({ containerId, contributorId: source.contributor_id })) } });
 
   return correction;
 }

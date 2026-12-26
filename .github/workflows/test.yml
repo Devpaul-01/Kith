@@ -253,7 +253,10 @@ jobs:
       - name: Start backend
         working-directory: backend
         env:
-          NODE_ENV: development
+          # "test" only turns the rate limiters off (they have their own job above). The
+          # browser journeys create several real accounts within a minute, which the
+          # 5-per-minute auth limit would refuse.
+          NODE_ENV: test
           PORT: 3000
           API_BASE_URL: http://localhost:3000
           FRONTEND_URL: http://localhost:5173

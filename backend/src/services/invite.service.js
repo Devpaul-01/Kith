@@ -22,7 +22,7 @@ async function createInvite({ workspaceId, actorMemberId, actorCtx }) {
 
   if (error) throw new Error(error.message);
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_INVITED, targetType: 'invite_link', targetId: data.id });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_INVITED, targetType: 'invite_link', targetId: data.id, metadata: { valid_for_days: 7 } });
 
   return { token, invite_url: `${process.env.FRONTEND_URL}/invite/${token}`, expires_at: expiresAt };
 }
@@ -125,7 +125,18 @@ async function acceptInvite({ token, userId, actorCtx }) {
 
   await notification.send({ type: 'invite_accepted', workspaceId: workspace.id, recipientIds: (admins || []).map((a) => a.id), variables: { actor: member.display_name, workspace: workspace.name } });
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_ACCEPTED, targetType: 'workspace_member', targetId: member.id });
+  // This route is not under /workspaces/:workspaceId, so audit.fromReq() has no
+  // membership to read: without these two the entry is stored with no workspace and
+  // never appears on anyone's Activities page. The person joining is the actor.
+  await audit.log({
+    ...actorCtx,
+    workspaceId:   workspace.id,
+    actorMemberId: member.id,
+    action:        AUDIT_ACTIONS.MEMBER_ACCEPTED,
+    targetType:    'workspace_member',
+    targetId:      member.id,
+    metadata:      { member_name: member.display_name },
+  });
 
   return { workspace, member };
 }

@@ -728,8 +728,12 @@ describe('services/ledger.service', () => {
       expect(row.original_amount).toBe(-30);
       expect(row.corrects_entry_id).toBe('e1');
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
-        metadata: { correction_entry_id: 'correction-1', previous_amount: 100, corrected_amount: 70 },
+        metadata: expect.objectContaining({ correction_entry_id: 'correction-1', previous_amount: 100, corrected_amount: 70 }),
       }));
+      // ACT-06: the entry also records which pool and member it was about.
+      const meta = audit.log.mock.calls.find(([a]) => a.action === 'ledger.corrected')[0].metadata;
+      expect(meta).toHaveProperty('container_name');
+      expect(meta).toHaveProperty('contributor_name');
     });
 
     it('takes earlier corrections into account (100, -30 already applied, should be 120 => +50)', async () => {
@@ -924,7 +928,10 @@ describe('services/ledger.service', () => {
 
       expect(result.status).toBe('reversed');
       expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'contribution_rejected', recipientIds: ['m1'] }));
-      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'ledger.rejected', metadata: { reason: 'No transfer received' } }));
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'ledger.rejected',
+        metadata: expect.objectContaining({ reason: 'No transfer received', amount: '50 USD' }),
+      }));
     });
 
     it('cannot reject a confirmed entry (use a correction or dispute)', async () => {

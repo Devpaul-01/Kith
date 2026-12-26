@@ -168,7 +168,7 @@ const MEMBER_EDITABLE_FIELDS = ['display_name', 'relationship_to_head', 'date_of
 // Resource-level authorization (caller must be an admin OR the member
 // being updated) is enforced at the route layer via requireSelfOrAdmin();
 // this service only enforces field-level authorization.
-async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberId }) {
+async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberId, actorCtx }) {
   if (!isAdmin) {
     for (const field of ADMIN_ONLY_FIELDS) {
       if (data[field] !== undefined) throw new ForbiddenError(`Field '${field}' can only be edited by admins`);
@@ -243,7 +243,34 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     await invalidateMembership(workspaceId, current.users.id);
   }
 
+  await logPrivilegeChanges({ workspaceId, actorMemberId, actorCtx, current, updated: member });
+
   return member;
+}
+
+// Role and active-status changes decide who can do what in the workspace, so they
+// belong on the Activities page (ACT-05). Other profile edits stay in
+// member_profile_audit only. Written after the update succeeded, from the row the
+// database actually holds, and only when the value really changed.
+async function logPrivilegeChanges({ workspaceId, actorMemberId, actorCtx, current, updated }) {
+  const ctx = actorCtx || { workspaceId, actorMemberId };
+  const base = { ...ctx, targetType: 'workspace_member', targetId: updated.id };
+
+  if (updated.role !== current.role) {
+    await audit.log({
+      ...base,
+      action:   AUDIT_ACTIONS.MEMBER_ROLE_CHANGED,
+      metadata: { member_name: updated.display_name, old_role: current.role, new_role: updated.role },
+    });
+  }
+
+  if (Boolean(updated.is_active) !== Boolean(current.is_active)) {
+    await audit.log({
+      ...base,
+      action:   updated.is_active ? AUDIT_ACTIONS.MEMBER_REACTIVATED : AUDIT_ACTIONS.MEMBER_DEACTIVATED,
+      metadata: { member_name: updated.display_name },
+    });
+  }
 }
 
 async function deleteMember({ workspaceId, memberId, force, workspaceName, actorCtx }) {
@@ -267,10 +294,22 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
   if (hasEntries && force === 'true') {
     throw new BusinessRuleError('Cannot hard-delete a member with confirmed (or resolved) ledger entries');
   } else if (!hasEntries && force === 'true') {
-    await supabaseAdmin.from('workspace_members').delete().eq('id', memberId);
+    const { error: deleteErr } = await supabaseAdmin
+      .from('workspace_members').delete().eq('id', memberId).eq('workspace_id', workspaceId);
+    if (deleteErr) {
+      // 23503: other records (activity log entries, ledger rows, ...) still point at this
+      // member, so the row cannot go. Say so instead of reporting a removal that did not
+      // happen, and do not write a "removed" entry for it (ACT-07).
+      if (deleteErr.code === '23503') {
+        throw new BusinessRuleError('This member has activity or other records tied to them and cannot be permanently deleted. Remove them without force to keep that history.');
+      }
+      throw new Error(deleteErr.message);
+    }
     hardDeleted = true;
   } else {
-    await supabaseAdmin.from('workspace_members').update({ deleted_at: new Date().toISOString(), is_active: false }).eq('id', memberId);
+    const { error: removeErr } = await supabaseAdmin
+      .from('workspace_members').update({ deleted_at: new Date().toISOString(), is_active: false }).eq('id', memberId).eq('workspace_id', workspaceId);
+    if (removeErr) throw new Error(removeErr.message);
   }
 
   if (!hardDeleted) {
@@ -292,7 +331,14 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
     await invalidateMembership(workspaceId, target.users.id);
   }
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId });
+  await audit.log({
+    ...actorCtx,
+    action:     AUDIT_ACTIONS.MEMBER_REMOVED,
+    targetType: 'workspace_member',
+    targetId:   memberId,
+    // Name captured now, so the entry still says who was removed after the row is gone.
+    metadata:   { member_name: target.display_name, ...(hardDeleted ? { hard_deleted: true } : {}) },
+  });
 }
 
 async function getProfileHistory({ memberId }) {

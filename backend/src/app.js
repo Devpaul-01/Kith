@@ -48,6 +48,10 @@ app.use(cors({
   credentials:    true,
   methods:        ['GET','POST','PATCH','PUT','DELETE','OPTIONS'],
   allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Idempotency-Key'],
+  // Browsers only let the page read these response headers cross-origin if they
+  // are listed. The audit-log export uses them to say when a CSV was cut short
+  // (ACT-04).
+  exposedHeaders: ['X-Total-Count','X-Exported-Count','X-Truncated'],
 }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));

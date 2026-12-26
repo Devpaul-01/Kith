@@ -450,3 +450,70 @@ describe('workspace timezone (RISK-004)', () => {
     });
   });
 });
+
+
+// ── Audit-log query validation (Activities, ACT-01 / ACT-03) ─────────────────
+describe('auditLogQuerySchema / auditLogExportQuerySchema', () => {
+  const { auditLogQuerySchema, auditLogExportQuerySchema, AUDIT_EXPORT_MAX_ROWS } = require('../../../src/validators/workspace.validator');
+  const UUID = '8b2f6c1e-1111-4a2b-9c3d-0123456789ab';
+  const firstError = (schema, q) => { const r = schema.safeParse(q); return r.success ? null : r.error.errors[0]; };
+
+  it('accepts an empty query and the UI\'s date-only and instant bounds', () => {
+    expect(auditLogQuerySchema.safeParse({}).success).toBe(true);
+    expect(auditLogQuerySchema.safeParse({ from: '2026-03-10', to: '2026-03-10' }).success).toBe(true);
+    expect(auditLogQuerySchema.safeParse({ from: '2026-03-09T23:00:00.000Z', to: '2026-03-10T22:59:59.999999Z' }).success).toBe(true);
+    expect(auditLogQuerySchema.safeParse({ from: '2026-03-10T00:00:00+01:00' }).success).toBe(true);
+  });
+
+  it.each(['garbage', '2026-02-30', '2026-13-01', '10/03/2026', '2026-03-10T00:00:00', '1800-01-01', '2300-01-01'])(
+    'rejects %s as a date bound with a 400-style message', (bad) => {
+      expect(firstError(auditLogQuerySchema, { from: bad })).toMatchObject({ path: ['from'] });
+      expect(firstError(auditLogQuerySchema, { to: bad })).toMatchObject({ path: ['to'] });
+    });
+
+  it('rejects an actor_member_id that is not a uuid, accepts one that is', () => {
+    expect(firstError(auditLogQuerySchema, { actor_member_id: 'not-a-uuid' })).toMatchObject({ path: ['actor_member_id'] });
+    expect(auditLogQuerySchema.safeParse({ actor_member_id: UUID }).success).toBe(true);
+  });
+
+  it('treats empty-string filters as "not set"', () => {
+    const r = auditLogQuerySchema.parse({ action: '', actor_member_id: '', from: '', to: '' });
+    expect(r.action).toBeUndefined();
+    expect(r.actor_member_id).toBeUndefined();
+    expect(r.from).toBeUndefined();
+    expect(r.to).toBeUndefined();
+  });
+
+  it('an unknown action string is allowed (it simply matches nothing)', () => {
+    expect(auditLogQuerySchema.safeParse({ action: 'does.not.exist' }).success).toBe(true);
+  });
+
+  it('rejects an over-long or NUL-containing action', () => {
+    expect(firstError(auditLogQuerySchema, { action: 'a'.repeat(101) })).toMatchObject({ path: ['action'] });
+    expect(firstError(auditLogQuerySchema, { action: 'a\u0000b' })).toMatchObject({ path: ['action'] });
+  });
+
+  it('keeps page / per_page untouched (pagination.js already clamps them)', () => {
+    expect(auditLogQuerySchema.parse({ page: 'abc', per_page: '-4' })).toMatchObject({ page: 'abc', per_page: '-4' });
+  });
+
+  describe('export limit', () => {
+    it.each([['1', 1], ['1000', 1000], [String(AUDIT_EXPORT_MAX_ROWS), AUDIT_EXPORT_MAX_ROWS]])('accepts %s', (raw, n) => {
+      expect(auditLogExportQuerySchema.parse({ limit: raw }).limit).toBe(n);
+    });
+
+    it('is optional', () => {
+      expect(auditLogExportQuerySchema.parse({}).limit).toBeUndefined();
+      expect(auditLogExportQuerySchema.parse({ limit: '' }).limit).toBeUndefined();
+    });
+
+    it.each(['abc', '0', '-5', '1.5', String(AUDIT_EXPORT_MAX_ROWS + 1), '1e9', 'NaN', 'Infinity'])('rejects %s', (bad) => {
+      expect(firstError(auditLogExportQuerySchema, { limit: bad })).toMatchObject({ path: ['limit'] });
+    });
+
+    it('validates the filters too, so a bad filter is a 400 instead of an empty CSV', () => {
+      expect(firstError(auditLogExportQuerySchema, { from: 'garbage' })).toMatchObject({ path: ['from'] });
+      expect(firstError(auditLogExportQuerySchema, { actor_member_id: 'not-a-uuid' })).toMatchObject({ path: ['actor_member_id'] });
+    });
+  });
+});

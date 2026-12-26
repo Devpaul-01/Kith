@@ -441,4 +441,182 @@ describe('services/member.service', () => {
       expect(result).toEqual([{ member_id: 'm1', engagement_level: 'active' }]);
     });
   });
+
+  // ── Activities audit remediation ────────────────────────────────────────────
+  describe('updateMember — privilege changes are written to the audit log (ACT-05)', () => {
+    const current = (over = {}) => ({ id: MEMBER_ID, display_name: 'Pat', role: 'member', is_active: true, updated_at: 'x', users: { id: 'user-1' }, ...over });
+    const update = (data, currentRow, updatedRow, extra = {}) => {
+      mockSupabaseInstance.mockNextResponse({ data: currentRow, error: null });        // fetch current
+      mockSupabaseInstance.mockNextResponse({ data: updatedRow, error: null });        // update().single()
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });              // member_profile_audit insert
+      return memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data, isAdmin: true, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX, ...extra });
+    };
+
+    it('promoting a member to admin writes member.role_changed with the name and both roles', async () => {
+      await update({ role: 'admin' }, current(), current({ role: 'admin' }));
+
+      expect(audit.log).toHaveBeenCalledTimes(1);
+      expect(audit.log).toHaveBeenCalledWith({
+        ...ACTOR_CTX,
+        action: 'member.role_changed',
+        targetType: 'workspace_member',
+        targetId: MEMBER_ID,
+        metadata: { member_name: 'Pat', old_role: 'member', new_role: 'admin' },
+      });
+    });
+
+    it('demoting an admin writes member.role_changed', async () => {
+      // demote path runs assertNotLastActiveAdmin first: another active admin exists
+      mockSupabaseInstance.mockNextResponse({ data: current({ role: 'admin' }), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'other-admin' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: current({ role: 'member' }), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { role: 'member' }, isAdmin: true, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX });
+
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'member.role_changed',
+        metadata: { member_name: 'Pat', old_role: 'admin', new_role: 'member' },
+      }));
+    });
+
+    it('sending the role the member already has writes nothing', async () => {
+      await update({ role: 'member' }, current(), current());
+
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('deactivating writes member.deactivated; reactivating writes member.reactivated', async () => {
+      await update({ is_active: false }, current(), current({ is_active: false }));
+      expect(audit.log).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'member.deactivated', metadata: { member_name: 'Pat' } }));
+
+      audit.log.mockClear();
+      mockSupabaseInstance.reset();
+      await update({ is_active: true }, current({ is_active: false }), current({ is_active: true }));
+      expect(audit.log).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'member.reactivated', metadata: { member_name: 'Pat' } }));
+    });
+
+    it('changing role and active status together writes both entries', async () => {
+      await update({ role: 'admin', is_active: false }, current(), current({ role: 'admin', is_active: false }));
+
+      expect(audit.log.mock.calls.map(([a]) => a.action)).toEqual(['member.role_changed', 'member.deactivated']);
+    });
+
+    it('an ordinary profile edit is NOT an activity entry (it stays in member_profile_audit only)', async () => {
+      await update({ display_name: 'Patricia', admin_notes: 'x' }, current(), current({ display_name: 'Patricia' }));
+
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('a member editing their own name writes no activity entry', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: current(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: current({ display_name: 'Pat B' }), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { display_name: 'Pat B' }, isAdmin: false, actorMemberId: MEMBER_ID });
+
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('records the actor from actorMemberId when the caller passes no actorCtx', async () => {
+      await update({ role: 'admin' }, current(), current({ role: 'admin' }), { actorCtx: undefined });
+
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        workspaceId: WORKSPACE_ID, actorMemberId: 'admin-1', action: 'member.role_changed',
+      }));
+    });
+
+    it('writes nothing when the update itself fails', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: current(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'db down' } });
+
+      await expect(
+        memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { role: 'admin' }, isAdmin: true, actorMemberId: 'admin-1', actorCtx: ACTOR_CTX })
+      ).rejects.toThrow('db down');
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteMember — a removal is only recorded if it happened (ACT-07, ACT-06)', () => {
+    const target = (over = {}) => ({ id: MEMBER_ID, display_name: 'Chidi', role: 'member', is_active: true, users: { id: 'user-9' }, ...over });
+    const run = (force) => memberService.deleteMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, callerMemberId: 'admin-1', force, workspaceName: 'X', actorCtx: ACTOR_CTX });
+
+    it('force delete blocked by a foreign key (23503) -> BusinessRuleError, no audit entry, no cache purge', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { code: '23503', message: 'violates foreign key constraint "audit_log_actor_member_id_fkey"' } });
+
+      await expect(run('true')).rejects.toBeInstanceOf(BusinessRuleError);
+      expect(audit.log).not.toHaveBeenCalled();
+      expect(membershipCache.invalidateMembership).not.toHaveBeenCalled();
+    });
+
+    it('the 23503 message tells the admin what to do instead and does not echo database text', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { code: '23503', message: 'violates foreign key constraint "audit_log_actor_member_id_fkey"' } });
+
+      const err = await run('true').catch((e) => e);
+
+      expect(err.message).toMatch(/cannot be permanently deleted/i);
+      expect(err.message).toMatch(/without force/i);
+      expect(err.message).not.toMatch(/audit_log_actor_member_id_fkey/);
+    });
+
+    it('any other force-delete error is thrown, and nothing is audited', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { code: '57014', message: 'canceling statement due to timeout' } });
+
+      await expect(run('true')).rejects.toThrow('canceling statement due to timeout');
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('a failed soft delete is thrown, not reported as removed; nothing is audited or notified', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'update failed' } });
+
+      await expect(run('false')).rejects.toThrow('update failed');
+      expect(audit.log).not.toHaveBeenCalled();
+      expect(notification.send).not.toHaveBeenCalled();
+      expect(membershipCache.invalidateMembership).not.toHaveBeenCalled();
+    });
+
+    it('a successful removal records the removed member\'s name', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await run('false');
+
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'member.removed', targetId: MEMBER_ID, metadata: { member_name: 'Chidi' },
+      }));
+    });
+
+    it('a permanent delete is recorded as such', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await run('true');
+
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'member.removed', metadata: { member_name: 'Chidi', hard_deleted: true },
+      }));
+    });
+
+    it('both delete variants are scoped to the workspace', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: target(), error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null });
+
+      await run('true');
+
+      const calls = mockSupabaseInstance.getCalls();
+      const deleteIdx = calls.findIndex((c) => c.method === 'delete');
+      expect(calls.slice(deleteIdx).some((c) => c.method === 'eq' && c.args[0] === 'workspace_id' && c.args[1] === WORKSPACE_ID)).toBe(true);
+    });
+  });
 });
