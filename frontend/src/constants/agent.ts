@@ -95,6 +95,7 @@ export const TURN_ERROR_COPY: Record<string, Copy> = {
   AGENT_STEP_LIMIT: tooManySteps,
   AGENT_TOOL_LIMIT: tooManySteps,
   AGENT_BUDGET_UNAVAILABLE: unavailable,
+  AGENT_USAGE_UNAVAILABLE: unavailable,
   AGENT_CONTEXT_UNAVAILABLE: unavailable,
   AGENT_CONFIGURATION_ERROR: unavailable,
   AGENT_BUDGET_CONFIGURATION: unavailable,
@@ -136,12 +137,16 @@ export function formatWait(seconds: number): string {
   return `about ${hours} hour${hours === 1 ? '' : 's'}`;
 }
 
-/** "1:00 AM" today, or "tomorrow at 1:00 AM" when the reset is on another day, in the viewer's time. */
+/** "at 1:00 AM" today, "tomorrow at …", or "on 1 Jan at …" for a monthly window, in the viewer's time. */
 export function formatResetTime(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return 'soon';
   const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return at.toDateString() === now.toDateString() ? `at ${clock}` : `tomorrow at ${clock}`;
+  if (at.toDateString() === now.toDateString()) return `at ${clock}`;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (at.toDateString() === tomorrow.toDateString()) return `tomorrow at ${clock}`;
+  return `on ${at.toLocaleDateString([], { day: 'numeric', month: 'short' })} at ${clock}`;
 }
 
 /** Copy for the three allowance denials; null for any other code. */

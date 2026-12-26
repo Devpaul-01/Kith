@@ -656,6 +656,14 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
 
     function append(message) {
       turn.push(message);
+      send(message);
+    }
+
+    // For this request's model calls only. Calls that never ran (skipped at a
+    // limit, or returned for repair) must not be saved: the saved turn allows no
+    // more call IDs than the tool limit, and receipts trust every saved
+    // proposal call to have produced a proposal.
+    function send(message) {
       messages.push(message);
       // Evict complete old turns, never half of a tool-call/result exchange.
       // The saved conversation has its own size limit, and it holds the full turns, so
@@ -767,12 +775,12 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         requestId: trace.requestId,
         tools: failures.map(({ call, issues }) => ({ tool: call.name, issuePaths: issues.map((issue) => issue.path.join('.')) })),
       });
-      append(assistantToolMessage(batchCalls, assistantText));
+      send(assistantToolMessage(batchCalls, assistantText));
       if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
       const failed = new Map(failures.map((failure) => [failure.call.id, failure]));
       for (const call of batchCalls) {
         const failure = failed.get(call.id);
-        append(toolResultMessage(call, failure
+        send(toolResultMessage(call, failure
           ? { status: 'invalid_arguments', tool: call.name, issues: repairIssues(failure.issues),
             instruction: 'Nothing was run. Fix these arguments and call the tool again.' }
           : { status: 'not_run', reason: 'Another call in the same response had invalid arguments. Call this tool again if you still need it.' }));
@@ -850,10 +858,10 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
           if (seenIds.has(call.id)) throw new AppError('The agent provider reused a tool call ID.', 502, 'AGENT_INVALID_RESPONSE');
           seenIds.add(call.id);
         }
-        append(assistantToolMessage(reply.toolCalls, reply.text));
+        send(assistantToolMessage(reply.toolCalls, reply.text));
         if (onEvent) await onEvent({ type: 'text_reset', data: { modelCall: trace.modelCalls } });
         for (const call of reply.toolCalls) {
-          append(toolResultMessage(call, { status: 'not_run', reason: 'The read allowance for this request is used up.' }));
+          send(toolResultMessage(call, { status: 'not_run', reason: 'The read allowance for this request is used up.' }));
         }
         wrapUp = true;
         continue;

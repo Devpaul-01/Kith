@@ -52,6 +52,8 @@ describe('allowance copy', () => {
     const now = new Date(2026, 11, 20, 20, 0, 0);
     expect(formatResetTime(new Date(2026, 11, 20, 23, 30).toISOString(), now)).toMatch(/^at \d/);
     expect(formatResetTime(new Date(2026, 11, 21, 1, 0).toISOString(), now)).toMatch(/^tomorrow at \d/);
+    // A monthly window resets days away: name the date instead of saying "tomorrow".
+    expect(formatResetTime(new Date(2027, 0, 1, 1, 0).toISOString(), now)).toMatch(/^on .*1.* at \d/);
     expect(formatResetTime('not a date')).toBe('soon');
   });
 });

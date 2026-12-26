@@ -33,24 +33,28 @@ async function purgeExpiredConversations({ now = Date.now(), days = retentionDay
 
   for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
     // A conversation with a live lease is mid-turn; leave it for the next run.
+    const notLeased = `lease_expires_at.is.null,lease_expires_at.lt.${nowIso}`;
     const { data: rows, error: readError } = await supabaseAdmin
       .from('agent_conversations')
       .select('id')
       .lt('last_message_at', cutoff)
-      .or(`lease_expires_at.is.null,lease_expires_at.lt.${nowIso}`)
+      .or(notLeased)
       .order('last_message_at', { ascending: true })
       .limit(BATCH_SIZE);
     if (readError) throw new Error(readError.message);
     const ids = (rows || []).map((row) => row.id);
     if (ids.length === 0) break;
 
-    // Re-check the age on delete so a conversation that was resumed after the read survives.
+    // Re-check both on delete: a turn that started after the read holds a lease but has
+    // not moved last_message_at yet.
     const { data: removed, error: deleteError } = await supabaseAdmin
       .from('agent_conversations')
       .delete()
       .in('id', ids)
       .lt('last_message_at', cutoff)
-      .select('id');
+      .or(notLeased)
+      // PostgREST only applies an or() filter on a delete to columns it returns.
+      .select('id, lease_expires_at');
     if (deleteError) throw new Error(deleteError.message);
     deleted += (removed || []).length;
     if (ids.length < BATCH_SIZE) break;

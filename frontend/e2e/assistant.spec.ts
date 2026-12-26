@@ -405,3 +405,25 @@ test.describe('Assistant: changes need approval', () => {
     await expect(proposal(page)).toHaveAttribute('data-status', 'pending');
   });
 });
+
+test.describe('Assistant: allowance use', () => {
+  test('an admin sees who used the allowance and a member does not', async ({ signIn }) => {
+    const ws = await createWorkspace();
+    const member = await addMember(ws);
+    const memberPage = await signIn(member);
+    await openAssistant(memberPage);
+    await say(memberPage, 'Good morning');
+    await expect(replies(memberPage)).toHaveCount(1);
+    await expect(memberPage.getByRole('button', { name: 'Assistant usage' })).toHaveCount(0);
+
+    const adminPage = await signIn(ws.admin);
+    await openAssistant(adminPage);
+    await adminPage.getByRole('button', { name: 'Assistant usage' }).click();
+    const panel = adminPage.getByTestId('assistant-usage-panel');
+    await expect(panel).toContainText("of today's allowance used");
+    await expect(panel.getByTestId('assistant-usage-member')).toHaveText(/Bola Member/);
+    await expectNoSeriousViolations(adminPage, 'usage panel');
+    await adminPage.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  });
+});
