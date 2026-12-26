@@ -3817,7 +3817,7 @@ components:
         display_name: { type: string, minLength: 2, maxLength: 80 }
         is_proxy: { type: boolean, description: "Accepted and ignored; the member is always a proxy." }
         proxy_managed_by: { type: string, format: uuid, nullable: true, description: "Active admin member id. Defaults to the caller." }
-        role: { type: string, enum: [member, viewer] }
+        role: { type: string, enum: [member], default: member }
         relationship_to_head: { type: string, maxLength: 100 }
         relationship_category: { $ref: '#/components/schemas/RelationshipCategory' }
         date_of_birth: { type: string, format: date, nullable: true }
