@@ -49,7 +49,7 @@ async function updateMember(req, res, next) {
     const isAdmin                   = req.member.role === 'admin';
 
     const member = await memberService.updateMember({
-      workspaceId, memberId, data, isAdmin, actorMemberId: req.member.id,
+      workspaceId, memberId, data, isAdmin, actorMemberId: req.member.id, actorCtx: audit.fromReq(req),
     });
 
     success(res, { member });

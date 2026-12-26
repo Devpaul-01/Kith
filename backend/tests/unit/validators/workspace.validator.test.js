@@ -108,9 +108,8 @@ describe('validators/workspace.validator', () => {
   });
 
   describe('createMemberSchema', () => {
-    it('applies defaults: is_proxy=false, role="member", relationship_category="other"', () => {
+    it('applies defaults: role="member", relationship_category="other"', () => {
       const result = createMemberSchema.parse({ display_name: 'Aunt Sue' });
-      expect(result.is_proxy).toBe(false);
       expect(result.role).toBe('member');
       expect(result.relationship_category).toBe('other');
     });

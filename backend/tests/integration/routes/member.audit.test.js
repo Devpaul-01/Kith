@@ -458,7 +458,7 @@ describe('F-12, F-16: what the list and detail pages are told', () => {
     expect(res.body.data.meta).toEqual({ total: 2, admins_count: 1, proxy_count: 0, active_count: 2 });
   });
 
-  it('names a proxy’s manager, even after that manager is removed', async () => {
+  it('names a proxy’s manager, and another admin takes over when that one is removed', async () => {
     const t = await seedTenant();
     const manager = await seedMember(t.workspace.id, { role: 'admin', display_name: 'Aunt Manager' });
     const proxy = await request(app).post(t.base).set('Authorization', t.header)
@@ -470,7 +470,8 @@ describe('F-12, F-16: what the list and detail pages are told', () => {
 
     await request(app).delete(`${t.base}/${manager.member.id}`).set('Authorization', t.header).expect(200);
     res = await request(app).get(url).set('Authorization', t.header);
-    expect(res.body.data.member.proxy_manager).toEqual({ display_name: 'Aunt Manager', status: 'removed' });
+    expect(res.body.data.member.proxy_managed_by).toBe(t.member.id);
+    expect(res.body.data.member.proxy_manager.status).toBe('active');
 
     const peer = await seedMember(t.workspace.id);
     res = await request(app).get(url).set('Authorization', peer.header);
@@ -502,4 +503,68 @@ describe('S-1: totals are not cut off at the PostgREST row cap', () => {
     const mine = engagement.body.data.members.find((x) => x.member_id === m.member.id);
     expect(mine.confirmed_contributions_count).toBe(1205);
   }, 120000);
+});
+
+describe('A-1 to A-6: decided behaviour', () => {
+  const add = (t, body) => request(app).post(t.base).set('Authorization', t.header).send(body);
+  const patch = (t, id, body) => request(app).patch(`${t.base}/${id}`).set('Authorization', t.header).send(body);
+  const invite = async (t) => (await request(app).post(`/v1/workspaces/${t.workspace.id}/invites`)
+    .set('Authorization', t.header).send({}).expect(201)).body.data.token;
+
+  it('A-1, A-2: someone added without a login is a proxy looked after by the admin who added them', async () => {
+    const t = await seedTenant();
+    const res = await add(t, { display_name: 'Baby', is_proxy: false }).expect(201);
+    const { member } = res.body.data;
+    expect(member).toMatchObject({ is_proxy: true, role: 'member', proxy_managed_by: t.member.id });
+
+    for (const body of [{ is_proxy: false }, { role: 'admin' }, { proxy_managed_by: null }]) {
+      expect((await patch(t, member.id, body)).status).toBe(422);
+    }
+    expect((await add(t, { display_name: 'Boss', role: 'admin' })).status).toBe(400);
+  });
+
+  it.each([['demoted', { role: 'member' }], ['deactivated', { is_active: false }]])(
+    'A-2, A-4: a %s manager’s proxies pass to another admin, and Activities records it', async (_name, change) => {
+      const t = await seedTenant();
+      const manager = await seedMember(t.workspace.id, { role: 'admin' });
+      const proxy = (await add(t, { display_name: 'Gran', proxy_managed_by: manager.member.id }).expect(201)).body.data.member;
+
+      await patch(t, manager.member.id, change).expect(200);
+
+      expect((await row('workspace_members', proxy.id)).proxy_managed_by).toBe(t.member.id);
+      const { data } = await supabaseAdmin.from('audit_log').select('action, metadata').eq('target_id', manager.member.id);
+      expect(data.map((d) => d.action)).toEqual([change.role ? 'member.role_changed' : 'member.deactivated']);
+      if (change.role) expect(data[0].metadata).toMatchObject({ previous_role: 'admin', new_role: 'member' });
+    });
+
+  it('A-3: removing someone cancels unused invite links, so they cannot walk back in', async () => {
+    const t = await seedTenant();
+    const gone = await seedMember(t.workspace.id);
+    const old = await invite(t);
+
+    await request(app).delete(`${t.base}/${gone.member.id}`).set('Authorization', t.header).expect(200);
+
+    const back = await request(app).post(`/v1/invites/${old}/accept`).set('Authorization', gone.header).send({});
+    expect(back.status).toBe(404);
+    // A link made afterwards is a deliberate invitation and works.
+    await request(app).post(`/v1/invites/${await invite(t)}/accept`).set('Authorization', gone.header).send({}).expect(200);
+  });
+
+  it('A-3: removing someone without a login leaves invite links alone', async () => {
+    const t = await seedTenant();
+    const proxy = (await add(t, { display_name: 'Gran' }).expect(201)).body.data.member;
+    const token = await invite(t);
+    await request(app).delete(`${t.base}/${proxy.id}`).set('Authorization', t.header).expect(200);
+    const preview = await request(app).get(`/v1/invites/${token}/preview`);
+    expect(preview.body.data.is_valid).toBe(true);
+  });
+
+  it('A-6: a pool with no target is not reported as paid', async () => {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    const container = await insert('containers', buildContainer({ workspace_id: t.workspace.id, created_by: t.member.id }));
+    await insert('container_participants', buildParticipant({ container_id: container.id, workspace_member_id: m.member.id }));
+    const res = await request(app).get(`${t.base}/${m.member.id}/contribution-summary`).set('Authorization', t.header);
+    expect(res.body.data.containers.map((c) => c.status)).toEqual(['no_target']);
+  });
 });
