@@ -260,7 +260,7 @@ Full methodology, baselines, and stated limitations for each: [`backend/scripts/
 
 M1 found a real liveness bug in `set_contributor_target_atomic`: its `SELECT ... FOR UPDATE` locks the existing current-target row, but once the lock holder commits and supersedes that row, a transaction that was blocked on the lock re-checks its `WHERE is_current = true` clause under READ COMMITTED, finds no match, and attempts a fresh `INSERT` that collides with the winner — a raw `duplicate key value violates unique constraint "idx_targets_current_event"` error instead of a clean serialize. At C=50 concurrent requests, only 11 succeeded; the other 39 failed with that error. The underlying data invariant (never more than one current target) never broke, since it's independently enforced by a partial unique index — but most callers shouldn't have to see a hard DB error for a routine re-assignment race.
 
-Fixed in [`migrations/001_schema.sql`](migrations/001_schema.sql) (the only migration file; the fix is part of `set_contributor_target_atomic` itself): the function now retries its supersede-then-insert sequence (bounded, up to 5 attempts) on `unique_violation`, re-reading whichever row is current before each retry, so concurrent callers serialize through the lock instead of surfacing the race to the caller.
+Fixed in [`migrations/001_schema.sql`](migrations/001_schema.sql) (the full schema; the fix is part of `set_contributor_target_atomic` itself): the function now retries its supersede-then-insert sequence (bounded, up to 5 attempts) on `unique_violation`, re-reading whichever row is current before each retry, so concurrent callers serialize through the lock instead of surfacing the race to the caller.
 
 ---
 
@@ -376,7 +376,7 @@ cd frontend
 npm run dev
 ```
 
-A `GET /health` endpoint reports Postgres and Redis connectivity and is suitable for a load-balancer health check. The database schema is maintained as a single up-to-date file, `migrations/001_schema.sql`, applied directly to the target Supabase project rather than through an incremental migration runner (changes to an existing database ship as numbered files alongside it, run by hand) — it also defines the atomic Postgres RPC functions the app relies on (e.g. `convert_event_to_recurring_atomic`, `raise_dispute_atomic`, `set_contributor_target_atomic`).
+A `GET /health` endpoint reports Postgres and Redis connectivity and is suitable for a load-balancer health check. The database schema is maintained as a single up-to-date file, `migrations/001_schema.sql`, applied directly to the target Supabase project rather than through an incremental migration runner (changes to an existing database ship as numbered files alongside it, run by hand **before** the matching API is deployed, and removed once production has them) — it also defines the atomic Postgres RPC functions the app relies on (e.g. `convert_event_to_recurring_atomic`, `raise_dispute_atomic`, `set_contributor_target_atomic`).
 
 ### Scripts
 
@@ -457,7 +457,7 @@ The frontend is an installable Progressive Web App with Firebase Cloud Messaging
 
 ## Trade-offs & Known Limitations
 
-- **No migration runner.** The schema is maintained directly as a single, up-to-date `migrations/001_schema.sql` file (applied directly to the target Supabase project, and used to seed the test database in CI) rather than as an incremental migration history.
+- **No migration runner.** The schema is maintained directly as a single, up-to-date `migrations/001_schema.sql` file (applied directly to the target Supabase project, and used to seed the test database in CI). Changes an existing database needs are also shipped as numbered scripts in `migrations/`, applied by hand, with no record of which have run.
 - **30-second membership cache staleness.** Membership authorization data is cached in Redis for up to 30 seconds (see [Architecture](#architecture)); a role/access change made outside this application entirely could remain visible for up to that window. Any change made *through* the app invalidates the cache immediately.
 - **File-signature verification covers a fixed format set.** Only JPEG, PNG, GIF, WEBP, and PDF are recognized; other declared content types are not blocked for lack of a known signature to check against.
 - **Idempotency-key uniqueness is workspace-scoped, not global**, and the 10-minute duplicate-detection window is a heuristic, not a guarantee — a legitimate contribution submitted twice, 11 minutes apart with no idempotency key, will create two entries. A conscious choice: false positives on a genuine second contribution would be more harmful than an occasional true duplicate needing manual correction. (Independently verified under concurrency — see [Measured, Not Assumed](#measured-not-assumed).)

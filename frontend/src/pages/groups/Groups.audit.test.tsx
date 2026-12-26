@@ -88,6 +88,16 @@ describe('GRP-06 name validation', () => {
       expect(api.create).not.toHaveBeenCalled();
     });
 
+  it('says why a too-long description is not submitted', async () => {
+    open();
+    await userEvent.type(screen.getByLabelText('Group Name *'), 'Cousins');
+    await userEvent.click(screen.getByLabelText('Description (optional)'));
+    await userEvent.paste('x'.repeat(301));
+    await submit();
+    expect(await screen.findByText('Description must be at most 300 characters')).toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
   it('trims the name before sending it', async () => {
     api.create.mockResolvedValue({});
     open();
@@ -126,6 +136,16 @@ describe('group detail', () => {
     await userEvent.click(button);
     await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith('ws', 'g1', 'm1'));
     expect(confirmSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('says why a too-long description is not saved from the edit form', async () => {
+    open(1);
+    await userEvent.click(await screen.findByTitle('Edit group'));
+    await userEvent.click(screen.getByLabelText('Description'));
+    await userEvent.paste('x'.repeat(301));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Description must be at most 300 characters')).toBeInTheDocument();
+    expect(api.update).not.toHaveBeenCalled();
   });
 
   it('does not save a whitespace-only name from the edit form', async () => {

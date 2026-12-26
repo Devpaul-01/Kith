@@ -85,6 +85,7 @@ export function CreateGroupModal({ open, onClose, workspaceId }: CreateGroupModa
           label="Description (optional)"
           placeholder="What is this group for?"
           rows={2}
+          error={errors.description?.message}
           {...register('description')}
         />
 

@@ -1,4 +1,4 @@
-// Groups audit browser journeys (G-E2E-01 … 14). The audit's own spec was never
+// Groups audit browser journeys (G-E2E-01 … 15). The audit's own spec was never
 // committed; these were written from its report. Real login, API and database.
 import { test, expect, Page } from '@playwright/test';
 
@@ -207,6 +207,9 @@ test('G-E2E-08 loading, load failure and retry are distinct from an empty list',
   const before = requests;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect.poll(() => requests).toBeGreaterThan(before);
+  // The old error must give way to the spinner first. Otherwise the next line can match it,
+  // the API comes back mid-retry, and the button disappears before it can be clicked.
+  await expect(error).toBeHidden();
   await expect(error).toBeVisible({ timeout: 20_000 }); // still down
 
   mode = 'ok';
@@ -292,4 +295,22 @@ test('G-E2E-14 icon buttons have accessible names', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Delete group Named' })).toBeVisible();
   await card(page, 'Named').click();
   await expect(page.getByRole('button', { name: 'Remove Ngozi Uche from group' })).toBeVisible();
+});
+
+test('G-E2E-15 a too-long description is explained inline, then can be corrected', async ({ page }) => {
+  const t = await tenant();
+  let posts = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && GROUPS_URL.test(r.url())) posts += 1; });
+  await openGroups(page, t);
+  await createButton(page).click();
+  await page.getByLabel('Group Name *').fill('Wordy');
+  await page.getByLabel('Description (optional)').fill('x'.repeat(301));
+  await submitCreate(page).click();
+  await expect(page.getByText('Description must be at most 300 characters')).toBeVisible();
+  expect(posts).toBe(0);
+
+  await page.getByLabel('Description (optional)').fill('x'.repeat(300));
+  await submitCreate(page).click();
+  await expect(card(page, 'Wordy')).toBeVisible();
+  expect(await groupsOf(t)).toHaveLength(1);
 });
