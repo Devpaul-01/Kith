@@ -1810,3 +1810,41 @@ BEGIN
     ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
   END IF;
 END $$;
+
+-- Losing admin powers hands that admin's proxies to the longest-standing admin, and
+-- removing someone with a login cancels the workspace's unused invite links (links
+-- are not tied to a person, so any of them would let that person straight back in).
+CREATE OR REPLACE FUNCTION public.release_member_access() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = public
+    AS $$
+BEGIN
+  IF OLD.role = 'admin' AND OLD.is_active AND OLD.deleted_at IS NULL
+     AND NOT (NEW.role = 'admin' AND NEW.is_active AND NEW.deleted_at IS NULL) THEN
+    UPDATE public.workspace_members SET proxy_managed_by = (
+      SELECT a.id FROM public.workspace_members a
+       WHERE a.workspace_id = NEW.workspace_id AND a.role = 'admin' AND a.is_active
+         AND a.deleted_at IS NULL AND a.user_id IS NOT NULL
+       ORDER BY a.joined_at, a.id LIMIT 1)
+     WHERE proxy_managed_by = NEW.id AND deleted_at IS NULL;
+  END IF;
+
+  IF OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL AND NEW.user_id IS NOT NULL THEN
+    DELETE FROM public.invite_links WHERE workspace_id = NEW.workspace_id AND used_at IS NULL;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_members_release_access
+    AFTER UPDATE OF role, is_active, deleted_at ON public.workspace_members
+    FOR EACH ROW EXECUTE FUNCTION public.release_member_access();
+
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')) = 3 THEN
+    REVOKE ALL ON FUNCTION public.release_member_access() FROM PUBLIC, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.release_member_access() TO service_role;
+  END IF;
+END $$;
