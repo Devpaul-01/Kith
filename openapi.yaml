@@ -892,7 +892,7 @@ paths:
     get:
       tags: [Audit Log]
       summary: Export the audit log as CSV
-      description: "Requires role=admin. Same filters as GET /audit-log, up to a hard cap of 10,000 rows."
+      description: "Requires role=admin. Same filters as GET /audit-log, up to a hard cap of 50,000 rows. The X-Total-Count, X-Exported-Count and X-Truncated response headers say whether the file is complete."
       parameters:
         - $ref: '#/components/parameters/workspaceId'
         - name: action
@@ -909,13 +909,41 @@ paths:
           schema: { type: string, format: date-time }
         - name: limit
           in: query
-          schema: { type: integer, default: 1000, maximum: 10000 }
+          schema: { type: integer, default: 50000, minimum: 1, maximum: 50000 }
       responses:
         '200':
           description: CSV file download.
           content:
             text/csv:
               schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /workspaces/{workspaceId}/audit-log/actions:
+    get:
+      tags: [Audit Log]
+      summary: List every audit action
+      description: "Requires role=admin. Returns data.actions as { value, label } pairs."
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      responses:
+        '200':
+          description: OK.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /workspaces/{workspaceId}/audit-log/actors:
+    get:
+      tags: [Audit Log]
+      summary: List possible audit-log actors
+      description: "Requires role=admin. Returns data.actors as { id, display_name, removed }."
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      responses:
+        '200':
+          description: OK.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

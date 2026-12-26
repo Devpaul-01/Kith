@@ -188,7 +188,15 @@ async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId,
   return { added_count: added, already_in_group: alreadyInGroup + skippedInvalid };
 }
 
-async function removeGroupMember({ groupId, memberId, actorCtx }) {
+async function removeGroupMember({ workspaceId, groupId, memberId, actorCtx }) {
+  // The group must belong to this workspace. Without this check an admin could remove
+  // members from another workspace's group, and the audit entry below would copy that
+  // group's and member's names into the caller's own log.
+  const { data: group, error: groupErr } = await supabaseAdmin
+    .from('groups').select('id').eq('id', groupId).eq('workspace_id', workspaceId).maybeSingle();
+  if (groupErr) throw new Error(groupErr.message);
+  if (!group) throw new NotFoundError('Group not found');
+
   const { error, count } = await supabaseAdmin
     .from('group_members')
     .delete({ count: 'exact' })

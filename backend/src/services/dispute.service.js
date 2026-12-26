@@ -134,7 +134,7 @@ async function addDisputeNote({ workspaceId, disputeId, note, isAdmin, callerId 
 async function resolveDispute({ workspaceId, disputeId, resolutionNote, outcome, resolvedByMemberId, actorCtx }) {
   const { data: dispute } = await supabaseAdmin
     .from('disputes')
-    .select('*, ledger_entries!ledger_entry_id(container_id, containers!container_id(name))')
+    .select('*, ledger_entries!ledger_entry_id(container_id, contributor_id, original_amount, original_currency, containers!container_id(name))')
     .eq('id', disputeId)
     .eq('workspace_id', workspaceId)
     .maybeSingle();
@@ -169,7 +169,9 @@ async function resolveDispute({ workspaceId, disputeId, resolutionNote, outcome,
     referenceId:   disputeId,
     variables:     { container: containerName },
   });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RESOLVED, targetType: 'dispute', targetId: disputeId, metadata: { container_name: dispute.ledger_entries?.containers?.name || null, outcome: outcome === 'payment_invalid' ? 'Payment ruled invalid' : 'Payment confirmed valid' } });
+  const disputed = dispute.ledger_entries;
+  const contributorName = await auditSubject.memberName(disputed?.contributor_id);
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RESOLVED, targetType: 'dispute', targetId: disputeId, metadata: { container_name: disputed?.containers?.name || null, contributor_name: contributorName, amount: disputed?.original_amount != null ? `${disputed.original_amount} ${disputed.original_currency}` : null, outcome: outcome === 'payment_invalid' ? 'Payment ruled invalid' : 'Payment confirmed valid' } });
 
   return updated;
 }

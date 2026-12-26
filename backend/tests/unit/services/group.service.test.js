@@ -147,18 +147,31 @@ describe('services/group.service', () => {
   });
 
   describe('removeGroupMember', () => {
+    it('group outside this workspace -> NotFoundError, nothing deleted or logged', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // scoped group lookup
+
+      await expect(
+        groupService.removeGroupMember({ workspaceId: WORKSPACE_ID, groupId: 'other-ws-group', memberId: 'm1', actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(NotFoundError);
+
+      expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'delete')).toBe(false);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
     it('removing a non-member: count 0 -> no audit log call', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { name: 'Cousins' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
 
-      await groupService.removeGroupMember({ groupId: GROUP_ID, memberId: 'not-in-group', actorCtx: ACTOR_CTX });
+      await groupService.removeGroupMember({ workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberId: 'not-in-group', actorCtx: ACTOR_CTX });
 
       expect(audit.log).not.toHaveBeenCalled();
     });
 
     it('removing an actual member: count 1 -> audit log called', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { name: 'Cousins' }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 1 });
 
-      await groupService.removeGroupMember({ groupId: GROUP_ID, memberId: 'm1', actorCtx: ACTOR_CTX });
+      await groupService.removeGroupMember({ workspaceId: WORKSPACE_ID, groupId: GROUP_ID, memberId: 'm1', actorCtx: ACTOR_CTX });
 
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'group.member_removed' }));
     });

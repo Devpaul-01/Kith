@@ -803,7 +803,9 @@ workspaces, always pass `workspace_id` explicitly to avoid ambiguity.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/workspaces/{id}/audit-log` | Admin | Paginated, filterable (`action`, `actor_member_id`, `from`, `to`) |
-| GET | `/workspaces/{id}/audit-log/export` | Admin | CSV export, same filters, capped at 10,000 rows |
+| GET | `/workspaces/{id}/audit-log/export` | Admin | CSV export, same filters. `limit` 1–50,000 (default 50,000). `X-Total-Count`, `X-Exported-Count` and `X-Truncated` headers say whether the file is complete |
+| GET | `/workspaces/{id}/audit-log/actions` | Admin | Every action the log can hold, as `{ value, label }` |
+| GET | `/workspaces/{id}/audit-log/actors` | Admin | Members who can appear as actor, removed ones included |
 
 See `constants/audit-actions.js` in the source for the full catalog of
 `action` values (e.g. `container.created`, `ledger.confirmed`,
