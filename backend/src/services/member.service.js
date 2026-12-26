@@ -183,8 +183,9 @@ async function createMember({ workspaceId, data, actorCtx }) {
     .insert({
       workspace_id:          workspaceId,
       display_name:          data.display_name,
-      is_proxy:              data.is_proxy,
-      proxy_managed_by:      data.proxy_managed_by      || null,
+      // No login, so always a proxy, managed by the admin adding them unless another is named.
+      is_proxy:              true,
+      proxy_managed_by:      data.proxy_managed_by      || actorCtx.actorMemberId,
       role:                  data.role,
       relationship_to_head:  data.relationship_to_head  || null,
       relationship_category: data.relationship_category,
@@ -220,7 +221,7 @@ const MEMBER_EDITABLE_FIELDS = ['display_name', 'relationship_to_head', 'date_of
 // Resource-level authorization (caller must be an admin OR the member
 // being updated) is enforced at the route layer via requireSelfOrAdmin();
 // this service only enforces field-level authorization.
-async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberId }) {
+async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberId, actorCtx }) {
   if (!isAdmin) {
     for (const field of ADMIN_ONLY_FIELDS) {
       if (data[field] !== undefined) throw new ForbiddenError(`Field '${field}' can only be edited by admins`);
@@ -240,6 +241,13 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
   // The database would refuse this too, but with nothing the admin can act on (audit F-10).
   if (isAdmin && data.is_proxy === true && current.user_id) {
     throw new BusinessRuleError('This member has their own login, so they cannot be managed as a proxy.');
+  }
+
+  // Someone without a login is always a proxy with an admin looking after them.
+  if (isAdmin && !current.user_id) {
+    if (data.is_proxy === false) throw new BusinessRuleError('This member has no login, so they stay a proxy member.');
+    if (data.role === 'admin') throw new BusinessRuleError('This member has no login, so they cannot be an admin.');
+    if (data.proxy_managed_by === null) throw new BusinessRuleError('A proxy member needs an admin to manage them.');
   }
 
   const demoting     = data.role === 'member' && current.role === 'admin';
@@ -292,6 +300,16 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     await invalidateMembership(workspaceId, login.id);
   }
 
+  const changed = { display_name: result.member.display_name };
+  if (updates.role !== undefined) {
+    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.MEMBER_ROLE_CHANGED, targetType: 'workspace_member', targetId: memberId,
+      metadata: { ...changed, previous_role: current.role, new_role: updates.role } });
+  }
+  if (updates.is_active !== undefined) {
+    const action = updates.is_active ? AUDIT_ACTIONS.MEMBER_REACTIVATED : AUDIT_ACTIONS.MEMBER_DEACTIVATED;
+    await audit.log({ ...actorCtx, action, targetType: 'workspace_member', targetId: memberId, metadata: changed });
+  }
+
   return result.member;
 }
 
@@ -329,6 +347,13 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
     throw memberWriteError(error, 'remove');
   }
   if (!removed) throw new NotFoundError('Member not found');
+
+  // A soft removal cancels unused invite links in the database; a hard delete does it here.
+  if (hardDelete && target.users?.id) {
+    const { error: linkErr } = await supabaseAdmin
+      .from('invite_links').delete().eq('workspace_id', workspaceId).is('used_at', null);
+    if (linkErr) logger.error('Failed to cancel invite links', { workspaceId, error: linkErr.message });
+  }
 
   if (!hardDelete) {
     try {
@@ -401,7 +426,7 @@ async function getContributionSummary({ workspaceId, memberId }) {
     const paidBase = sumCredits((ledger || []).filter((le) => le.container_id === p.container_id && PAID_STATUSES.includes(le.status)));
     const t        = (p.contributor_targets || []).find((ct) => ct.is_current && ct.cycle_id === null);
     const target   = toMoney(t?.target_amount);
-    return { container_name: p.containers?.name, paid_base_amount: paidBase, target_amount: t?.target_amount, target_currency: t?.target_currency, status: compareMoney(paidBase, target) >= 0 ? 'paid' : 'pending' };
+    return { container_name: p.containers?.name, paid_base_amount: paidBase, target_amount: t?.target_amount, target_currency: t?.target_currency, status: t?.target_amount == null ? 'no_target' : compareMoney(paidBase, target) >= 0 ? 'paid' : 'pending' };
   });
 
   return {
