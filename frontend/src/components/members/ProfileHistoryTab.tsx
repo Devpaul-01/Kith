@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { memberService, type ProfileHistoryEntry } from '@/services/member.service';
 import { KEYS } from '@/constants/queryKeys';
 import { Spinner } from '@/components/ui/Spinner';
+import { Button } from '@/components/ui/Button';
+import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import { formatDate } from '@/utils/date';
 
 interface ProfileHistoryTabProps {
@@ -29,15 +31,26 @@ const showValue = (field: string, value: string | null) => {
 };
 
 export function ProfileHistoryTab({ workspaceId, memberId }: ProfileHistoryTabProps) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: KEYS.profileHistory(workspaceId, memberId),
     queryFn: () => memberService.getProfileHistory(workspaceId, memberId),
   });
+  useLeaveIfWorkspaceGone(error, workspaceId);
 
   const history: ProfileHistoryEntry[] = (data as { history?: ProfileHistoryEntry[] })?.history ?? [];
 
   if (isLoading) {
     return <div className="flex justify-center py-8"><Spinner /></div>;
+  }
+
+  // A failed request is not the same as having nothing to show.
+  if (isError && !data) {
+    return (
+      <div className="text-center py-8 text-text-secondary space-y-3">
+        <p>Couldn't load the profile history.</p>
+        <Button size="sm" onClick={() => refetch()}>Try again</Button>
+      </div>
+    );
   }
 
   if (history.length === 0) {
