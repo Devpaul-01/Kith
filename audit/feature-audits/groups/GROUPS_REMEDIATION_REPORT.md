@@ -133,6 +133,11 @@ The failing existing test is `auth-signup.spec.ts` "already-registered email":
 its text locator matched two elements. This branch does not change signup. It
 was run with a local Chromium override and was not run on the unfixed code.
 
+CI on the pull request (commit `026fbf7`) passed the Unit, Integration &
+Rate-Limit, Frontend and E2E jobs. Its E2E job covers `e2e/`, including the test
+that failed locally, so that failure appears specific to the local setup. CI does
+not run the Groups browser suite.
+
 The frontend has no lint configuration. Environment: PostgreSQL 16, PostgREST
 12.0.2, Redis, and for browser tests `@supabase/lite` with `@sparticuz/chromium`.
 
