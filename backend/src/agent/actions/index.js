@@ -11,6 +11,7 @@ const actions = [
   require('./announce-to-workspace.action'),
   require('./remind-members.action'),
   require('./remove-group-member.action'),
+  require('./convert-to-recurring.action'),
 ];
 
 const byName = new Map(actions.map((action) => [action.name, action]));

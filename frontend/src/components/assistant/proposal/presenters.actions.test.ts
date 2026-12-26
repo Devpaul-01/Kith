@@ -30,7 +30,7 @@ describe('reviewed action cards', () => {
   });
 
   it('has a title for every reviewed action', () => {
-    for (const tool of ['add_participants_from_group', 'announce_to_workspace', 'create_milestone', 'create_public_link', 'remind_members', 'remove_group_member', 'restore_container', 'update_milestone', 'update_task_details']) {
+    for (const tool of ['add_participants_from_group', 'announce_to_workspace', 'convert_to_recurring', 'create_milestone', 'create_public_link', 'remind_members', 'remove_group_member', 'restore_container', 'update_milestone', 'update_task_details']) {
       expect(PROPOSAL_TOOLS[tool]).toBeDefined();
     }
   });

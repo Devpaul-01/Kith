@@ -227,5 +227,20 @@ describe('reviewed assistant actions', () => {
     });
   });
 
+  describe('convert_to_recurring', () => {
+    it('creates one recurring pool from an event, and refuses a second', async () => {
+      const tenant = await h.seedTenant();
+      const event = await container(tenant, { name: 'Savings' });
+      const selected_action = { tool: 'convert_to_recurring', container_id: event.id };
+      h.queue(h.call('convert_to_recurring', { recurrence_cadence: 'monthly', recurrence_start: '2027-01-01' }), h.say('ok'));
+      const res = await h.chat(tenant, tenant.admin, 'x', { selected_action });
+      const { approved } = await expectExecuted(tenant, res);
+      const created = await row('containers', approved.body.data.result.target_id);
+      expect(created).toMatchObject({ container_type: 'recurring', converted_from_id: event.id });
+
+      h.queue(h.say('no'));
+      expect((await h.chat(tenant, tenant.admin, 'x', { selected_action })).status).toBe(422);
+    });
+  });
 });
 

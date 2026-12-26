@@ -2386,5 +2386,30 @@
   "after": {
    "member_count": 2
   }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000109",
+  "tool": "convert_to_recurring",
+  "tier": 3,
+  "summary": "Make a monthly pool from \"Savings\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "convert_to_recurring",
+   "ids": {},
+   "view": {
+    "name": "Savings",
+    "status": "active",
+    "participant_count": 3,
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  },
+  "after": {
+   "recurrence_cadence": "monthly",
+   "recurrence_start": "2027-01-01",
+   "carry_forward_unpaid": false,
+   "name": "Savings"
+  }
  }
 ]

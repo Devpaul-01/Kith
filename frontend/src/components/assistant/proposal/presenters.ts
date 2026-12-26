@@ -73,6 +73,7 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   announce_to_workspace: { title: 'Send announcement', outcome: 'Announcement sent' },
   remind_members: { title: 'Send payment reminders', outcome: 'Reminders sent' },
   remove_group_member: { title: 'Remove from group', outcome: 'Removed from the group' },
+  convert_to_recurring: { title: 'Make recurring', outcome: 'Recurring pool created' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -292,6 +293,18 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
       change('Members in group', 'count', view.member_count, after.member_count),
       fresh('Workspace membership', 'summary', 'Not changed'),
     ] };
+  },
+  convert_to_recurring: (before, after) => {
+    const view = object(before.view);
+    const rows: CardRow[] = [
+      fresh('New pool', 'title', after.name), fresh('Repeats', 'status', after.recurrence_cadence),
+      fresh('Starts', 'due_date', after.recurrence_start),
+    ];
+    if (present(after.recurrence_end)) rows.push(fresh('Ends', 'due_date', after.recurrence_end));
+    if (present(after.recurrence_days)) rows.push(fresh('Every (days)', 'count', after.recurrence_days));
+    rows.push(fresh('Unpaid carried forward', 'summary', after.carry_forward_unpaid ? 'Yes' : 'No'));
+    rows.push(fresh('Original event', 'summary', 'Kept as it is'));
+    return { caption: caption(view.name), rows };
   },
   update_task_details: (before, after) => {
     const view = object(before.view);
