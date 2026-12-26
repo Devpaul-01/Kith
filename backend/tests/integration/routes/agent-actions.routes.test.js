@@ -78,4 +78,32 @@ describe('reviewed assistant actions', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  const expectExecuted = async (tenant, res) => {
+    expect(res.body.error).toBeUndefined();
+    expect(res.body.data.proposal).toBeDefined();
+    const approved = await h.decide(tenant, tenant.admin, res.body.data.proposal.id);
+    expect(approved.body.error).toBeUndefined();
+    expect(approved.body.data.status).toBe('executed');
+    return { proposal: res.body.data.proposal, approved };
+  };
+  const rowsWhere = async (table, column, value) => (await supabaseAdmin.from(table).select('*').eq(column, value)).data;
+
+  describe('milestones', () => {
+    it('creates a milestone only after approval, then edits it', async () => {
+      const tenant = await h.seedTenant();
+      const res = await h.propose(tenant, { tool: 'create_milestone', args: { title: 'Ada graduates', milestone_date: '2026-11-02' } });
+      expect(await rowsWhere('milestones', 'workspace_id', tenant.workspace.id)).toHaveLength(0);
+      await expectExecuted(tenant, res);
+      const [made] = await rowsWhere('milestones', 'workspace_id', tenant.workspace.id);
+      expect(made).toMatchObject({ title: 'Ada graduates', milestone_date: '2026-11-02', milestone_type: 'custom' });
+
+      const edit = await h.propose(tenant, { tool: 'update_milestone', target: { query: 'Ada graduates' },
+        args: { milestone_type: 'graduation' } });
+      await expectExecuted(tenant, edit);
+      expect((await row('milestones', made.id)).milestone_type).toBe('graduation');
+    });
+  });
+
 });
+

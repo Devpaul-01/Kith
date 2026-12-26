@@ -3,6 +3,8 @@
 // with `load` (fresh server read) and `apply` (guarded write).
 const actions = [
   require('./update-task-details.action'),
+  require('./create-milestone.action'),
+  require('./update-milestone.action'),
 ];
 
 const byName = new Map(actions.map((action) => [action.name, action]));

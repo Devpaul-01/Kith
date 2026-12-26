@@ -2,7 +2,8 @@ const { definitions } = require('../../../src/agent/services/proposal-registry.s
 const { TARGET_PURPOSES } = require('../../../src/agent/validators/target-resolution.validator');
 
 // Offered to the model on every turn without choosing a target first (see buildProposalSupport in chat.service).
-const ALWAYS_OFFERED = ['mark_all_notifications_read', 'update_my_profile', 'create_container', 'create_member'];
+const ALWAYS_OFFERED = ['mark_all_notifications_read', 'update_my_profile', 'create_container', 'create_member',
+  'create_milestone'];
 const names = definitions.map((definition) => definition.name);
 
 describe('write tools reachable from chat', () => {

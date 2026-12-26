@@ -65,6 +65,8 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   delete_task: { title: 'Delete task', outcome: 'Task deleted', confirmVerb: 'delete this task' },
   delete_milestone: { title: 'Delete milestone', outcome: 'Milestone deleted', confirmVerb: 'delete this milestone' },
   update_task_details: { title: 'Edit task', outcome: 'Task updated' },
+  create_milestone: { title: 'Add milestone', outcome: 'Milestone added' },
+  update_milestone: { title: 'Edit milestone', outcome: 'Milestone updated' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -227,7 +229,16 @@ const kept = (counts: [unknown, string][]): string =>
   sentence(counts.filter(([n]) => num(n) > 0).map(([n, noun]) => plural(n, noun))) || 'Nothing else is affected';
 
 const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
-  // Reviewed actions keep the stored record in `before.view`; `after` is the same view once applied.
+  // Reviewed actions keep the stored record in `before.view`; `after` is what approving produces.
+  create_milestone: (_before, after) => ({ caption: caption(after.title), rows: [
+    fresh('Title', 'title', after.title), fresh('Date', 'milestone_date', after.milestone_date),
+    fresh('Type', 'status', after.milestone_type), fresh('Description', 'description', after.description),
+  ] }),
+  update_milestone: (before, after) => {
+    const view = object(before.view);
+    return { caption: caption(view.title), rows: editedRows(
+      { title: 'Title', milestone_date: 'Date', milestone_type: 'Type', description: 'Description' }, view, after) };
+  },
   update_task_details: (before, after) => {
     const view = object(before.view);
     return { caption: caption(view.title, view.container_name), rows: editedRows(

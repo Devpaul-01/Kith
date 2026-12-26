@@ -95,6 +95,7 @@ async function searchContacts({ context, query }) {
 
 // Targets for the shared reviewed actions: the selection always carries its tool name.
 function actionTargets(search) {
+  const sources = require('./target-sources.service');
   const { selectAction } = require('./action-proposal.service');
   const { getDefinition } = require('./proposal-registry.service');
   const action = (name, config) => ({ tool: getDefinition(name), field: 'selected_action', key: 'actionSelection', ...config });
@@ -104,6 +105,8 @@ function actionTargets(search) {
   return {
     update_task_details: one('update_task_details', (task) => ({ container_id: task.container_id, task_id: task.id }),
       { autoBind: true, strong: ['exact'], search: search.tasks, describe: describeTask }),
+    update_milestone: one('update_milestone', (milestone) => ({ milestone_id: milestone.id }),
+      { autoBind: true, strong: ['exact'], search: sources.searchMilestones, describe: describeMilestone }),
   };
 }
 

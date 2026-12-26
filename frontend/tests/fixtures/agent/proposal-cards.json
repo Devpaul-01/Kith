@@ -2161,5 +2161,80 @@
    "expires_in_days": 7,
    "link_shown_once": true
   }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000100",
+  "tool": "update_task_details",
+  "tier": 3,
+  "summary": "Edit task \"Book venue\" in Wedding",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "update_task_details",
+   "ids": {},
+   "view": {
+    "container_name": "Wedding",
+    "title": "Book venue",
+    "description": "Call the hall",
+    "due_date": "2027-01-10",
+    "status": "pending",
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  },
+  "after": {
+   "container_name": "Wedding",
+   "title": "Book venue",
+   "description": "Call the hall",
+   "due_date": "2027-01-15",
+   "status": "pending",
+   "updated_at": "2026-12-01T00:00:00Z"
+  }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000101",
+  "tool": "create_milestone",
+  "tier": 3,
+  "summary": "Add the milestone \"Ada graduates\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "create_milestone",
+   "ids": {},
+   "view": {}
+  },
+  "after": {
+   "title": "Ada graduates",
+   "milestone_date": "2026-11-02",
+   "milestone_type": "custom"
+  }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000102",
+  "tool": "update_milestone",
+  "tier": 3,
+  "summary": "Edit the milestone \"Ada graduates\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "update_milestone",
+   "ids": {},
+   "view": {
+    "title": "Ada graduates",
+    "milestone_date": "2026-11-02",
+    "description": null,
+    "milestone_type": "custom",
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  },
+  "after": {
+   "title": "Ada graduates",
+   "milestone_date": "2026-11-02",
+   "description": null,
+   "milestone_type": "graduation",
+   "updated_at": "2026-12-01T00:00:00Z"
+  }
  }
 ]
