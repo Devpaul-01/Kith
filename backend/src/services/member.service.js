@@ -277,7 +277,13 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
   }
 
   const { users: login, ...unchanged } = current;
-  if (!Object.keys(updates).length) return unchanged;
+  // The same rule as getMember: notes an admin keeps about someone are not sent back to them.
+  const forCaller = (member) => {
+    if (isAdmin) return member;
+    const { admin_notes, ...visible } = member;
+    return visible;
+  };
+  if (!Object.keys(updates).length) return forCaller(unchanged);
 
   // Version check, write and profile history happen in one database
   // transaction: two writers with the same version cannot both win (F-09),
@@ -310,7 +316,7 @@ async function updateMember({ workspaceId, memberId, data, isAdmin, actorMemberI
     await audit.log({ ...actorCtx, action, targetType: 'workspace_member', targetId: memberId, metadata: changed });
   }
 
-  return result.member;
+  return forCaller(result.member);
 }
 
 async function deleteMember({ workspaceId, memberId, force, workspaceName, actorCtx }) {

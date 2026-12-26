@@ -568,3 +568,40 @@ describe('A-1 to A-6: decided behaviour', () => {
     expect(res.body.data.containers.map((c) => c.status)).toEqual(['no_target']);
   });
 });
+
+// ── Admin notes are never sent to the person they are about ───────
+describe("admin notes stay out of the member's own responses", () => {
+  const NOTE = 'admin-eyes-only';
+
+  async function noted() {
+    const t = await seedTenant();
+    const m = await seedMember(t.workspace.id);
+    await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', t.header).send({ admin_notes: NOTE }).expect(200);
+    return { t, m };
+  }
+
+  it('on a self-edit, whether or not anything changed', async () => {
+    const { t, m } = await noted();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await request(app).patch(`${t.base}/${m.member.id}`).set('Authorization', m.header)
+        .send({ relationship_to_head: 'Cousin' }).expect(200);
+      expect(res.body.data.member.relationship_to_head).toBe('Cousin');
+      expect(JSON.stringify(res.body)).not.toContain(NOTE);
+    }
+    // The note itself is untouched, and the admin still reads it.
+    const seen = await request(app).get(`${t.base}/${m.member.id}`).set('Authorization', t.header).expect(200);
+    expect(seen.body.data.member.admin_notes).toBe(NOTE);
+  });
+
+  it('when a removed member accepts a new invite', async () => {
+    const { t, m } = await noted();
+    await request(app).delete(`${t.base}/${m.member.id}`).set('Authorization', t.header).expect(200);
+    const invite = await request(app).post(`/v1/workspaces/${t.workspace.id}/invites`).set('Authorization', t.header).send({}).expect(201);
+
+    const res = await request(app).post(`/v1/invites/${invite.body.data.token}/accept`).set('Authorization', m.header).send({}).expect(200);
+
+    expect(res.body.data.member.id).toBe(m.member.id);
+    expect(JSON.stringify(res.body)).not.toContain(NOTE);
+    expect((await row('workspace_members', m.member.id)).admin_notes).toBe(NOTE);
+  });
+});
