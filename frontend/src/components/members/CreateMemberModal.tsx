@@ -55,6 +55,11 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
     },
   });
 
+  // The admin list is still loading when the dialog first opens. A native select can't show a value
+  // it has no option for, so the caller is listed from the start.
+  const managerOptions = admins.filter(canManageProxies).map(a => ({ value: a.id, label: a.display_name }));
+  if (myId && !managerOptions.some(o => o.value === myId)) managerOptions.unshift({ value: myId, label: 'You' });
+
   const createMutation = useMutation({
     mutationFn: (payload: CreateMemberPayload) => memberService.create(workspaceId, payload),
     onSuccess: () => {
@@ -100,7 +105,7 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
 
           <Select
             label="Managed By (Admin)"
-            options={admins.filter(canManageProxies).map(a => ({ value: a.id, label: a.display_name }))}
+            options={managerOptions}
             placeholder="Select an admin"
             error={errors.proxy_managed_by?.message}
             {...register('proxy_managed_by')}
