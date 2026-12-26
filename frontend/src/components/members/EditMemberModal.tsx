@@ -19,7 +19,6 @@ import type { WorkspaceMember } from '@/types/models';
 const editMemberSchema = z.object({
   display_name: z.string().min(2, 'Display name is required').max(80),
   role: z.enum(['admin', 'member']).optional(),
-  is_proxy: z.boolean().optional(),
   proxy_managed_by: z.string().optional().nullable(),
   is_active: z.boolean().optional(),
   relationship_to_head: z.string().max(100).optional().nullable(),
@@ -35,13 +34,12 @@ type Field = keyof EditMemberForm;
 const MEMBER_FIELDS: Field[] = ['display_name', 'relationship_to_head', 'date_of_birth'];
 const ADMIN_FIELDS: Field[] = [
   ...MEMBER_FIELDS,
-  'relationship_category', 'role', 'is_proxy', 'proxy_managed_by', 'is_active', 'admin_notes',
+  'relationship_category', 'role', 'proxy_managed_by', 'is_active', 'admin_notes',
 ];
 
 const formValues = (member: WorkspaceMember): EditMemberForm => ({
   display_name: member.display_name,
   role: member.role,
-  is_proxy: member.is_proxy,
   proxy_managed_by: member.proxy_managed_by || null,
   is_active: member.is_active,
   relationship_to_head: member.relationship_to_head || null,
@@ -93,12 +91,10 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
   const isAdmin = useIsAdmin();
   const [conflict, setConflict] = useState(false);
 
-  const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<EditMemberForm>({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<EditMemberForm>({
     resolver: zodResolver(editMemberSchema),
     defaultValues: formValues(member),
   });
-
-  const watchedIsProxy = watch('is_proxy');
 
   // Also runs when the member is re-read, so the form and its version stay in step.
   useEffect(() => {
@@ -132,8 +128,9 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
 
   const onSubmit = (data: EditMemberForm) => {
     setConflict(false);
-    const next = { ...data, proxy_managed_by: data.is_proxy ? data.proxy_managed_by || null : null };
-    const changes = changedFields(next, formValues(member), isAdmin ? ADMIN_FIELDS : MEMBER_FIELDS);
+    // Only people without a login have a manager.
+    const fields = (isAdmin ? ADMIN_FIELDS : MEMBER_FIELDS).filter((f) => f !== 'proxy_managed_by' || hasNoLogin);
+    const changes = changedFields(data, formValues(member), fields);
     if (Object.keys(changes).length === 0) {
       onClose();
       return;
@@ -150,7 +147,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
   // Determine if user can edit role (can't demote self if last admin)
   const canEditRole = !isSelf || (member.role === 'admin' && usableAdmins.length > 1);
   const isLastAdmin = isSelf && isUsableAdmin(member) && usableAdmins.length === 1;
-  const hasOwnLogin = Boolean(member.user_id) && !member.is_proxy;
+  const hasNoLogin = !member.user_id;
 
   const managerOptions = admins
     .filter((a) => canManageProxies(a) && a.id !== member.id)
@@ -188,8 +185,8 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
                 label="Role"
                 options={ROLES}
                 error={errors.role?.message}
-                hint={watchedIsProxy ? 'Proxy members have no login, so they cannot be admins.' : undefined}
-                disabled={!canEditRole || watchedIsProxy}
+                hint={hasNoLogin ? 'No login, so they cannot be an admin.' : undefined}
+                disabled={!canEditRole || hasNoLogin}
                 {...register('role')}
               />
               {isLastAdmin && (
@@ -205,30 +202,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
                 />
               )}
 
-              {/* Proxy Member Toggle */}
-              <div>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 accent-primary"
-                    checked={!!watchedIsProxy}
-                    disabled={hasOwnLogin}
-                    onChange={(e) => {
-                      setValue('is_proxy', e.target.checked);
-                      setValue('role', e.target.checked ? 'member' : member.role);
-                    }}
-                  />
-                  <span className="text-sm text-text-primary">This is a proxy member (managed by an admin)</span>
-                </label>
-                {hasOwnLogin && (
-                  <p className="text-xs text-text-secondary mt-1">
-                    This person signs in with their own account, so they cannot be a proxy member.
-                  </p>
-                )}
-              </div>
-
-              {/* Proxy Managed By - only shown if is_proxy is true */}
-              {watchedIsProxy && (
+              {hasNoLogin && (
                 <Select
                   label="Managed By (Admin)"
                   options={managerOptions}
