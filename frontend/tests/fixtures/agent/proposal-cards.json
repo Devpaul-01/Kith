@@ -2236,5 +2236,49 @@
    "milestone_type": "graduation",
    "updated_at": "2026-12-01T00:00:00Z"
   }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000103",
+  "tool": "restore_container",
+  "tier": 3,
+  "summary": "Restore \"Reunion\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "restore_container",
+   "ids": {},
+   "view": {
+    "name": "Reunion",
+    "container_type": "event",
+    "status": "active",
+    "deleted_at": "2026-12-01T00:00:00Z"
+   }
+  },
+  "after": {
+   "deleted_at": null
+  }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000104",
+  "tool": "create_public_link",
+  "tier": 3,
+  "summary": "Replace the public link for \"Gala\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "create_public_link",
+   "ids": {},
+   "view": {
+    "name": "Gala",
+    "has_link": true,
+    "show_names": false,
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  },
+  "after": {
+   "has_link": true
+  }
  }
 ]

@@ -105,5 +105,37 @@ describe('reviewed assistant actions', () => {
     });
   });
 
+  describe('restore_container', () => {
+    it('offers only deleted containers and restores the tapped one', async () => {
+      const tenant = await h.seedTenant();
+      const gone = await container(tenant, { name: 'Reunion', deleted_at: new Date().toISOString() });
+      h.queue(h.call('select_target', { purpose: 'restore_container', query: 'Reunion' }));
+      const picker = await h.chat(tenant, tenant.admin, 'Bring back the reunion');
+      const [candidate] = picker.body.data.selection_request.candidates;
+      expect(candidate.selection).toEqual({ tool: 'restore_container', container_id: gone.id });
+
+      h.queue(h.call('restore_container'), h.say('Done.'));
+      const res = await h.chat(tenant, tenant.admin, 'That one.', { selected_action: candidate.selection });
+      await expectExecuted(tenant, res);
+      expect((await row('containers', gone.id)).deleted_at).toBeNull();
+    });
+  });
+
+  describe('create_public_link', () => {
+    it('returns the link once and keeps it out of the card and its status', async () => {
+      const tenant = await h.seedTenant();
+      const event = await container(tenant, { name: 'Gala' });
+      const res = await h.chat(tenant, tenant.admin, 'x', (h.queue(h.call('create_public_link'), h.say('ok')),
+        { selected_action: { tool: 'create_public_link', container_id: event.id } }));
+      const { proposal, approved } = await expectExecuted(tenant, res);
+      const { public_token: token } = await row('containers', event.id);
+      expect(approved.body.data.one_time.public_url).toContain(token);
+      const again = await h.decide(tenant, tenant.admin, proposal.id);
+      expect(JSON.stringify(again.body)).not.toContain(token);
+      const audit = await rowsWhere('audit_logs', 'workspace_id', tenant.workspace.id);
+      expect(JSON.stringify([proposal, audit])).not.toContain(token);
+    });
+  });
+
 });
 

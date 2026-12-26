@@ -107,6 +107,10 @@ function actionTargets(search) {
       { autoBind: true, strong: ['exact'], search: search.tasks, describe: describeTask }),
     update_milestone: one('update_milestone', (milestone) => ({ milestone_id: milestone.id }),
       { autoBind: true, strong: ['exact'], search: sources.searchMilestones, describe: describeMilestone }),
+    restore_container: one('restore_container', (c) => ({ container_id: c.id }),
+      { autoBind: false, search: sources.searchDeletedContainers, describe: describeContainer }),
+    create_public_link: one('create_public_link', (c) => ({ container_id: c.id }),
+      { autoBind: false, search: search.containerSearch, describe: describeContainer }),
   };
 }
 

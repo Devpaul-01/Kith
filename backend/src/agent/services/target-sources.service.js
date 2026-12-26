@@ -56,4 +56,13 @@ async function findParticipantId({ context, containerId, memberId }) {
   throw new BusinessRuleError('That member is not a participant of this container');
 }
 
-module.exports = { searchNotifications, searchInvites, searchMilestones, findParticipantId, matchType, LIMIT };
+async function searchDeletedContainers({ context, query }) {
+  const { searchDeleted } = require('../../services/reviewed/restore-container');
+  const rows = await searchDeleted({ workspaceId: context.workspace.id });
+  const hits = query
+    ? rows.map((row) => ({ ...row, match_type: matchType(query, row.name) })).filter((row) => row.match_type).sort(rank)
+    : rows.map((row) => ({ ...row, match_type: null }));
+  return { candidates: hits.slice(0, LIMIT), has_more: hits.length > LIMIT, listing: !query };
+}
+
+module.exports = { searchDeletedContainers, searchNotifications, searchInvites, searchMilestones, findParticipantId, matchType, LIMIT };

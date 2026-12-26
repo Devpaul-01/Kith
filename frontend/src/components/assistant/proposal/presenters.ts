@@ -67,6 +67,8 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   update_task_details: { title: 'Edit task', outcome: 'Task updated' },
   create_milestone: { title: 'Add milestone', outcome: 'Milestone added' },
   update_milestone: { title: 'Edit milestone', outcome: 'Milestone updated' },
+  restore_container: { title: 'Restore container', outcome: 'Container restored' },
+  create_public_link: { title: 'Public link', outcome: 'Public link created' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -238,6 +240,22 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
     const view = object(before.view);
     return { caption: caption(view.title), rows: editedRows(
       { title: 'Title', milestone_date: 'Date', milestone_type: 'Type', description: 'Description' }, view, after) };
+  },
+  restore_container: (before) => {
+    const view = object(before.view);
+    return { caption: caption(view.name), rows: [
+      change('State', 'summary', 'Deleted', 'Restored'), fresh('Deleted on', 'created_at', view.deleted_at),
+    ] };
+  },
+  create_public_link: (before) => {
+    const view = object(before.view);
+    const rows = [
+      fresh('Who can see it', 'summary', 'Anyone with the link, without signing in'),
+      fresh('Member names', 'summary', view.show_names ? 'Shown' : 'Hidden'),
+    ];
+    if (view.has_link) rows.push(fresh('Old link', 'summary', 'Stops working'));
+    rows.push(fresh('Link', 'summary', 'Shown once, after you approve'));
+    return { caption: caption(view.name), rows };
   },
   update_task_details: (before, after) => {
     const view = object(before.view);

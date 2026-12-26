@@ -118,7 +118,8 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
             pending={card.pending === 'approve'} onFinish={() => void card.approve()} />
         )}
         {card.oneTime && (
-          <OneTimeLink url={card.oneTime.invite_url} expiresAt={card.oneTime.expires_at} onDismiss={card.dismissOneTime} />
+          <OneTimeLink url={card.oneTime.public_url ?? card.oneTime.invite_url ?? ''} expiresAt={card.oneTime.expires_at}
+            kind={card.oneTime.public_url ? 'public' : 'invite'} onDismiss={card.dismissOneTime} />
         )}
         <span aria-live="polite" className="sr-only">{announcement}</span>
       </div>

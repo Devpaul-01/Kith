@@ -14,8 +14,13 @@ describe('reviewed action cards', () => {
     expect(rows(card('update_task_details', view, { ...view, title: 'Book hall' }))).toEqual([['Title', 'Book hall']]);
   });
 
+  it('warns that a new public link replaces the old one', () => {
+    const labels = rows(card('create_public_link', { name: 'Gala', has_link: true, show_names: true }, {})).map(([label]) => label);
+    expect(labels).toContain('Old link');
+  });
+
   it('has a title for every reviewed action', () => {
-    for (const tool of ['create_milestone', 'update_milestone', 'update_task_details']) {
+    for (const tool of ['create_milestone', 'create_public_link', 'restore_container', 'update_milestone', 'update_task_details']) {
       expect(PROPOSAL_TOOLS[tool]).toBeDefined();
     }
   });

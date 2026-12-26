@@ -5,6 +5,8 @@ const actions = [
   require('./update-task-details.action'),
   require('./create-milestone.action'),
   require('./update-milestone.action'),
+  require('./restore-container.action'),
+  require('./create-public-link.action'),
 ];
 
 const byName = new Map(actions.map((action) => [action.name, action]));
