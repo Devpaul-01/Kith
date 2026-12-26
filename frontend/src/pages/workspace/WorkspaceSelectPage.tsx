@@ -8,9 +8,9 @@ import { Building2, Plus } from 'lucide-react';
 import type { Membership } from '@/types/models';
 
 export default function WorkspaceSelectPage() {
-  const { setActive } = useWorkspaceStore();
+  const { setActive, lostAccess } = useWorkspaceStore();
   const nav = useNavigate();
-  const { data, isLoading } = useQuery({ queryKey: KEYS.workspaces(), queryFn: () => workspaceService.list() });
+  const { data, isLoading } = useQuery({ queryKey: KEYS.workspaces(), queryFn: () => workspaceService.list(), refetchOnMount: lostAccess ? 'always' : true });
   const memberships: Membership[] = (data as { memberships?: Membership[] })?.memberships ?? [];
 
   return (
@@ -20,6 +20,11 @@ export default function WorkspaceSelectPage() {
           <h1 className="text-3xl font-extrabold text-text-primary">ki<span className="text-primary">th</span></h1>
           <p className="text-text-secondary mt-2">Choose a workspace to continue</p>
         </div>
+        {lostAccess && (
+          <p role="alert" className="text-sm text-text-primary bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+            You no longer have access to that workspace. An admin may have removed or deactivated your membership, or the workspace was deleted.
+          </p>
+        )}
         {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
         {memberships.map(m => (
           <button key={m.workspace_id} onClick={() => { setActive(m.workspace_id); nav('/app/dashboard'); }}

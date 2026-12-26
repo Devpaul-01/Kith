@@ -335,7 +335,7 @@ Base path: `/workspaces/{workspaceId}/members`.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/members` | Member | List members (search, filter by role/proxy) |
-| POST | `/members` | Admin | Create a member directly (e.g. a proxy) |
+| POST | `/members` | Admin | Add someone without a login (always a proxy) |
 | GET | `/members/engagement` | Admin | Per-member engagement stats |
 | GET | `/members/{id}` | Member | Get a member |
 | PATCH | `/members/{id}` | Self or Admin | Update a member |
@@ -351,12 +351,29 @@ includes any of them returns `403 FORBIDDEN`.
 
 **Proxy members** represent someone without their own login (e.g. a
 young child or an elderly relative) who still needs to appear as a
-contributor/assignee. `is_proxy: true` members are always managed by an
-admin (`proxy_managed_by`) and never receive email/push notifications —
-only in-app.
+contributor/assignee. Everyone added with `POST /members` is a proxy,
+managed by an admin (`proxy_managed_by`, the caller if omitted). If that
+admin leaves or is demoted, another admin takes over. A member without a
+login cannot be made an admin, stop being a proxy or have no manager
+(`422`). Proxies never receive email/push notifications, only in-app.
 
-**Last-admin protection:** you cannot demote or remove the workspace's
-last remaining admin.
+**Removal** also cancels every unused invite link in the workspace when
+the removed member had a login, so they cannot rejoin with an old link.
+
+**Activities:** role changes, deactivation and reactivation are recorded
+(`member.role_changed`, `member.deactivated`, `member.reactivated`).
+
+**Contribution summary `status`:** `paid`, `pending`, or `no_target` when
+the container sets no amount for the member.
+
+**Last-admin protection:** a workspace always keeps at least one active
+admin who can sign in. Demoting, deactivating or removing the last one is
+`422`, including when two admins try to remove each other at the same
+moment (enforced in the database). Proxies cannot be admins.
+
+**Concurrent edits:** send the member's `updated_at` as `version` on
+`PATCH`. If someone else changed the member since, the response is
+`409 CONFLICT` and nothing is written.
 
 #### Example: creating a proxy member
 
@@ -367,7 +384,6 @@ Content-Type: application/json
 
 {
   "display_name": "Grandma Ngozi",
-  "is_proxy": true,
   "proxy_managed_by": "3f9a-admin-member-id",
   "role": "member",
   "relationship_to_head": "Mother",

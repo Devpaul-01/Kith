@@ -24,12 +24,15 @@ const notification = require('../../../src/services/notification.service');
 const audit = require('../../../src/services/audit.service');
 const membershipCache = require('../../../src/services/membership-cache.service');
 const engagement = require('../../../src/services/engagement.service');
-const { NotFoundError, BusinessRuleError, ForbiddenError } = require('../../../src/utils/errors');
+const { NotFoundError, BusinessRuleError, ForbiddenError, ConflictError } = require('../../../src/utils/errors');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 const WORKSPACE_ID = 'ws-1';
 const MEMBER_ID = 'member-1';
 const ACTOR_CTX = { workspaceId: WORKSPACE_ID, actorUserId: 'user-1', actorMemberId: 'admin-1' };
+
+// update_member_with_history answers { status, member }.
+const rpcOk = (member) => ({ data: { status: 'ok', member }, error: null });
 
 describe('services/member.service', () => {
   beforeEach(() => {
@@ -200,12 +203,12 @@ describe('services/member.service', () => {
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
-    it('optimistic lock: mismatched version -> BusinessRuleError', async () => {
+    it('optimistic lock: mismatched version -> ConflictError', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, updated_at: '2026-01-01T00:00:00Z', users: {} }, error: null });
 
       await expect(
         memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { version: 'stale-version', display_name: 'X' }, isAdmin: false, actorMemberId: 'caller-1' })
-      ).rejects.toBeInstanceOf(BusinessRuleError);
+      ).rejects.toBeInstanceOf(ConflictError);
     });
 
     it('demoting the last admin -> BusinessRuleError', async () => {
@@ -223,7 +226,7 @@ describe('services/member.service', () => {
     it('demoting an admin when other admins exist -> succeeds', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'admin', updated_at: 'x', users: {} }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-2' }], error: null }); // 1 other active admin
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member' }, error: null }); // update
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, role: 'member' }));
 
       await expect(
         memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { role: 'member' }, isAdmin: true, actorMemberId: 'admin-1' })
@@ -242,8 +245,7 @@ describe('services/member.service', () => {
     it('deactivating an admin when other active admins exist -> succeeds', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'admin', is_active: true, updated_at: 'x', users: { id: 'user-1' } }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-2' }], error: null }); // 1 other active admin
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, is_active: false }, error: null }); // update
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // member_profile_audit insert
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, is_active: false }));
 
       await expect(
         memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { is_active: false }, isAdmin: true, actorMemberId: 'admin-1' })
@@ -252,8 +254,7 @@ describe('services/member.service', () => {
 
     it('deactivating a non-admin member -> no last-admin check run, succeeds', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', is_active: true, updated_at: 'x', users: { id: 'user-1' } }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, is_active: false }, error: null }); // update
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // member_profile_audit insert
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, is_active: false }));
 
       await expect(
         memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { is_active: false }, isAdmin: true, actorMemberId: 'admin-1' })
@@ -275,14 +276,12 @@ describe('services/member.service', () => {
       const result = await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: {}, isAdmin: false, actorMemberId: 'caller-1' });
 
       expect(result.id).toBe(MEMBER_ID);
-      const updateCalls = mockSupabaseInstance.getCalls().filter((c) => c.method === 'update');
-      expect(updateCalls.length).toBe(0);
+      expect(mockSupabaseInstance.getRpcCalls()).toHaveLength(0);
     });
 
     it('auth-relevant field change -> invalidateMembership called', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', is_active: true, updated_at: 'x', users: { id: 'user-1' } }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, is_active: false }, error: null }); // update
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // member_profile_audit insert
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, is_active: false }));
 
       await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { is_active: false }, isAdmin: true, actorMemberId: 'admin-1' });
 
@@ -291,22 +290,61 @@ describe('services/member.service', () => {
 
     it('non-auth-relevant field change -> invalidateMembership NOT called', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Old', updated_at: 'x', users: { id: 'user-1' } }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'New' }, error: null }); // update
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // member_profile_audit insert
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, display_name: 'New' }));
 
       await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { display_name: 'New' }, isAdmin: false, actorMemberId: 'caller-1' });
 
       expect(membershipCache.invalidateMembership).not.toHaveBeenCalled();
     });
 
-    it('member_profile_audit insert failure does not fail the update (logged, not thrown)', async () => {
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Old', updated_at: 'x', users: {} }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'New' }, error: null });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'audit insert failed' } });
+    it('writes the change and its history in one RPC, sending only what changed', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Old', date_of_birth: null, updated_at: 'v1', users: {} }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse(rpcOk({ id: MEMBER_ID, display_name: 'New' }));
+
+      await memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { display_name: 'New', date_of_birth: null, version: 'v1' }, isAdmin: false, actorMemberId: 'caller-1' });
+
+      expect(mockSupabaseInstance.getRpcCalls()).toEqual([{
+        fnName: 'update_member_with_history',
+        params: {
+          p_workspace_id: WORKSPACE_ID, p_member_id: MEMBER_ID, p_actor_member_id: 'caller-1',
+          p_change_source: 'member', p_updates: { display_name: 'New' }, p_expected_updated_at: 'v1',
+        },
+      }]);
+      expect(mockSupabaseInstance.getCalls().filter((c) => c.method === 'update' || c.method === 'insert')).toHaveLength(0);
+    });
+
+    it.each([
+      ['a failed history insert (transaction rolled back)', { data: null, error: { code: '23503', message: 'fk' } }, Error],
+      ['a version that changed while we were writing', { data: { status: 'conflict' }, error: null }, ConflictError],
+      ['a member removed while we were writing', { data: { status: 'not_found' }, error: null }, NotFoundError],
+      ['the database refusing to lose the last admin', { data: null, error: { code: 'KTH01', message: 'x' } }, BusinessRuleError],
+    ])('%s is reported as a failure', async (_label, response, errorType) => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, display_name: 'Old', updated_at: 'x', users: { id: 'user-1' } }, error: null });
+      mockSupabaseInstance.mockNextRpcResponse(response);
 
       await expect(
         memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { display_name: 'New' }, isAdmin: false, actorMemberId: 'caller-1' })
-      ).resolves.toEqual({ id: MEMBER_ID, display_name: 'New' });
+      ).rejects.toBeInstanceOf(errorType);
+      expect(membershipCache.invalidateMembership).not.toHaveBeenCalled();
+    });
+
+    it('a proxy cannot be made an admin', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', is_proxy: true, user_id: null, updated_at: 'x', users: null }, error: null });
+
+      await expect(
+        memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { role: 'admin' }, isAdmin: true, actorMemberId: 'admin-1' })
+      ).rejects.toThrow('A proxy member has no login');
+      expect(mockSupabaseInstance.getRpcCalls()).toHaveLength(0);
+    });
+
+    it('the last-admin count only includes admins who can sign in', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'admin', is_active: true, user_id: 'user-1', updated_at: 'x', users: {} }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await expect(
+        memberService.updateMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, data: { role: 'member' }, isAdmin: true, actorMemberId: 'admin-1' })
+      ).rejects.toThrow('Cannot demote the last active admin');
+      expect(mockSupabaseInstance.getCalls()).toContainEqual({ method: 'not', args: ['user_id', 'is', null] });
     });
   });
 
@@ -345,7 +383,7 @@ describe('services/member.service', () => {
     it('no confirmed entries + force=true -> hard delete', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', users: {} }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // delete
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // delete returns the row
 
       await memberService.deleteMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, callerMemberId: 'admin-1', force: 'true', workspaceName: 'X', actorCtx: ACTOR_CTX });
 
@@ -357,7 +395,7 @@ describe('services/member.service', () => {
     it('confirmed entries, no force -> soft delete, member_removed notification sent', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', users: {} }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 5 });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // soft-delete update
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // soft-delete returns the row
 
       await memberService.deleteMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, callerMemberId: 'admin-1', force: 'false', workspaceName: 'X', actorCtx: ACTOR_CTX });
 
@@ -367,12 +405,29 @@ describe('services/member.service', () => {
     it('notification send failure does not fail the delete (200 even when mock rejects)', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', users: {} }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
-      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // soft-delete update
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // soft-delete returns the row
       notification.send.mockRejectedValueOnce(new Error('notif service down'));
 
       await expect(
         memberService.deleteMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, callerMemberId: 'admin-1', force: 'false', actorCtx: ACTOR_CTX })
       ).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['a linked record blocks the hard delete', 'true', { data: null, error: { code: '23503', message: 'fk' } }, ConflictError],
+      ['the database refuses to remove the last admin', 'false', { data: null, error: { code: 'KTH01', message: 'x' } }, BusinessRuleError],
+      ['the write fails', 'false', { data: null, error: { code: '08006', message: 'down' } }, Error],
+      ['no row was written', 'false', { data: null, error: null }, NotFoundError],
+    ])('%s -> error, and nothing is audited or notified', async (_label, force, response, errorType) => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID, role: 'member', users: { id: 'user-2' } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null, count: 0 });
+      mockSupabaseInstance.mockNextResponse(response);
+
+      await expect(
+        memberService.deleteMember({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, force, actorCtx: ACTOR_CTX })
+      ).rejects.toBeInstanceOf(errorType);
+      expect(audit.log).not.toHaveBeenCalled();
+      expect(notification.send).not.toHaveBeenCalled();
     });
 
     it('member not found -> NotFoundError', async () => {
@@ -386,6 +441,7 @@ describe('services/member.service', () => {
 
   describe('getContributionSummary', () => {
     it('handles zero ledger entries without error (all-zero shape)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // member-in-workspace lookup
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [], error: null });
 
@@ -403,6 +459,7 @@ describe('services/member.service', () => {
 
   describe('getContributionSummary — exact cents', () => {
     it('REGRESSION (float drift): totals and per-container status use exact cents', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // member-in-workspace lookup
       mockSupabaseInstance.mockNextResponse({
         data: [
           { container_id: 'c1', base_amount: 0.7, status: 'confirmed', confirmed_at: '2026-07-01T00:00:00Z' },
@@ -425,6 +482,22 @@ describe('services/member.service', () => {
       expect(result.total_paid_base_currency).toBe(1.1);
       expect(result.containers.find((c) => c.container_name === 'Rent')).toEqual(expect.objectContaining({ paid_base_amount: 0.8, status: 'paid' }));
       expect(result.containers.find((c) => c.container_name === 'Gift')).toEqual(expect.objectContaining({ paid_base_amount: 0.3, status: 'paid' }));
+    });
+  });
+
+  describe('by-id reads are scoped to the workspace (audit F-01, F-02)', () => {
+    it.each([
+      ['getProfileHistory'],
+      ['getContributionSummary'],
+    ])('%s: 404 for a member of another workspace, before reading anything else', async (fn) => {
+      mockSupabaseInstance.mockNextResponse({ data: null, error: null }); // lookup by id AND workspace finds nothing
+
+      await expect(memberService[fn]({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID }))
+        .rejects.toThrow('Member not found');
+
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.filter((c) => c.method === 'from').map((c) => c.args[0])).toEqual(['workspace_members']);
+      expect(calls).toContainEqual({ method: 'eq', args: ['workspace_id', WORKSPACE_ID] });
     });
   });
 

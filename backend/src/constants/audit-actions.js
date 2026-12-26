@@ -45,6 +45,9 @@ const AUDIT_ACTIONS = Object.freeze({
   MEMBER_INVITED:  'member.invited',
   MEMBER_ACCEPTED: 'member.accepted',
   MEMBER_REMOVED:  'member.removed',
+  MEMBER_ROLE_CHANGED: 'member.role_changed',
+  MEMBER_DEACTIVATED:  'member.deactivated',
+  MEMBER_REACTIVATED:  'member.reactivated',
 
   // Groups
   GROUP_CREATED:        'group.created',
@@ -93,6 +96,9 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.MEMBER_INVITED]:                   'invited a new member',
   [AUDIT_ACTIONS.MEMBER_ACCEPTED]:                  'joined the workspace',
   [AUDIT_ACTIONS.MEMBER_REMOVED]:                   'removed a member',
+  [AUDIT_ACTIONS.MEMBER_ROLE_CHANGED]:              "changed a member's role",
+  [AUDIT_ACTIONS.MEMBER_DEACTIVATED]:               'deactivated a member',
+  [AUDIT_ACTIONS.MEMBER_REACTIVATED]:               'reactivated a member',
   [AUDIT_ACTIONS.GROUP_CREATED]:                    'created a group',
   [AUDIT_ACTIONS.GROUP_UPDATED]:                    'updated a group',
   [AUDIT_ACTIONS.GROUP_DELETED]:                    'deleted a group',
@@ -142,6 +148,8 @@ const DETAIL_LABELS = Object.freeze({
   display_name:         'Member',
   container_type:       'Type',
   is_proxy:             'Proxy member',
+  previous_role:        'Previous role',
+  new_role:             'New role',
   reason:               'Reason',
   previous_amount:      'Previous amount',
   corrected_amount:     'Corrected amount',

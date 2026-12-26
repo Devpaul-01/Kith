@@ -6,6 +6,19 @@ does not follow a dated release cadence.
 
 ---
 
+## Members
+
+- A member of one workspace can no longer read another workspace's member
+  history or contributions, and members can save their own profile again.
+- The database now keeps at least one admin who can sign in per workspace, and
+  concurrent edits to a member are versioned and recorded in one transaction.
+- **Deploying:** run `migrations/006_members_integrity.sql`, then
+  `007_members_decisions.sql`, **before** the new code. Both change data; read
+  their headers first. Run `007` again once the new code is live, to convert any
+  login-less member the old code created in between.
+
+---
+
 ## Timeline and milestones
 
 - An empty milestone update can no longer return another workspace's or a

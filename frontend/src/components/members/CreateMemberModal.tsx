@@ -1,5 +1,4 @@
 // components/members/CreateMemberModal.tsx
-import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -12,15 +11,16 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import showToast from '@/lib/toast';
+import { useWorkspaceStore } from '@/store/workspaceStore';
+import { canManageProxies, dateOfBirthField, MIN_DATE_OF_BIRTH, todayDate } from '@/utils/member';
+import type { WorkspaceMember } from '@/types/models';
 
 const createMemberSchema = z.object({
   display_name: z.string().min(2, 'Display name is required').max(80),
-  role: z.enum(['admin', 'member']).default('member'),
-  is_proxy: z.boolean().default(false),
-  proxy_managed_by: z.string().optional().nullable(),
+  proxy_managed_by: z.string().min(1, 'Choose an admin'),
   relationship_to_head: z.string().max(100).optional().nullable(),
   relationship_category: z.enum(['blood', 'marriage', 'in_law', 'friend', 'other']).optional().default('other'),
-  date_of_birth: z.string().optional().nullable(),
+  date_of_birth: dateOfBirthField,
   admin_notes: z.string().max(1000).optional().nullable(),
 });
 
@@ -34,32 +34,31 @@ const RELATIONSHIP_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
-const ROLES = [
-  { value: 'member', label: 'Member' },
-  { value: 'admin', label: 'Admin' },
-];
-
 interface CreateMemberModalProps {
   open: boolean;
   onClose: () => void;
   workspaceId: string;
-  admins?: Array<{ id: string; display_name: string }>;
+  admins?: WorkspaceMember[];
 }
 
 export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: CreateMemberModalProps) {
   const qc = useQueryClient();
-  const [isProxy, setIsProxy] = useState(false);
 
-  const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<CreateMemberForm>({
+  // The admin adding them looks after them unless they choose someone else.
+  const myId = useWorkspaceStore((s) => s.member?.id) ?? '';
+
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateMemberForm>({
     resolver: zodResolver(createMemberSchema),
     defaultValues: {
-      role: 'member',
-      is_proxy: false,
+      proxy_managed_by: myId,
       relationship_category: 'other',
     },
   });
 
-  const watchedIsProxy = watch('is_proxy');
+  // The admin list is still loading when the dialog first opens. A native select can't show a value
+  // it has no option for, so the caller is listed from the start.
+  const managerOptions = admins.filter(canManageProxies).map(a => ({ value: a.id, label: a.display_name }));
+  if (myId && !managerOptions.some(o => o.value === myId)) managerOptions.unshift({ value: myId, label: 'You' });
 
   const createMutation = useMutation({
     mutationFn: (payload: CreateMemberPayload) => memberService.create(workspaceId, payload),
@@ -67,7 +66,6 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
       qc.invalidateQueries({ queryKey: KEYS.members(workspaceId) });
       showToast.success('Member added successfully');
       reset();
-      setIsProxy(false);
       onClose();
     },
     onError: (error: any) => {
@@ -79,13 +77,14 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
   const onSubmit = (data: CreateMemberForm) => {
     createMutation.mutate({
       ...data,
-      proxy_managed_by: data.is_proxy ? data.proxy_managed_by || null : null,
+      role: 'member',
+      is_proxy: true,
+      date_of_birth: data.date_of_birth || null,
     });
   };
 
   const handleClose = () => {
     reset();
-    setIsProxy(false);
     onClose();
   };
 
@@ -100,34 +99,17 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
             {...register('display_name')}
           />
 
+          <p className="text-sm text-text-secondary">
+            They won't have their own login, so an admin records for them. If they should sign in themselves, send an invite link instead.
+          </p>
+
           <Select
-            label="Role"
-            options={ROLES}
-            error={errors.role?.message}
-            {...register('role')}
+            label="Managed By (Admin)"
+            options={managerOptions}
+            placeholder="Select an admin"
+            error={errors.proxy_managed_by?.message}
+            {...register('proxy_managed_by')}
           />
-
-          {/* Proxy Member Toggle */}
-          <label className="flex items-center gap-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="w-4 h-4 accent-primary"
-              checked={watchedIsProxy}
-              onChange={(e) => setValue('is_proxy', e.target.checked)}
-            />
-            <span className="text-sm text-text-primary">This is a proxy member (managed by an admin)</span>
-          </label>
-
-          {/* Proxy Managed By - only shown if is_proxy is true */}
-          {watchedIsProxy && (
-            <Select
-              label="Managed By (Admin)"
-              options={admins.map(a => ({ value: a.id, label: a.display_name }))}
-              placeholder="Select an admin"
-              error={errors.proxy_managed_by?.message}
-              {...register('proxy_managed_by')}
-            />
-          )}
 
           {/* Relationship Fields */}
           <div className="grid grid-cols-2 gap-3">
@@ -146,6 +128,9 @@ export function CreateMemberModal({ open, onClose, workspaceId, admins = [] }: C
           <Input
             label="Date of Birth"
             type="date"
+            min={MIN_DATE_OF_BIRTH}
+            max={todayDate()}
+            error={errors.date_of_birth?.message}
             {...register('date_of_birth')}
           />
 

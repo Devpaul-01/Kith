@@ -182,6 +182,33 @@ describe('services/invite.service', () => {
       expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'member.accepted' }));
     });
 
+    it('a removed member is restored under the same id instead of inserted again (audit F-05)', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'inv-1', expires_at: futureExpiry, used_at: null, workspace_id: WORKSPACE_ID, workspaces: { id: WORKSPACE_ID, name: 'X' } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'member-old', deleted_at: '2026-01-01' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'inv-1' }, error: null }); // claim
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'member-old', display_name: 'Back Again' }, error: null }); // restore
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null }); // admins
+
+      const result = await inviteService.acceptInvite({ token: 'valid', userId: 'user-1', actorCtx: ACTOR_CTX });
+
+      expect(result.member.id).toBe('member-old');
+      const calls = mockSupabaseInstance.getCalls();
+      expect(calls.some((c) => c.method === 'insert')).toBe(false);
+      expect(calls).toContainEqual({ method: 'update', args: [expect.objectContaining({ deleted_at: null, is_active: true, role: 'member' })] });
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ metadata: { rejoined: true } }));
+    });
+
+    it('releases the invite when the membership cannot be written', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'inv-1', expires_at: futureExpiry, used_at: null, workspace_id: WORKSPACE_ID, workspaces: { id: WORKSPACE_ID, name: 'X' } }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'member-old', deleted_at: '2026-01-01' }, error: null });
+      mockSupabaseInstance.mockNextResponse({ data: { id: 'inv-1' }, error: null }); // claim
+      mockSupabaseInstance.mockNextResponse({ data: null, error: { message: 'db down' } }); // restore fails
+
+      await expect(inviteService.acceptInvite({ token: 'valid', userId: 'user-1', actorCtx: ACTOR_CTX })).rejects.toThrow('db down');
+      expect(mockSupabaseInstance.getCalls()).toContainEqual({ method: 'update', args: [{ used_at: null, used_by_user_id: null }] });
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
     it('falls back to "New Member" display name when user has no full_name', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'inv-1', expires_at: futureExpiry, used_at: null, workspace_id: WORKSPACE_ID, workspaces: { id: WORKSPACE_ID, name: 'X' } }, error: null });
       mockSupabaseInstance.mockNextResponse({ data: null, error: null });

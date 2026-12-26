@@ -49,7 +49,7 @@ async function updateMember(req, res, next) {
     const isAdmin                   = req.member.role === 'admin';
 
     const member = await memberService.updateMember({
-      workspaceId, memberId, data, isAdmin, actorMemberId: req.member.id,
+      workspaceId, memberId, data, isAdmin, actorMemberId: req.member.id, actorCtx: audit.fromReq(req),
     });
 
     success(res, { member });
@@ -75,8 +75,8 @@ async function deleteMember(req, res, next) {
 
 async function getProfileHistory(req, res, next) {
   try {
-    const { memberId } = req.params;
-    const history = await memberService.getProfileHistory({ memberId });
+    const { workspaceId, memberId } = req.params;
+    const history = await memberService.getProfileHistory({ workspaceId, memberId });
     success(res, { history });
   } catch (err) { next(err); }
 }

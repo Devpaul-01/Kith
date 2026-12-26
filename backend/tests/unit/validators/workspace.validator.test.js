@@ -108,9 +108,8 @@ describe('validators/workspace.validator', () => {
   });
 
   describe('createMemberSchema', () => {
-    it('applies defaults: is_proxy=false, role="member", relationship_category="other"', () => {
+    it('applies defaults: role="member", relationship_category="other"', () => {
       const result = createMemberSchema.parse({ display_name: 'Aunt Sue' });
-      expect(result.is_proxy).toBe(false);
       expect(result.role).toBe('member');
       expect(result.relationship_category).toBe('other');
     });
@@ -142,6 +141,26 @@ describe('validators/workspace.validator', () => {
 
     it('rejects a malformed proxy_managed_by UUID', () => {
       expect(() => updateMemberSchema.parse({ proxy_managed_by: 'nope' })).toThrow(ZodError);
+    });
+  });
+
+  describe.each([
+    ['createMemberSchema', (dob) => createMemberSchema.parse({ display_name: 'Aunt Sue', date_of_birth: dob })],
+    ['updateMemberSchema', (dob) => updateMemberSchema.parse({ date_of_birth: dob })],
+  ])('%s date_of_birth (audit F-04, F-20)', (_name, parse) => {
+    it('reads an empty date input as "not known"', () => {
+      expect(parse('').date_of_birth).toBeNull();
+      expect(parse(null).date_of_birth).toBeNull();
+    });
+
+    it('accepts 1900-01-01 and today', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      expect(parse('1900-01-01').date_of_birth).toBe('1900-01-01');
+      expect(parse(today).date_of_birth).toBe(today);
+    });
+
+    it.each(['1899-12-31', '2999-12-31', '2001-02-30', 'yesterday'])('rejects %s', (dob) => {
+      expect(() => parse(dob)).toThrow(ZodError);
     });
   });
 

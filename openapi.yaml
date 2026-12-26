@@ -1154,7 +1154,10 @@ paths:
     get:
       tags: [Members]
       summary: Get a single member
-      description: "Non-admin callers do not see admin_notes on the response."
+      description: >-
+        Non-admin callers do not see admin_notes on the response. Admins, and a
+        member viewing themself, also get `proxy_manager` ({display_name,
+        status: active | inactive | removed}) when the member is managed.
       responses:
         '200':
           content:
@@ -1183,18 +1186,25 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: "Not self or admin, or attempted to set an admin-only field as a non-admin, or attempted to demote the last remaining admin."
+          description: "Not self or admin, or attempted to set an admin-only field as a non-admin."
           content:
             application/json: { schema: { $ref: '#/components/schemas/Error' } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleError' }
+        '409':
+          description: "`version` is stale: the member changed since it was read. Nothing was written."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
+        '422':
+          description: "Would leave the workspace without an active admin who can sign in, or would make a proxy an admin."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
     delete:
       tags: [Members]
       summary: Remove a member
       description: >-
         Requires role=admin. Soft-deletes by default. A member with
-        confirmed ledger entries cannot be hard-deleted. An admin cannot
-        remove themself if they are the last remaining admin.
+        confirmed ledger entries cannot be hard-deleted. The last active
+        admin who can sign in cannot be removed.
       parameters:
         - name: force
           in: query
@@ -1207,6 +1217,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "Hard delete only: other records are linked to the member, so nothing was deleted."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Error' } }
         '422': { $ref: '#/components/responses/BusinessRuleError' }
 
   /workspaces/{workspaceId}/members/{memberId}/profile-history:
@@ -3828,12 +3842,14 @@ components:
     CreateMemberRequest:
       type: object
       required: [display_name]
-      description: Creates a member directly (e.g. a proxy member with no login), as opposed to inviting a real user.
+      description: >-
+        Adds someone without a login. They are always created as a proxy.
+        To add an admin, send an invite link instead.
       properties:
         display_name: { type: string, minLength: 2, maxLength: 80 }
-        is_proxy: { type: boolean, default: false }
-        proxy_managed_by: { type: string, format: uuid, nullable: true, description: "Must be an active admin member id if is_proxy=true." }
-        role: { $ref: '#/components/schemas/MemberRole' }
+        is_proxy: { type: boolean, description: "Accepted and ignored; the member is always a proxy." }
+        proxy_managed_by: { type: string, format: uuid, nullable: true, description: "Active admin member id. Defaults to the caller." }
+        role: { type: string, enum: [member], default: member }
         relationship_to_head: { type: string, maxLength: 100 }
         relationship_category: { $ref: '#/components/schemas/RelationshipCategory' }
         date_of_birth: { type: string, format: date, nullable: true }
@@ -3841,6 +3857,8 @@ components:
     UpdateMemberRequest:
       type: object
       description: >-
+        For a member without a login, `is_proxy: false`, `role: admin` and
+        `proxy_managed_by: null` are rejected with 422.
         `role`, `is_proxy`, `proxy_managed_by`, `is_active`, `admin_notes`,
         and `relationship_category` are admin-only fields — a non-admin
         caller editing themself gets 403 FORBIDDEN if any are present.
@@ -4368,7 +4386,7 @@ components:
               paid_base_amount: { type: number }
               target_amount: { type: number, nullable: true }
               target_currency: { type: string, nullable: true }
-              status: { type: string, enum: [paid, pending] }
+              status: { type: string, enum: [paid, pending, no_target], description: "no_target when the container sets no amount for the member." }
     MemberEngagementItem:
       type: object
       properties:

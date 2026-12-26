@@ -43,6 +43,8 @@ services:
       PGRST_DB_URI: postgres://postgres:test@postgres-test:5432/kith_test
       PGRST_DB_SCHEMAS: public
       PGRST_DB_ANON_ROLE: postgres
+      # Hosted Supabase caps responses at 1000 rows; do the same here.
+      PGRST_DB_MAX_ROWS: 1000
       # Test-only: using the postgres superuser as the anon/service role
       # is NOT safe for production, but is the simplest way to get
       # supabase-js's admin client working against a disposable local

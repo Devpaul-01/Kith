@@ -131,6 +131,7 @@ CREATE TABLE public.workspace_members (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
     CONSTRAINT workspace_members_check CHECK ((((is_proxy = true) AND (user_id IS NULL)) OR (is_proxy = false))),
+    CONSTRAINT workspace_members_proxy_not_admin CHECK ((NOT (is_proxy AND (role = 'admin'::text)))),
     CONSTRAINT workspace_members_check1 CHECK (((user_id IS NULL) OR (invite_status = 'accepted'::text) OR (invite_status IS NULL))),
     CONSTRAINT workspace_members_invite_status_check CHECK ((invite_status = ANY (ARRAY[NULL::text, 'pending'::text, 'accepted'::text, 'declined'::text]))),
     CONSTRAINT workspace_members_relationship_category_check CHECK ((relationship_category = ANY (ARRAY['blood'::text, 'marriage'::text, 'in_law'::text, 'friend'::text, 'other'::text]))),
@@ -1722,6 +1723,110 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_containers_one_live_conversion
 -- (EP-19, former migration 009: containers.public_show_names now defaults to false,
 --  see the containers table definition above.)
 
+-- =====================================================================
+-- Members integrity (same objects as 006_members_integrity.sql)
+-- =====================================================================
+
+-- F-06 / F-08: a live workspace keeps at least one admin who can actually sign in
+-- (active, not removed, linked to a login). Enforced here because an application
+-- check followed by a write cannot stop two admins removing each other at once.
+-- Locking the workspace row makes such changes take turns: the second one waits
+-- for the first to commit and then counts what is really left.
+-- A change of user_id alone (auth user deleted: ON DELETE SET NULL) is
+-- deliberately not covered, so that deleting an account is never blocked.
+CREATE OR REPLACE FUNCTION public.enforce_workspace_keeps_admin()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.role = 'admin' AND NEW.is_active AND NEW.deleted_at IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  -- A deleted (or cascading-away) workspace has nobody left to administer it.
+  PERFORM 1 FROM public.workspaces
+   WHERE id = OLD.workspace_id AND deleted_at IS NULL
+     FOR NO KEY UPDATE;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.workspace_members
+     WHERE workspace_id = OLD.workspace_id
+       AND role = 'admin' AND is_active AND deleted_at IS NULL AND user_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'workspace % must keep at least one active admin', OLD.workspace_id
+      USING ERRCODE = 'KTH01';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER trg_members_keep_admin
+  AFTER UPDATE OF role, is_active, deleted_at OR DELETE ON public.workspace_members
+  DEFERRABLE INITIALLY IMMEDIATE
+  FOR EACH ROW
+  WHEN (OLD.role = 'admin' AND OLD.is_active AND OLD.deleted_at IS NULL AND OLD.user_id IS NOT NULL)
+  EXECUTE FUNCTION public.enforce_workspace_keeps_admin();
+
+-- F-09 / S-4: one transaction for "check the version, change the member, record
+-- what changed". The row lock makes a second writer with the same version see the
+-- first one's updated_at and get 'conflict'; a failed history insert undoes the change.
+-- FOR NO KEY UPDATE (not FOR UPDATE): history rows reference members by foreign key.
+CREATE OR REPLACE FUNCTION public.update_member_with_history(
+  p_workspace_id        uuid,
+  p_member_id           uuid,
+  p_actor_member_id     uuid,
+  p_change_source       text,
+  p_updates             jsonb,
+  p_expected_updated_at timestamptz DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_old public.workspace_members;
+  v_new public.workspace_members;
+BEGIN
+  SELECT * INTO v_old FROM public.workspace_members
+   WHERE id = p_member_id AND workspace_id = p_workspace_id AND deleted_at IS NULL
+     FOR NO KEY UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  IF p_expected_updated_at IS NOT NULL AND v_old.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+    RETURN jsonb_build_object('status', 'conflict');
+  END IF;
+
+  v_new := jsonb_populate_record(v_old, p_updates);
+
+  -- Only these columns can ever be written through this function.
+  -- updated_at is set by the workspace_members_updated_at trigger.
+  UPDATE public.workspace_members SET
+    display_name          = v_new.display_name,
+    relationship_to_head  = v_new.relationship_to_head,
+    relationship_category = v_new.relationship_category,
+    date_of_birth         = v_new.date_of_birth,
+    role                  = v_new.role,
+    is_proxy              = v_new.is_proxy,
+    proxy_managed_by      = v_new.proxy_managed_by,
+    is_active             = v_new.is_active,
+    admin_notes           = v_new.admin_notes
+  WHERE id = p_member_id
+  RETURNING * INTO v_new;
+
+  INSERT INTO public.member_profile_audit (workspace_member_id, changed_by, field_name, old_value, new_value, change_source)
+  SELECT p_member_id, p_actor_member_id, f.name, to_jsonb(v_old) ->> f.name, to_jsonb(v_new) ->> f.name, p_change_source
+    FROM jsonb_object_keys(p_updates) AS f(name)
+   WHERE (to_jsonb(v_old) -> f.name) IS DISTINCT FROM (to_jsonb(v_new) -> f.name);
+
+  RETURN jsonb_build_object('status', 'ok', 'member', to_jsonb(v_new));
+END;
+$$;
+
 -- ── Atomic milestone photo append (same as migration 003) ─────────────────────
 CREATE OR REPLACE FUNCTION public.append_milestone_photo(
   p_workspace_id uuid,
@@ -1807,5 +1912,43 @@ BEGIN
     ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
     ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+  END IF;
+END $$;
+
+-- Losing admin powers hands that admin's proxies to the longest-standing admin, and
+-- removing someone with a login cancels the workspace's unused invite links (links
+-- are not tied to a person, so any of them would let that person straight back in).
+CREATE OR REPLACE FUNCTION public.release_member_access() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = public
+    AS $$
+BEGIN
+  IF OLD.role = 'admin' AND OLD.is_active AND OLD.deleted_at IS NULL
+     AND NOT (NEW.role = 'admin' AND NEW.is_active AND NEW.deleted_at IS NULL) THEN
+    UPDATE public.workspace_members SET proxy_managed_by = (
+      SELECT a.id FROM public.workspace_members a
+       WHERE a.workspace_id = NEW.workspace_id AND a.role = 'admin' AND a.is_active
+         AND a.deleted_at IS NULL AND a.user_id IS NOT NULL
+       ORDER BY a.joined_at, a.id LIMIT 1)
+     WHERE proxy_managed_by = NEW.id AND deleted_at IS NULL;
+  END IF;
+
+  IF OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL AND NEW.user_id IS NOT NULL THEN
+    DELETE FROM public.invite_links WHERE workspace_id = NEW.workspace_id AND used_at IS NULL;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_members_release_access
+    AFTER UPDATE OF role, is_active, deleted_at ON public.workspace_members
+    FOR EACH ROW EXECUTE FUNCTION public.release_member_access();
+
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')) = 3 THEN
+    REVOKE ALL ON FUNCTION public.release_member_access() FROM PUBLIC, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.release_member_access() TO service_role;
   END IF;
 END $$;

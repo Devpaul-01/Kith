@@ -2,7 +2,7 @@
 const { z } = require('zod');
 const { SUPPORTED_CURRENCIES } = require('./auth.validator');
 const { ALLOWED_TYPES, MAX_SIZES } = require('../constants/file-types');
-const { moneyAmount, requiredName, freeText, calendarDate } = require('./common.validator');
+const { moneyAmount, requiredName, freeText, calendarDate, dateOfBirth } = require('./common.validator');
 
 // ── Workspace ──────────────────────────────────────────────────────
 
@@ -68,7 +68,9 @@ const announceSchema = z.object({
 
 const createMemberSchema = z.object({
   display_name:          requiredName(2, 80, 'Name'),
-  is_proxy:              z.boolean().default(false),
+  // Anyone added here has no login, so they are always a proxy; the flag is accepted
+  // from older clients and ignored.
+  is_proxy:              z.boolean().optional(),
   proxy_managed_by:      z.string().uuid().optional().nullable(),
   role:                  z.enum(['admin', 'member']).optional().default('member'),
   relationship_to_head:  z.string().max(100).optional(),
@@ -76,8 +78,11 @@ const createMemberSchema = z.object({
     .enum(['blood', 'marriage', 'in_law', 'friend', 'other'])
     .optional()
     .default('other'),
-  date_of_birth: z.string().date().optional().nullable(),
+  date_of_birth: dateOfBirth,
   admin_notes:   z.string().max(1000).optional(),
+}).refine((d) => d.role !== 'admin', {
+  message: 'Someone added without an account cannot be an admin. Send them an invite link instead.',
+  path: ['role'],
 });
 
 const updateMemberSchema = z.object({
@@ -86,7 +91,7 @@ const updateMemberSchema = z.object({
   relationship_category: z
     .enum(['blood', 'marriage', 'in_law', 'friend', 'other'])
     .optional(),
-  date_of_birth:    z.string().date().optional().nullable(),
+  date_of_birth:    dateOfBirth,
   role:             z.enum(['admin', 'member']).optional(),
   is_proxy:         z.boolean().optional(),
   proxy_managed_by: z.string().uuid().optional().nullable(),

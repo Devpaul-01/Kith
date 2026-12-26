@@ -235,6 +235,16 @@ describe('middleware/errorHandler', () => {
       expect(JSON.stringify(body)).not.toMatch(/overflow|0x00|0000-01-01/);
     });
 
+    it.each([['KTH01', /at least one active admin/], ['23514', /not allowed/]])(
+      'maps database rule %s to 422 without echoing database text', (code, message) => {
+        const res = mockRes();
+        errorHandler(Object.assign(new Error('raw detail for workspace 123'), { code }), mockReq(), res, mockNext());
+        expect(res.status).toHaveBeenCalledWith(422);
+        const body = res.json.mock.calls[0][0];
+        expect(body.error.message).toMatch(message);
+        expect(JSON.stringify(body)).not.toMatch(/raw detail/);
+      });
+
     it('still returns 500 for unrelated unexpected errors', () => {
       const res = mockRes();
       errorHandler(new Error('connection reset'), mockReq(), res, mockNext());
