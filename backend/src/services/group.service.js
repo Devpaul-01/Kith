@@ -9,6 +9,7 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError } = require('../utils/errors');
 const audit = require('./audit.service');
+const auditSubject = require('./audit-subject');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 
 // "No description" is stored one way: NULL.
@@ -149,7 +150,7 @@ async function updateGroup({ workspaceId, groupId, data, actorCtx }) {
   if (error) throw new Error(error.message);
   if (!group) throw new NotFoundError('Group not found');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_UPDATED, targetType: 'group', targetId: groupId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_UPDATED, targetType: 'group', targetId: groupId, metadata: { group_name: group.name, fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
   return group;
 }
@@ -167,7 +168,7 @@ async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId,
   const { added_count: added, invalid_count: invalid } = data;
 
   if (added > 0) {
-    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBERS_ADDED, targetType: 'group', targetId: groupId, metadata: { added_count: added } });
+    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBERS_ADDED, targetType: 'group', targetId: groupId, metadata: { group_name: await auditSubject.groupName(groupId), added_count: added } });
   }
 
   // Existing response contract: `already_in_group` covers every requested id that
@@ -179,7 +180,7 @@ async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId,
 async function removeGroupMember({ workspaceId, groupId, memberId, actorCtx }) {
   // group_members has no workspace column, so prove ownership of the group first.
   // A group never changes workspace, so this cannot go stale before the delete.
-  await assertGroupInWorkspace(workspaceId, groupId);
+  const group = await assertGroupInWorkspace(workspaceId, groupId, 'name');
 
   const { error, count } = await supabaseAdmin
     .from('group_members')
@@ -189,7 +190,7 @@ async function removeGroupMember({ workspaceId, groupId, memberId, actorCtx }) {
 
   if (error) throw new Error(error.message);
   if (count > 0) {
-    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBER_REMOVED, targetType: 'group', targetId: groupId, metadata: { workspace_member_id: memberId } });
+    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBER_REMOVED, targetType: 'group', targetId: groupId, metadata: { workspace_member_id: memberId, group_name: group.name, member_name: await auditSubject.memberName(memberId) } });
   }
 }
 

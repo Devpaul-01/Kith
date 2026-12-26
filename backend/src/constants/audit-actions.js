@@ -45,6 +45,7 @@ const AUDIT_ACTIONS = Object.freeze({
   MEMBER_INVITED:  'member.invited',
   MEMBER_ACCEPTED: 'member.accepted',
   MEMBER_REMOVED:  'member.removed',
+  // Privilege / access changes (ACT-05). Written by member.service#updateMember.
   MEMBER_ROLE_CHANGED: 'member.role_changed',
   MEMBER_DEACTIVATED:  'member.deactivated',
   MEMBER_REACTIVATED:  'member.reactivated',
@@ -110,6 +111,60 @@ const AUDIT_ACTION_DESCRIPTIONS = Object.freeze({
   [AUDIT_ACTIONS.TASK_CONFIRMED]:                   'confirmed a task',
 });
 
+// Short labels for the Activities page (Action filter and entry titles). Served
+// to the UI by GET /audit-log/actions so the filter can never drift from the
+// actions the backend can write (ACT-09). A unit test asserts every action in
+// AUDIT_ACTIONS has both a label and a description.
+const AUDIT_ACTION_LABELS = Object.freeze({
+  [AUDIT_ACTIONS.CONTAINER_CREATED]:                'Container Created',
+  [AUDIT_ACTIONS.CONTAINER_COMPLETED]:              'Container Completed',
+  [AUDIT_ACTIONS.CONTAINER_ARCHIVED]:               'Container Archived',
+  [AUDIT_ACTIONS.CONTAINER_DELETED]:                'Container Deleted',
+  [AUDIT_ACTIONS.CONTAINER_RESTORED]:               'Container Restored',
+  [AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED]:       'Container Settings Changed',
+  [AUDIT_ACTIONS.CONTAINER_PARTICIPANTS_ADDED]:     'Participants Added',
+  [AUDIT_ACTIONS.CONTAINER_CONVERTED_TO_RECURRING]: 'Converted to Recurring',
+  [AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED]:    'Public Page Turned Off',
+  [AUDIT_ACTIONS.MILESTONE_CREATED]:                'Milestone Added',
+  [AUDIT_ACTIONS.MILESTONE_UPDATED]:                'Milestone Updated',
+  [AUDIT_ACTIONS.MILESTONE_DELETED]:                'Milestone Deleted',
+  [AUDIT_ACTIONS.MILESTONE_PHOTO_ADDED]:            'Milestone Photo Added',
+  [AUDIT_ACTIONS.LEDGER_CONFIRMED]:                 'Contribution Confirmed',
+  [AUDIT_ACTIONS.LEDGER_SUBMITTED]:                 'Contribution Submitted',
+  [AUDIT_ACTIONS.LEDGER_CORRECTED]:                 'Correction Added',
+  [AUDIT_ACTIONS.LEDGER_DELETED]:                   'Ledger Entry Deleted',
+  [AUDIT_ACTIONS.LEDGER_REJECTED]:                  'Contribution Rejected',
+  [AUDIT_ACTIONS.DISPUTE_RAISED]:                   'Dispute Raised',
+  [AUDIT_ACTIONS.DISPUTE_RESOLVED]:                 'Dispute Resolved',
+  [AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED]:       'Workspace Settings Changed',
+  [AUDIT_ACTIONS.WORKSPACE_DELETED]:                'Workspace Deleted',
+  [AUDIT_ACTIONS.WORKSPACE_ANNOUNCEMENT_SENT]:      'Announcement Sent',
+  [AUDIT_ACTIONS.MEMBER_CREATED]:                   'Member Added',
+  [AUDIT_ACTIONS.MEMBER_INVITED]:                   'Member Invited',
+  [AUDIT_ACTIONS.MEMBER_ACCEPTED]:                  'Member Joined',
+  [AUDIT_ACTIONS.MEMBER_REMOVED]:                   'Member Removed',
+  [AUDIT_ACTIONS.MEMBER_ROLE_CHANGED]:              'Member Role Changed',
+  [AUDIT_ACTIONS.MEMBER_DEACTIVATED]:               'Member Deactivated',
+  [AUDIT_ACTIONS.MEMBER_REACTIVATED]:               'Member Reactivated',
+  [AUDIT_ACTIONS.GROUP_CREATED]:                    'Group Created',
+  [AUDIT_ACTIONS.GROUP_UPDATED]:                    'Group Updated',
+  [AUDIT_ACTIONS.GROUP_DELETED]:                    'Group Deleted',
+  [AUDIT_ACTIONS.GROUP_MEMBERS_ADDED]:              'Members Added to Group',
+  [AUDIT_ACTIONS.GROUP_MEMBER_REMOVED]:             'Member Removed from Group',
+  [AUDIT_ACTIONS.CYCLE_OVERRIDE_APPLIED]:           'Cycle Override Applied',
+  [AUDIT_ACTIONS.TASK_CREATED]:                     'Task Created',
+  [AUDIT_ACTIONS.TASK_COMPLETED]:                   'Task Completed',
+  [AUDIT_ACTIONS.TASK_CONFIRMED]:                   'Task Confirmed',
+});
+
+/** Every action the backend can write, as { value, label }, for the Action filter. */
+function listAuditActions() {
+  return Object.values(AUDIT_ACTIONS).map((value) => ({
+    value,
+    label: AUDIT_ACTION_LABELS[value] || value.replace(/[._]/g, ' '),
+  }));
+}
+
 /**
  * Human-readable description for an audit action, with metadata-aware
  * overrides for actions whose description depends on what changed.
@@ -160,6 +215,16 @@ const DETAIL_LABELS = Object.freeze({
   recipient_count:      'Recipients',
   target_role:          'Sent to',
   override_type:        'Override',
+  // Snapshots of what an entry acted on, written at the time of the action so
+  // they survive a later rename or delete (ACT-06).
+  container_name:        'Container',
+  source_container_name: 'Converted from',
+  member_name:           'Member',
+  group_name:            'Group',
+  contributor_name:      'Contributor',
+  amount:                'Amount',
+  outcome:               'Outcome',
+  permanent:             'Permanently deleted',
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -182,6 +247,12 @@ function formatDetailValue(value) {
   return null; // nested objects are not shown
 }
 
+// Reading order for the details of one entry: what it was about, then before -> after.
+const DETAIL_ORDER = [
+  'source_container_name', 'container_name', 'group_name', 'member_name', 'display_name', 'contributor_name',
+  'amount', 'previous_amount', 'corrected_amount', 'previous_role', 'new_role',
+];
+
 /**
  * Readable label/value pairs for an audit entry's metadata, for the admin
  * Activities page. Never returns raw ids: identifier-shaped keys
@@ -192,8 +263,16 @@ function formatDetailValue(value) {
 function describeAuditDetails(metadata) {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
 
+  // Postgres jsonb does not keep the order keys were written in (it would show "New role"
+  // above "Previous role"), so put them in reading order here. Keys not listed follow,
+  // in the order the database returned them.
+  const rank = (key) => {
+    const i = DETAIL_ORDER.indexOf(key);
+    return i === -1 ? DETAIL_ORDER.length : i;
+  };
+
   const details = [];
-  for (const [key, raw] of Object.entries(metadata)) {
+  for (const [key, raw] of Object.entries(metadata).sort(([a], [b]) => rank(a) - rank(b))) {
     if (ID_KEY_RE.test(key)) continue;
     const value = formatDetailValue(raw);
     if (value === null) continue;
@@ -205,7 +284,9 @@ function describeAuditDetails(metadata) {
 module.exports = {
   AUDIT_ACTIONS,
   AUDIT_ACTION_DESCRIPTIONS,
+  AUDIT_ACTION_LABELS,
   MEMBER_VISIBLE_ACTIONS,
+  listAuditActions,
   describeAuditAction,
   describeAuditDetails,
 };

@@ -195,7 +195,7 @@ describe('services/invite.service', () => {
       const calls = mockSupabaseInstance.getCalls();
       expect(calls.some((c) => c.method === 'insert')).toBe(false);
       expect(calls).toContainEqual({ method: 'update', args: [expect.objectContaining({ deleted_at: null, is_active: true, role: 'member' })] });
-      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ metadata: { rejoined: true } }));
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: WORKSPACE_ID, actorMemberId: 'member-old', metadata: { member_name: 'Back Again', rejoined: true } }));
     });
 
     it('releases the invite when the membership cannot be written', async () => {

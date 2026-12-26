@@ -38,6 +38,10 @@ router.post('/announce',  requireAdmin, wCtrl.announceToWorkspace);
 // Paginated, filterable audit log exposed to admins
 router.get('/audit-log',        requireAdmin, auditCtrl.getAuditLog);
 router.get('/audit-log/export', requireAdmin, auditCtrl.exportAuditLog);
+// Filter sources for the Activities page: every action the log can hold, and every
+// person who can appear as an actor (removed members included).
+router.get('/audit-log/actions', requireAdmin, auditCtrl.getAuditActions);
+router.get('/audit-log/actors',  requireAdmin, auditCtrl.getAuditActors);
 
 // Overdue contribution summary across all active containers
 router.get('/overdue-summary', requireAdmin, dashboardCtrl.getOverdueSummary);

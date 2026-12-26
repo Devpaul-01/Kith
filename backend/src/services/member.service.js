@@ -384,7 +384,8 @@ async function deleteMember({ workspaceId, memberId, force, workspaceName, actor
 
   await audit.log({
     ...actorCtx, action: AUDIT_ACTIONS.MEMBER_REMOVED, targetType: 'workspace_member', targetId: memberId,
-    ...(hardDelete && { metadata: { permanent: true } }),
+    // Name captured now, so the entry still says who was removed after the row is gone.
+    metadata: { member_name: target.display_name, ...(hardDelete && { permanent: true }) },
   });
 }
 

@@ -227,7 +227,7 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx, baseC
 
   if (error) throw new Error(error.message);
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED, targetType: 'container', targetId: containerId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED, targetType: 'container', targetId: containerId, metadata: { container_name: container.name, fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
   return container;
 }
@@ -276,7 +276,7 @@ async function completeContainer({ workspaceId, containerId, data, actorCtx }) {
     .from('container_participants').select('workspace_member_id').eq('container_id', containerId);
 
   await notification.send({ type: 'container_completed', workspaceId, recipientIds: (participants || []).map((p) => p.workspace_member_id), referenceType: 'container', referenceId: containerId, variables: { container: container.name } });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_COMPLETED, targetType: 'container', targetId: containerId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_COMPLETED, targetType: 'container', targetId: containerId, metadata: { container_name: container.name } });
 
   return updated;
 }
@@ -329,7 +329,7 @@ async function convertToRecurring({ workspaceId, containerId, data, actorMemberI
     });
   }
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_CONVERTED_TO_RECURRING, targetType: 'container', targetId: newContainer.id, metadata: { source_container_id: containerId } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_CONVERTED_TO_RECURRING, targetType: 'container', targetId: newContainer.id, metadata: { source_container_id: containerId, source_container_name: source.name, container_name: newContainer.name } });
 
   return { new_container: newContainer, source_container_id: containerId };
 }
@@ -348,7 +348,7 @@ async function archiveContainer({ workspaceId, containerId, actorCtx }) {
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('Container not found or cannot be archived');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_ARCHIVED, targetType: 'container', targetId: containerId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_ARCHIVED, targetType: 'container', targetId: containerId, metadata: { container_name: data.name } });
 
   return data;
 }
@@ -380,13 +380,13 @@ async function revokePublicLink({ workspaceId, containerId, actorCtx }) {
     .eq('id', containerId)
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
-    .select('id')
+    .select('id, name')
     .maybeSingle();
 
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('Container not found');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED, targetType: 'container', targetId: containerId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_PUBLIC_LINK_REVOKED, targetType: 'container', targetId: containerId, metadata: { container_name: data.name } });
   return { public_token: null };
 }
 
@@ -399,12 +399,13 @@ async function deleteContainer({ workspaceId, containerId, actorCtx }) {
   if (countErr) throw new Error(countErr.message);
   if (count > 0) throw new BusinessRuleError('Cannot delete a container with confirmed (or resolved) ledger entries');
 
-  const { error: deleteErr } = await supabaseAdmin
-    .from('containers').update({ deleted_at: new Date().toISOString() }).eq('id', containerId).eq('workspace_id', workspaceId);
+  // The row comes back from the update so the entry can record which container this was.
+  const { data: deleted, error: deleteErr } = await supabaseAdmin
+    .from('containers').update({ deleted_at: new Date().toISOString() }).eq('id', containerId).eq('workspace_id', workspaceId).select('name').maybeSingle();
 
   if (deleteErr) throw new Error(deleteErr.message);
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_DELETED, targetType: 'container', targetId: containerId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_DELETED, targetType: 'container', targetId: containerId, metadata: { container_name: deleted?.name || null } });
 }
 
 async function restoreContainer({ workspaceId, containerId, actorCtx }) {
@@ -420,7 +421,7 @@ async function restoreContainer({ workspaceId, containerId, actorCtx }) {
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('No soft-deleted container found with this ID');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_RESTORED, targetType: 'container', targetId: containerId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_RESTORED, targetType: 'container', targetId: containerId, metadata: { container_name: data.name } });
 
   return data;
 }
