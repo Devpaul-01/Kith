@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { memberService, type ContributionSummary } from '@/services/member.service';
 import { KEYS } from '@/constants/queryKeys';
 import { Spinner } from '@/components/ui/Spinner';
+import { Button } from '@/components/ui/Button';
+import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import { Card } from '@/components/ui/Card';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { Badge } from '@/components/ui/Badge';
@@ -18,15 +20,34 @@ export function ContributionSummaryTab({ workspaceId, memberId }: ContributionSu
   const workspace = useWorkspaceStore(s => s.workspace);
   const currency = workspace?.base_currency ?? 'USD';
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: KEYS.contribution(workspaceId, memberId),
     queryFn: () => memberService.getContributionSummary(workspaceId, memberId),
   });
+  useLeaveIfWorkspaceGone(error, workspaceId);
 
   const summary = data as ContributionSummary | undefined;
 
   if (isLoading) {
     return <div className="flex justify-center py-8"><Spinner /></div>;
+  }
+
+  // Members can open each other's page, but only admins and the person see the payments.
+  if ((error as { response?: { status?: number } } | null)?.response?.status === 403) {
+    return (
+      <div className="text-center py-8 text-text-secondary">
+        Only admins and this member can see their contributions.
+      </div>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <div className="text-center py-8 text-text-secondary space-y-3">
+        <p>Couldn't load contributions.</p>
+        <Button size="sm" onClick={() => refetch()}>Try again</Button>
+      </div>
+    );
   }
 
   if (!summary) {

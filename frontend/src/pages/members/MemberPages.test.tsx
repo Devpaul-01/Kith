@@ -8,6 +8,7 @@ import MemberListPage from './MemberListPage';
 import MemberDetailPage from './MemberDetailPage';
 import MemberEngagementPage from './MemberEngagementPage';
 import { ProfileHistoryTab } from '@/components/members/ProfileHistoryTab';
+import { ContributionSummaryTab } from '@/components/members/ContributionSummaryTab';
 import { memberService } from '@/services/member.service';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import showToast from '@/lib/toast';
@@ -16,7 +17,7 @@ import type { WorkspaceMember } from '@/types/models';
 
 vi.mock('@/services/member.service', () => ({
   memberService: {
-    list: vi.fn(), get: vi.fn(), delete: vi.fn(), getEngagement: vi.fn(), getProfileHistory: vi.fn(),
+    list: vi.fn(), get: vi.fn(), delete: vi.fn(), getEngagement: vi.fn(), getProfileHistory: vi.fn(), getContributionSummary: vi.fn(),
   },
 }));
 vi.mock('@/lib/toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -173,5 +174,34 @@ describe('engagement and history', () => {
     );
     expect(await screen.findByText('May 14, 1990')).toBeInTheDocument();
     expect(screen.getByText('Jan 1, 1991')).toBeInTheDocument();
+  });
+});
+
+describe('member detail tabs when the request fails (F-18)', () => {
+  const show = (tab: React.ReactElement) => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{tab}</QueryClientProvider>,
+  );
+
+  it('does not report an empty history, and can retry', async () => {
+    service.getProfileHistory.mockRejectedValueOnce(httpError(500, 'boom')).mockResolvedValue({ history: [] } as never);
+    show(<ProfileHistoryTab workspaceId="ws-1" memberId="m-2" />);
+    expect(await screen.findByText("Couldn't load the profile history.")).toBeInTheDocument();
+    expect(screen.queryByText(/no profile changes/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/no profile changes/i)).toBeInTheDocument();
+  });
+
+  it('does not report missing contributions when the request failed', async () => {
+    service.getContributionSummary.mockRejectedValue(httpError(500, 'boom'));
+    show(<ContributionSummaryTab workspaceId="ws-1" memberId="m-2" />);
+    expect(await screen.findByText("Couldn't load contributions.")).toBeInTheDocument();
+    expect(screen.queryByText(/no contribution data/i)).not.toBeInTheDocument();
+  });
+
+  it('tells a fellow member the payments are private instead of offering a retry', async () => {
+    service.getContributionSummary.mockRejectedValue(httpError(403, 'Forbidden'));
+    show(<ContributionSummaryTab workspaceId="ws-1" memberId="m-2" />);
+    expect(await screen.findByText(/only admins and this member/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 });
