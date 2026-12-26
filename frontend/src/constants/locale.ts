@@ -21,9 +21,11 @@ const ISO_CODES = (
 // Spellings that Intl does not use but people (and older sign-up forms) do.
 const ALIASES: Record<string, string> = {
   usa: 'US', 'united states of america': 'US', america: 'US',
-  uk: 'GB', 'great britain': 'GB', england: 'GB',
+  uk: 'GB', 'great britain': 'GB', england: 'GB', scotland: 'GB', wales: 'GB',
   "cote d'ivoire": 'CI', 'ivory coast': 'CI',
   'czech republic': 'CZ', turkey: 'TR', uae: 'AE', swaziland: 'SZ', 'cape verde': 'CV', burma: 'MM',
+  myanmar: 'MM', 'trinidad and tobago': 'TT', 'democratic republic of the congo': 'CD', 'republic of the congo': 'CG',
+  'hong kong': 'HK', macau: 'MO', palestine: 'PS',
 };
 
 const normalise = (s: string) =>

@@ -5,6 +5,11 @@ describe('country contract (PROF-12)', () => {
   it.each([['NG', 'NG'], ['ng', 'NG'], ['Nigeria', 'NG'], ['United States', 'US'], ['United Kingdom', 'GB'], ["Côte d'Ivoire", 'CI'], ['USA', 'US']])(
     '%s → %s', (input, code) => expect(toCountryCode(input)).toBe(code));
 
+  // These names differ from Intl's display names. The list must match backend/src/utils/locale.js.
+  it.each([['Scotland', 'GB'], ['Wales', 'GB'], ['Myanmar', 'MM'], ['Hong Kong', 'HK'], ['Macau', 'MO'], ['Palestine', 'PS'],
+    ['Democratic Republic of the Congo', 'CD'], ['Republic of the Congo', 'CG'], ['Trinidad and Tobago', 'TT']])(
+    '%s → %s, as the API maps it', (input, code) => expect(toCountryCode(input)).toBe(code));
+
   it.each(['Other', '', 'Narnia', null, undefined])('%s is not a country', (input) => expect(toCountryCode(input)).toBeNull());
 
   it('shows a legacy name as the canonical country and keeps unknown text as it was', () => {
