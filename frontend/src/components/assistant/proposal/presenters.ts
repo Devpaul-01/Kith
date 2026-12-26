@@ -69,6 +69,8 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   update_milestone: { title: 'Edit milestone', outcome: 'Milestone updated' },
   restore_container: { title: 'Restore container', outcome: 'Container restored' },
   create_public_link: { title: 'Public link', outcome: 'Public link created' },
+  add_participants_from_group: { title: 'Add a group', outcome: 'Group added' },
+  remove_group_member: { title: 'Remove from group', outcome: 'Removed from the group' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -256,6 +258,22 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
     if (view.has_link) rows.push(fresh('Old link', 'summary', 'Stops working'));
     rows.push(fresh('Link', 'summary', 'Shown once, after you approve'));
     return { caption: caption(view.name), rows };
+  },
+  add_participants_from_group: (before, after) => {
+    const view = object(before.view);
+    return { caption: caption(view.group_name, view.container_name), rows: [
+      fresh('Adding', 'count', after.adding),
+      fresh('Names', 'summary', joinNames(objects(view.to_add).map((member) => member.name))),
+      fresh('Already participants', 'count', view.already_in),
+      fresh('Inactive, skipped', 'count', view.inactive),
+    ] };
+  },
+  remove_group_member: (before, after) => {
+    const view = object(before.view);
+    return { caption: caption(view.member_name, view.group_name), rows: [
+      change('Members in group', 'count', view.member_count, after.member_count),
+      fresh('Workspace membership', 'summary', 'Not changed'),
+    ] };
   },
   update_task_details: (before, after) => {
     const view = object(before.view);
@@ -668,7 +686,7 @@ export function presentProposal(proposal: Proposal): CardView {
   return build ? build(proposal.before, proposal.after) : { rows: genericRows(proposal) };
 }
 
-const MEMBER_TOOLS = new Set(['update_member', 'delete_member', 'add_group_members', 'create_group', 'delete_group', 'remove_participant']);
+const MEMBER_TOOLS = new Set(['update_member', 'delete_member', 'add_group_members', 'create_group', 'delete_group', 'remove_participant', 'remove_group_member']);
 const MONEY_TOOLS = new Set([
   'add_correction', 'delete_ledger_entry', 'delete_proof', 'record_contribution_for_member',
   'confirm_ledger_entry', 'create_ledger_entry', 'set_target', 'override_cycle', 'complete_container', 'delete_container',

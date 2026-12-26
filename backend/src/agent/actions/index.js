@@ -7,6 +7,8 @@ const actions = [
   require('./update-milestone.action'),
   require('./restore-container.action'),
   require('./create-public-link.action'),
+  require('./add-participants-from-group.action'),
+  require('./remove-group-member.action'),
 ];
 
 const byName = new Map(actions.map((action) => [action.name, action]));

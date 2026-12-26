@@ -4,6 +4,7 @@ const { getTestApp } = require('../../helpers/testApp');
 const { agentHarness } = require('../../helpers/agentActions');
 const { seedContainerWithParticipants } = require('../../helpers/dbHelper');
 const { buildTask } = require('../../fixtures/factories/task.factory');
+const { buildGroup, buildGroupMember } = require('../../fixtures/factories/group.factory');
 
 describe('reviewed assistant actions', () => {
   const h = agentHarness(getTestApp());
@@ -134,6 +135,42 @@ describe('reviewed assistant actions', () => {
       expect(JSON.stringify(again.body)).not.toContain(token);
       const audit = await rowsWhere('audit_logs', 'workspace_id', tenant.workspace.id);
       expect(JSON.stringify([proposal, audit])).not.toContain(token);
+    });
+  });
+
+  describe('add_participants_from_group', () => {
+    it('adds the active members who are not already in, and shows the counts', async () => {
+      const tenant = await h.seedTenant();
+      const [ada, bayo, left] = [await tenant.addMember(), await tenant.addMember(), await tenant.addMember({ is_active: false })];
+      const event = await container(tenant, { name: 'Retreat' }, [{ workspace_member_id: ada.member.id }]);
+      const group = await insert('groups', buildGroup({ workspace_id: tenant.workspace.id, created_by: tenant.admin.member.id, name: 'Cousins' }));
+      for (const person of [ada, bayo, left]) {
+        await insert('group_members', buildGroupMember({ group_id: group.id, workspace_member_id: person.member.id }));
+      }
+      const res = await h.propose(tenant, { tool: 'add_participants_from_group', target: { query: 'Retreat', member_query: 'Cousins' } });
+      // Compound targets always show a picker.
+      const [candidate] = res.body.data.selection_request.candidates;
+      h.queue(h.call('add_participants_from_group'), h.say('ok'));
+      const card = await h.chat(tenant, tenant.admin, 'That one.', { selected_action: candidate.selection });
+      expect(card.body.data.proposal.before.view).toMatchObject({ already_in: 1, inactive: 1 });
+      expect(card.body.data.proposal.after).toEqual({ adding: 1 });
+      await expectExecuted(tenant, card);
+      const members = (await rowsWhere('container_participants', 'container_id', event.id)).map((p) => p.workspace_member_id);
+      expect(members.sort()).toEqual([ada.member.id, bayo.member.id].sort());
+    });
+  });
+
+  describe('remove_group_member', () => {
+    it('removes one person from one group', async () => {
+      const tenant = await h.seedTenant();
+      const person = await tenant.addMember();
+      const group = await insert('groups', buildGroup({ workspace_id: tenant.workspace.id, created_by: tenant.admin.member.id }));
+      await insert('group_members', buildGroupMember({ group_id: group.id, workspace_member_id: person.member.id }));
+      h.queue(h.call('remove_group_member'), h.say('ok'));
+      const res = await h.chat(tenant, tenant.admin, 'x', { selected_action: {
+        tool: 'remove_group_member', group_id: group.id, member_id: person.member.id } });
+      await expectExecuted(tenant, res);
+      expect(await rowsWhere('group_members', 'group_id', group.id)).toHaveLength(0);
     });
   });
 

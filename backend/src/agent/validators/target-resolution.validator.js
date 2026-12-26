@@ -11,11 +11,12 @@ const TARGET_PURPOSES = Object.freeze([
   'bulk_create_tasks', 'update_group', 'mark_notification_read', 'revoke_invite', 'delete_milestone',
   'create_invite', 'create_group', 'add_group_members', 'add_participants_batch',
   'update_participant', 'set_target', 'remove_participant', 'override_cycle', 'delete_proof',
-  'update_task_details', 'update_milestone', 'restore_container', 'create_public_link',
+  'update_task_details', 'update_milestone', 'restore_container', 'create_public_link', 'add_participants_from_group', 'remove_group_member',
 ]);
 // These need a container and a member, so the model describes each in the user's words.
 const COMPOUND_PURPOSES = Object.freeze(['create_task', 'add_participants', 'reassign_task', 'record_contribution_for_member',
-  'update_participant', 'set_target', 'remove_participant', 'override_cycle']);
+  'update_participant', 'set_target', 'remove_participant', 'override_cycle',
+  'add_participants_from_group', 'remove_group_member']);
 // These name several members at once, separated by commas, and group or container when there is one.
 const MEMBER_LIST_PURPOSES = Object.freeze(['create_group', 'add_group_members', 'add_participants_batch']);
 const unsupportedText = /[\u0000\uD800-\uDFFF]/u;
@@ -34,7 +35,7 @@ const selectTargetDefinition = Object.freeze({
   name: TARGET_TOOL_NAME,
   tier: 0,
   minRole: 'member',
-  description: 'Find the record to act on when its write tool is not offered. purpose is that tool\'s name; query is the user\'s own words naming the record (omit if none). Never put an ID anywhere. Most purposes: query names the thing the tool acts on. create_task, add_participants, reassign_task, record_contribution_for_member, update_participant, set_target, remove_participant, override_cycle: query names the container, task (reassign) or pool (override); member_query the person (omit for an unassigned task or a pool pause). create_group, add_group_members, add_participants_batch: member_query lists names separated by commas; query names the group or container. delete_proof: query describes the contribution. The server either selects the one clear match (then call that tool), shows the user a list (the turn ends), or reports needs_details, not_found or unavailable (ask briefly or explain). Never changes anything.',
+  description: 'Find the record to act on when its write tool is not offered. purpose is that tool\'s name; query is the user\'s own words naming the record (omit if none). Never put an ID anywhere. Most purposes: query names the thing the tool acts on. create_task, add_participants, reassign_task, record_contribution_for_member, update_participant, set_target, remove_participant, override_cycle: query names the container, task (reassign) or pool (override); member_query the person (omit for an unassigned task or a pool pause). add_participants_from_group: query the container, member_query the group. remove_group_member: query the group, member_query the person. create_group, add_group_members, add_participants_batch: member_query lists names separated by commas; query names the group or container. delete_proof: query describes the contribution. The server either selects the one clear match (then call that tool), shows the user a list (the turn ends), or reports needs_details, not_found or unavailable (ask briefly or explain). Never changes anything.',
   parameterSchema: selectTargetArgsSchema,
 });
 

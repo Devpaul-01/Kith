@@ -2280,5 +2280,56 @@
   "after": {
    "has_link": true
   }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000105",
+  "tool": "add_participants_from_group",
+  "tier": 3,
+  "summary": "Add 1 from \"Cousins\" to Retreat",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "add_participants_from_group",
+   "ids": {},
+   "view": {
+    "container_name": "Retreat",
+    "group_name": "Cousins",
+    "enable_money": true,
+    "enable_tasks": false,
+    "to_add": [
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Ada"
+     }
+    ],
+    "already_in": 1,
+    "inactive": 0
+   }
+  },
+  "after": {
+   "adding": 1
+  }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000108",
+  "tool": "remove_group_member",
+  "tier": 3,
+  "summary": "Remove Ada from \"Cousins\"",
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "remove_group_member",
+   "ids": {},
+   "view": {
+    "group_name": "Cousins",
+    "member_name": "Ada",
+    "member_count": 3
+   }
+  },
+  "after": {
+   "member_count": 2
+  }
  }
 ]

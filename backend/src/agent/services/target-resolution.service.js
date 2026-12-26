@@ -111,6 +111,18 @@ function actionTargets(search) {
       { autoBind: false, search: sources.searchDeletedContainers, describe: describeContainer }),
     create_public_link: one('create_public_link', (c) => ({ container_id: c.id }),
       { autoBind: false, search: search.containerSearch, describe: describeContainer }),
+    add_participants_from_group: action('add_participants_from_group', {
+      autoBind: false, primary: search.containerSearch, primaryLabel: 'container', secondary: search.groupSearch, secondaryRequired: true,
+      select: (context, container, group) => selectAction({ context, tool: 'add_participants_from_group',
+        ids: { container_id: container.id, group_id: group.id } }),
+      payload: (container, group) => ({ tool: 'add_participants_from_group', container_id: container.id, group_id: group.id }),
+      describe: ({ primary, secondary }) => ({ title: clip(`Add ${secondary.name}`, 200), subtitle: join(`to ${primary.name}`) }) }),
+    remove_group_member: action('remove_group_member', {
+      autoBind: false, primary: search.groupSearch, primaryLabel: 'group', secondary: search.memberSearch, secondaryRequired: true,
+      select: (context, group, member) => selectAction({ context, tool: 'remove_group_member',
+        ids: { group_id: group.id, member_id: member.id } }),
+      payload: (group, member) => ({ tool: 'remove_group_member', group_id: group.id, member_id: member.id }),
+      describe: ({ primary, secondary }) => ({ title: clip(`Remove ${secondary.display_name}`, 200), subtitle: join(`from ${primary.name}`) }) }),
   };
 }
 
