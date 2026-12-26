@@ -6,6 +6,7 @@
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ConflictError } = require('../utils/errors');
 const audit = require('./audit.service');
+const auditSubject = require('./audit-subject');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status');
@@ -176,6 +177,7 @@ async function addParticipants({ workspaceId, containerId, participants, actorMe
     targetType: 'container',
     targetId: containerId,
     metadata: {
+      container_name: container.name,
       added_count: added.length,
       skipped_already_present: skippedAlreadyPresent,
       skipped_invalid_member: skippedInvalidMember
@@ -449,7 +451,8 @@ async function overrideCycle({ workspaceId, containerId, cycleId, data, actorMem
   }
   const override = result?.override;
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CYCLE_OVERRIDE_APPLIED, targetType: 'container_cycle', targetId: cycleId, metadata: { override_type: data.override_type } });
+  const [overrideContainerName, overrideMemberName] = await Promise.all([auditSubject.containerName(containerId), auditSubject.memberName(data.member_id)]);
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CYCLE_OVERRIDE_APPLIED, targetType: 'container_cycle', targetId: cycleId, metadata: { override_type: data.override_type, container_name: overrideContainerName, member_name: overrideMemberName } });
 
   return override;
 }

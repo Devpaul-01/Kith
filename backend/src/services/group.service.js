@@ -6,6 +6,7 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError } = require('../utils/errors');
 const audit = require('./audit.service');
+const auditSubject = require('./audit-subject');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const logger = require('../utils/logger');
 
@@ -141,13 +142,13 @@ async function updateGroup({ workspaceId, groupId, data, actorCtx }) {
   if (error) throw new Error(error.message);
   if (!group) throw new NotFoundError('Group not found');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_UPDATED, targetType: 'group', targetId: groupId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_UPDATED, targetType: 'group', targetId: groupId, metadata: { group_name: group.name, fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
   return group;
 }
 
 async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId, actorCtx }) {
-  const { data: groupCheck } = await supabaseAdmin.from('groups').select('id').eq('id', groupId).eq('workspace_id', workspaceId).maybeSingle();
+  const { data: groupCheck } = await supabaseAdmin.from('groups').select('id, name').eq('id', groupId).eq('workspace_id', workspaceId).maybeSingle();
   if (!groupCheck) throw new NotFoundError('Group not found');
 
   const { data: validMembers } = await supabaseAdmin
@@ -178,7 +179,7 @@ async function addGroupMembers({ workspaceId, groupId, memberIds, actorMemberId,
   }
 
   if (added > 0) {
-    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBERS_ADDED, targetType: 'group', targetId: groupId, metadata: { added_count: added } });
+    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBERS_ADDED, targetType: 'group', targetId: groupId, metadata: { group_name: groupCheck.name, added_count: added } });
   }
 
   // Preserves the original response contract: `already_in_group` covers
@@ -196,16 +197,17 @@ async function removeGroupMember({ groupId, memberId, actorCtx }) {
 
   if (error) throw new Error(error.message);
   if (count > 0) {
-    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBER_REMOVED, targetType: 'group', targetId: groupId, metadata: { workspace_member_id: memberId } });
+    const [group_name, member_name] = await Promise.all([auditSubject.groupName(groupId), auditSubject.memberName(memberId)]);
+    await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_MEMBER_REMOVED, targetType: 'group', targetId: groupId, metadata: { workspace_member_id: memberId, group_name, member_name } });
   }
 }
 
 async function deleteGroup({ workspaceId, groupId, actorCtx }) {
-  const { data, error } = await supabaseAdmin.from('groups').delete().eq('id', groupId).eq('workspace_id', workspaceId).select('id').maybeSingle();
+  const { data, error } = await supabaseAdmin.from('groups').delete().eq('id', groupId).eq('workspace_id', workspaceId).select('id, name').maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('Group not found');
 
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_DELETED, targetType: 'group', targetId: groupId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.GROUP_DELETED, targetType: 'group', targetId: groupId, metadata: { group_name: data.name } });
 }
 
 module.exports = { listGroups, createGroup, getGroup, updateGroup, addGroupMembers, removeGroupMember, deleteGroup };

@@ -221,6 +221,55 @@ const convertToRecurringSchema = z
     }
   });
 
+// ── Audit log (Activities page) ────────────────────────────────────
+
+const { AUDIT_EXPORT_MAX_ROWS } = require('../constants/audit-limits');
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// A bound for the audit-log date filters: either a calendar day (YYYY-MM-DD, read as
+// a UTC day) or a full instant with an offset / Z (what the Activities page sends so
+// that "today" means the admin's own day). Anything else is a 400, not a database
+// error (ACT-03).
+const auditDateBound = z
+  .string()
+  .trim()
+  .refine(
+    (v) => (DATE_ONLY_RE.test(v) ? calendarDate.safeParse(v).success : z.string().datetime({ offset: true }).safeParse(v).success),
+    'Enter a valid date (YYYY-MM-DD) or timestamp'
+  );
+
+// An empty query-string value ("?action=") means "not set", same as leaving it out.
+const emptyToUndefined = (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+const auditFilterShape = {
+  action:          z.preprocess(emptyToUndefined, z.string().max(100).refine((v) => !v.includes('\u0000'), 'Text contains an unsupported character').optional()),
+  actor_member_id: z.preprocess(emptyToUndefined, z.string().uuid('actor_member_id must be a valid id').optional()),
+  from:            z.preprocess(emptyToUndefined, auditDateBound.optional()),
+  to:              z.preprocess(emptyToUndefined, auditDateBound.optional()),
+};
+
+// page / per_page are deliberately NOT validated here: utils/pagination.js already
+// falls back to safe defaults for junk and clamps per_page to 100.
+const auditLogQuerySchema = z.object(auditFilterShape).passthrough();
+
+const auditLogExportQuerySchema = z
+  .object({
+    ...auditFilterShape,
+    // Optional cap on rows. Must be a whole number from 1 to the ceiling: "abc",
+    // 0 and -5 used to produce an empty CSV or skip the cap entirely (ACT-03).
+    limit: z.preprocess(
+      emptyToUndefined,
+      z.coerce
+        .number({ invalid_type_error: 'limit must be a whole number' })
+        .int('limit must be a whole number')
+        .min(1, 'limit must be at least 1')
+        .max(AUDIT_EXPORT_MAX_ROWS, `limit must be ${AUDIT_EXPORT_MAX_ROWS} or fewer`)
+        .optional()
+    ),
+  })
+  .passthrough();
+
 module.exports = {
   createWorkspaceSchema,
   updateWorkspaceSchema,
@@ -237,4 +286,7 @@ module.exports = {
   convertToRecurringSchema,
   FAMILY_TYPES,
   RECURRENCE_CADENCES,
+  AUDIT_EXPORT_MAX_ROWS,
+  auditLogQuerySchema,
+  auditLogExportQuerySchema,
 };

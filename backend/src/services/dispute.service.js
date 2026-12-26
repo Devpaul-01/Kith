@@ -7,6 +7,7 @@ const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ForbiddenError, ConflictError } = require('../utils/errors');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
+const auditSubject = require('./audit-subject');
 const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 
 async function listDisputes({ workspaceId, statusFilter, perPage, offset }) {
@@ -106,7 +107,8 @@ async function raiseDispute({ workspaceId, containerId, entryId, reason, callerI
     referenceId:   dispute.id,
     variables:     { actor: actorDisplayName, amount: `${entry.original_amount} ${entry.original_currency}`, container: containerId },
   });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RAISED, targetType: 'dispute', targetId: dispute.id });
+  const [disputeContainerName, disputeContributorName] = await Promise.all([auditSubject.containerName(containerId), auditSubject.memberName(entry.contributor_id)]);
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RAISED, targetType: 'dispute', targetId: dispute.id, metadata: { container_name: disputeContainerName, contributor_name: disputeContributorName, amount: `${entry.original_amount} ${entry.original_currency}` } });
 
   return { dispute, entry: { ...entry, status: 'disputed' } };
 }
@@ -167,7 +169,7 @@ async function resolveDispute({ workspaceId, disputeId, resolutionNote, outcome,
     referenceId:   disputeId,
     variables:     { container: containerName },
   });
-  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RESOLVED, targetType: 'dispute', targetId: disputeId });
+  await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RESOLVED, targetType: 'dispute', targetId: disputeId, metadata: { container_name: dispute.ledger_entries?.containers?.name || null, outcome: outcome === 'payment_invalid' ? 'Payment ruled invalid' : 'Payment confirmed valid' } });
 
   return updated;
 }
