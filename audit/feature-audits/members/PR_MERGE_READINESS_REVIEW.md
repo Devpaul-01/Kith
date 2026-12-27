@@ -3,16 +3,16 @@
 - **PR:** [#20 fix(members): resolve audit findings and add regression coverage](https://github.com/Devpaul-01/Kith/pull/20)
 - **Branch:** `fix/members-audit-remediation`
 - **Base:** `main` at `320b3c6bb9373f9a575dd966b2cadd95746ee006`
-- **Reviewed commit SHA:** `5db007a08ad843b6f126a2c32b19a94d9264625b` (the commit that adds this report changes nothing else)
+- **Reviewed commit SHA:** `83e8c34ed3e333717da14a9efcb5f25a66d5fa2b` (rebased onto `main`; the later commits change only this report)
 - **Verdict:** **APPROVED WITH CONDITIONS**
 
 ## 1. Summary
 
-The PR fixes the Members audit findings. The review found three medium defects in behaviour and some smaller ones; all are fixed on this branch with tests. `main` was then merged in (two conflicts, `001_schema.sql` and `models.ts`, both kept both sides) and the PR's migrations were renumbered to 006 and 007.
+The PR fixes the Members audit findings. The review found three medium defects in behaviour and some smaller ones; all are fixed on this branch with tests. The branch was then rebased onto `main` (two conflicts, `001_schema.sql` and `models.ts`, both kept both sides) and the PR's migrations were renumbered to 006 and 007.
 
 All checks pass on the reviewed commit. The conditions are operational: both migrations change data and must be applied to production by hand, in order, before the code is deployed (section 6).
 
-Scope: the PR's 14 commits (head `f6bc364`) and full diff, the review fixes, and the merge with `main`. No original audit report was available, so findings were checked against their descriptions in `MEMBERS_REMEDIATION_REPORT.md`, the code and the tests. Hosted Supabase, Railway and Vercel were not touched.
+Scope: the PR's 14 commits (original head `f6bc364`) and full diff, the review fixes, and the integration with `main`. Checks ran on the merged form of the branch; the rebased code is identical to it, file for file. No original audit report was available, so findings were checked against their descriptions in `MEMBERS_REMEDIATION_REPORT.md`, the code and the tests. Hosted Supabase, Railway and Vercel were not touched.
 
 ## 2. Original findings
 
@@ -60,12 +60,12 @@ Scope: the PR's 14 commits (head `f6bc364`) and full diff, the review fixes, and
 
 | # | Severity | File and line | What was wrong | Impact | Fixed |
 |---|---|---|---|---|---|
-| 1 | Medium | `frontend/src/components/members/CreateMemberModal.tsx:60` | The manager picker could show "Select an admin" while submitting the caller. | The admin was not shown who would manage the new member. | Yes, `46706a9` |
-| 2 | Medium | `backend/src/services/invite.service.js:159`, `backend/src/services/member.service.js:281` | `admin_notes` was returned to the member it is about, on rejoining by invite and on saving their own profile. The second path already existed on `main` but became reachable from the UI through F-03. | Private admin notes disclosed. | Yes, `dfe447f` |
-| 3 | Medium | `frontend/src/components/members/ProfileHistoryTab.tsx:47`, `ContributionSummaryTab.tsx:44` | A failed request was shown as "no data". | Misleading screens; F-18 only partly fixed. | Yes, `c346280` |
-| 4 | Low | `openapi.yaml:3852` | Create member listed a `viewer` role that the API rejects. | Wrong API contract. | Yes, `23a821b` |
-| 5 | Medium | `migrations/` | After `main` moved, the PR's 002 and 003 reused numbers already taken. | Ambiguous order for a hand-run migration. | Yes, `5db007a` |
-| 6 | Low | `CHANGELOG.md` | No deploy note for two data-changing migrations. | They could be missed. | Yes, `5db007a` |
+| 1 | Medium | `frontend/src/components/members/CreateMemberModal.tsx:60` | The manager picker could show "Select an admin" while submitting the caller. | The admin was not shown who would manage the new member. | Yes, `287671f` |
+| 2 | Medium | `backend/src/services/invite.service.js:159`, `backend/src/services/member.service.js:281` | `admin_notes` was returned to the member it is about, on rejoining by invite and on saving their own profile. The second path already existed on `main` but became reachable from the UI through F-03. | Private admin notes disclosed. | Yes, `e456c24` |
+| 3 | Medium | `frontend/src/components/members/ProfileHistoryTab.tsx:47`, `ContributionSummaryTab.tsx:44` | A failed request was shown as "no data". | Misleading screens; F-18 only partly fixed. | Yes, `84746e5` |
+| 4 | Low | `openapi.yaml:3852` | Create member listed a `viewer` role that the API rejects. | Wrong API contract. | Yes, `de6da21` |
+| 5 | Medium | `migrations/` | After `main` moved, the PR's 002 and 003 reused numbers already taken. | Ambiguous order for a hand-run migration. | Yes, `83e8c34` |
+| 6 | Low | `CHANGELOG.md` | No deploy note for two data-changing migrations. | They could be missed. | Yes, `83e8c34` |
 
 Outside this PR: with `CI=true` in the review environment, the unit test process does not exit after all tests pass. A clean `main` checkout does the same there, and GitHub CI on `main` completes normally. Not changed.
 
@@ -97,13 +97,12 @@ The E2E database is `@supabase/lite`, not hosted Supabase.
 
 ## 5. Corrections made
 
-- `dfe447f` keep admin notes out of responses to the member they are about
-- `46706a9` show the manager that will be saved in the Add Member form
-- `c346280` report failed history and contribution requests
-- `23a821b` correct the create-member role in `openapi.yaml`
-- `6649603` add E2E journeys 13 to 17
-- `3ddeb3b` merge `main`
-- `5db007a` renumber migrations to 006 and 007, add the changelog note
+- `e456c24` keep admin notes out of responses to the member they are about
+- `287671f` show the manager that will be saved in the Add Member form
+- `84746e5` report failed history and contribution requests
+- `de6da21` correct the create-member role in `openapi.yaml`
+- `9a462bd` add E2E journeys 13 to 17
+- `83e8c34` renumber migrations to 006 and 007, add the changelog note
 
 ## 6. Remaining blockers
 
@@ -113,7 +112,6 @@ No code blockers. Conditions before and after merging:
 2. **Before**, know what `007` changes: login-less non-proxies become proxies with role `member`. Login-less admins lose the role, and these people drop out of engagement reports.
 3. **Before merging** (merging is likely to deploy), apply `006` then `007` to production.
 4. **After** the new backend is live, run `007` again. The old code can create login-less non-proxies in between. In that window it also returns 500 if asked to create a proxy admin.
-5. Merge with "Create a merge commit". "Rebase and merge" will not handle the merge commit on this branch cleanly.
 
 Residual risks, accepted unless you decide otherwise:
 
