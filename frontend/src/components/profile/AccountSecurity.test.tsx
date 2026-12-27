@@ -92,6 +92,7 @@ describe('<AccountSecurity /> for an account that signs in with Google (AUTH-20)
     useAuthStore.setState({ dbUser: { id: 'u1', auth_provider: 'email' } as never });
     const { unmount } = mount();
     expect(screen.getByLabelText('Current Password')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email me a password link' })).toBeInTheDocument();
     unmount();
 
     useAuthStore.setState({ dbUser: { id: 'u1' } as never });

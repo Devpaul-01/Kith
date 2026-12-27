@@ -106,6 +106,12 @@ export function AccountSecurity() {
               Update Password
             </Button>
           </form>
+          <p className="text-sm text-text-secondary mt-4 mb-2">
+            Don't know your current password? We can email you a link to set a new one.
+          </p>
+          <Button variant="ghost" onClick={() => passwordLinkMutation.mutate()} loading={passwordLinkMutation.isPending}>
+            Email me a password link
+          </Button>
         </Card>
       ) : (
         <Card>
