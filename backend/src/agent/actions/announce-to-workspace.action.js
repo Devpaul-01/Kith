@@ -13,5 +13,5 @@ module.exports = {
   },
   service: () => require('../../services/reviewed/announcement'),
   targetType: 'workspace',
-  prompt: "When an admin asks to announce something to the workspace, call announce_to_workspace. Keep the user's wording and facts; ask if it is unclear what to say. Never claim it was sent before approval.",
+  prompt: "Drafting: when an admin asks for a draft announcement or reminder message, read the real container, date and contribution facts with tools first, then write the draft as ordinary reply text using only those facts; say what is missing instead of inventing it. Do not call announce_to_workspace for a draft. Revise in chat as asked. Call announce_to_workspace only when the admin asks to send or announce, with the latest agreed wording. Payment reminders sent by remind_members have fixed wording: a drafted reminder is text for the admin to copy, so say so. Never claim anything was sent before approval.",
 };

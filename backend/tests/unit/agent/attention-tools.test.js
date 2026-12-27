@@ -53,3 +53,14 @@ describe('P-01: get_attention_items', () => {
       .rejects.toMatchObject({ code: 'AGENT_TOOL_FAILED' });
   });
 });
+
+describe('P-02: drafting guidance', () => {
+  const { buildProposalPrompt } = require('../../../src/agent/services/read-loop.service');
+
+  it('tells the assistant to draft in chat from real facts and send only when asked', () => {
+    const prompt = buildProposalPrompt(new Set(['announce_to_workspace']));
+    expect(prompt).toContain('Do not call announce_to_workspace for a draft');
+    expect(prompt).toContain('fixed wording');
+    expect(buildProposalPrompt(new Set())).not.toContain('Drafting:');
+  });
+});
