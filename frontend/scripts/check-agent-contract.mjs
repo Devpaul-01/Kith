@@ -13,7 +13,7 @@ const files = (dir) => readdirSync(dir).flatMap((name) => {
   return statSync(path).isDirectory() ? files(path) : path.endsWith('.js') ? [path] : [];
 });
 const source = files(backend).map((path) => readFileSync(path, 'utf8')).join('\n');
-const validator = readFileSync(join(backend, 'validators', 'read-turn.validator.js'), 'utf8');
+const validator = readFileSync(join(backend, 'validators', 'selection-fields.js'), 'utf8');
 
 const unique = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))].sort();
 const codes = unique(source, /['"`](AGENT_[A-Z_]*[A-Z])['"`]/g);
