@@ -93,11 +93,17 @@ function decide(messages) {
     const currency = JSON.stringify(context).match(/"base_currency":"([A-Z]{3})"/)?.[1] ?? 'USD';
     return call('create_ledger_entry', { original_amount: amountIn(intent), original_currency: currency, note: 'Recorded via the assistant' });
   }
+  // The shared reviewed actions all arrive as selected_action.
+  if (resolvedTool === 'restore_container' || (said === 'That one.' && find(context, 'selected_action')?.tool === 'restore_container')) {
+    return call('restore_container');
+  }
   if (resolved) return text(`I couldn't pick that out (${resolved.status}). Which one do you mean?\n`);
 
   const target = (purpose) => call('select_target', { purpose, ...(quoted(intent) ? { query: quoted(intent) } : {}) });
   if (!last) {
     if (/mark all my notifications/.test(lower)) return call('mark_all_notifications_read');
+    if (/announce/.test(lower)) return call('announce_to_workspace', { title: 'Family meeting', body: quoted(intent) ?? 'See you there' });
+    if (/restore the event/.test(lower)) return target('restore_container');
     if (/create an event/.test(lower)) return call('create_container', { name: quoted(intent) ?? 'Assistant event' });
     if (/complete the task/.test(lower)) return target('update_task');
     if (/resolve the dispute/.test(lower)) return target('resolve_dispute');

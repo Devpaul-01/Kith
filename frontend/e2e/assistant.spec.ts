@@ -427,3 +427,41 @@ test.describe('Assistant: allowance use', () => {
     await expect(panel).toHaveCount(0);
   });
 });
+
+test.describe('Assistant: more admin actions', () => {
+  test('an announcement shows its exact text and count, and is sent only after approval', async ({ signIn }) => {
+    const ws = await createWorkspace();
+    await addMember(ws);
+    const page = await signIn(ws.admin);
+    await openAssistant(page);
+    const sent = () => sqlValue(`select count(*) from notifications where workspace_id = :'id' and type = 'admin_announcement';`, { id: ws.id });
+
+    await say(page, 'Please announce "Sunday at 4pm"');
+
+    await expect(proposal(page)).toContainText('Sunday at 4pm');
+    await expect(proposal(page)).toContainText('2');
+    expect(Number(sent())).toBe(0);
+    await expectNoSeriousViolations(page, 'announcement card');
+    await proposal(page).getByRole('button', { name: 'Approve' }).click();
+    await expect(proposal(page)).toHaveAttribute('data-status', 'executed');
+    expect(Number(sent())).toBe(2);
+  });
+
+  test('a deleted event is chosen from the list and restored', async ({ signIn }) => {
+    const ws = await createWorkspace();
+    const event = await createEvent(ws);
+    await call('DELETE', `/v1/workspaces/${ws.id}/containers/${event.id}`, { token: ws.admin.token });
+    const name = sqlValue(`select name from containers where id = :'id';`, { id: event.id });
+    const page = await signIn(ws.admin);
+    await openAssistant(page);
+
+    await say(page, `Please restore the event "${name}"`);
+    await page.getByTestId('assistant-selection').getByRole('radio').filter({ hasText: name }).click();
+    await expect(proposal(page)).toHaveAttribute('data-status', 'pending');
+    await proposal(page).getByRole('button', { name: 'Approve' }).click();
+
+    await expect(proposal(page)).toHaveAttribute('data-status', 'executed');
+    expect(sqlValue(`select coalesce(deleted_at::text, 'live') from containers where id = :'id';`, { id: event.id })).toBe('live');
+  });
+});
+
