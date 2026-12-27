@@ -2244,6 +2244,32 @@ timeline, or deleting a container, member or task; no other milestone tool is ad
   unit project. The conditional update's row-level atomicity needs live integration
   coverage that has **not been run**.
 
+## Reviewed admin actions
+
+These Tier 3 admin actions share one path (`actions/`, `services/action-proposal.service.js`)
+and one request field, `selected_action: { tool, ...record IDs }`.
+
+| Tool | Target | What approval does |
+|---|---|---|
+| `update_task_details` | container, task | Changes only the reviewed title, description or due date |
+| `create_milestone` / `update_milestone` | none / milestone | Adds or edits a milestone. Photos stay in the app |
+| `restore_container` | deleted container | Restores it |
+| `create_public_link` | container | Creates or replaces the public link, returned once to the approver |
+| `add_participants_from_group` | container, group | Adds exactly the listed active members (at most 50) |
+| `announce_to_workspace` | none | Sends the exact reviewed text. Daily limit per workspace |
+| `remind_members` | container | Reminds members with an unpaid target. Once a day per member and container, at most 50, with a daily limit per workspace |
+| `remove_group_member` | group, member | Removes one person from one group |
+| `convert_to_recurring` | event | Creates one recurring pool from the event; a second is refused |
+
+The target is read when the card is made and again on approval. If anything on
+the card differs, the approval is refused as stale and nothing is written.
+`create_milestone` and `announce_to_workspace` have no target and are always
+offered to admins; the others are offered only once a target is selected.
+
+To add one: write a descriptor in `actions/` (arguments, target IDs, a pure
+`plan`, a prompt line), a service in `services/reviewed/` with `load` and
+`apply`, a target entry if it has one, and a card builder in the frontend.
+
 ## Approve or reject
 
 Send a distinct authenticated POST with an empty JSON body `{}` to:
