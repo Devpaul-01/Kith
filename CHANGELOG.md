@@ -6,6 +6,18 @@ does not follow a dated release cadence.
 
 ---
 
+## Photos, files and header
+
+- Cover photos and outcome files now load: the bucket is private, so they are
+  served through short-lived signed links.
+- Uploads read the file before sending, retry one dropped connection, and
+  resize large milestone and cover photos.
+- The header has no profile button, long workspace names truncate, and
+  "Install app" is in the sidebar.
+- **Deploying:** redeploy both backend and frontend. No migration is needed.
+
+---
+
 ## Groups
 
 - A member of one workspace can no longer remove people from another
