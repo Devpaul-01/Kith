@@ -9,23 +9,9 @@ import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import type { Workspace, FamilyType } from '@/services/workspace.service';
 import { timeZoneOptions } from '@/utils/timezone';
+import { SUPPORTED_CURRENCIES, CURRENCY_LABELS } from '@/constants/currencies';
 
-const SUPPORTED_CURRENCIES = [
-  { value: 'USD', label: 'USD - US Dollar' },
-  { value: 'EUR', label: 'EUR - Euro' },
-  { value: 'GBP', label: 'GBP - British Pound' },
-  { value: 'NGN', label: 'NGN - Nigerian Naira' },
-  { value: 'KES', label: 'KES - Kenyan Shilling' },
-  { value: 'GHS', label: 'GHS - Ghanaian Cedi' },
-  { value: 'ZAR', label: 'ZAR - South African Rand' },
-  { value: 'JPY', label: 'JPY - Japanese Yen' },
-  { value: 'CAD', label: 'CAD - Canadian Dollar' },
-  { value: 'AUD', label: 'AUD - Australian Dollar' },
-  { value: 'CHF', label: 'CHF - Swiss Franc' },
-  { value: 'CNY', label: 'CNY - Chinese Yuan' },
-  { value: 'INR', label: 'INR - Indian Rupee' },
-  { value: 'BRL', label: 'BRL - Brazilian Real' },
-];
+const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: `${c} - ${CURRENCY_LABELS[c] ?? c}` }));
 
 const FAMILY_TYPES = [
   { value: 'nuclear', label: 'Nuclear Family' },
@@ -100,7 +86,7 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
         <Select
           label="Currency"
           hint="Every amount in this workspace is recorded in this currency. It cannot be changed once money has been recorded."
-          options={SUPPORTED_CURRENCIES}
+          options={CURRENCY_OPTIONS}
           error={errors.base_currency?.message}
           {...register('base_currency')}
         />
