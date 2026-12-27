@@ -6,6 +6,15 @@ does not follow a dated release cadence.
 
 ---
 
+## Currencies
+
+- Workspaces can use 84 currencies, covering many more African, Asian, Latin American, Middle Eastern and European countries.
+- Workspace settings now offers the same list as workspace creation.
+- QAR, TRY and SEK were offered but rejected by the API; they are accepted now.
+- Amounts still have at most 2 decimal places, including dinar and rial currencies that normally use 3.
+
+---
+
 ## Settings, activities and sign-in
 
 - Uploads read the file as soon as it is picked, payment and task proofs included.
