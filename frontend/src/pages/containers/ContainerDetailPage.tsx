@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { putToSignedUrl } from '@/utils/upload';
+import { loadIntoMemory, putToSignedUrl } from '@/utils/upload';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -365,7 +365,7 @@ export function CompleteContainerModal({
   const MAX_FILES = 10;
   const canAddMore = pendingFiles.length < MAX_FILES;
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
     if (!selected.length) return;
 
@@ -385,6 +385,16 @@ export function CompleteContainerModal({
         break;
       }
       valid.push({ file: f, status: 'pending' });
+    }
+
+    // Read now, while the phone still allows it.
+    for (const pending of valid) {
+      try {
+        pending.file = await loadIntoMemory(pending.file);
+      } catch (err) {
+        showToast.error((err as Error).message);
+        pending.status = 'error';
+      }
     }
 
     setPendingFiles(prev => [...prev, ...valid]);
