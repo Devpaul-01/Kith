@@ -3,6 +3,7 @@ const { ValidationError, NotFoundError, BusinessRuleError } = require('../../uti
 const logger = require('../../utils/logger');
 const { assertAgentContext } = require('./context.service');
 const { getMyContext, getDashboard, getOverdueSummary } = require('./read-tools.service');
+const { getAttentionItems } = require('./attention-tools.service');
 const { findMember, findContainer, findTasks, findLedgerEntries, findDisputes, findGroup } = require('./resolution-tools.service');
 const { entitySearchSchema, containerEntitySearchSchema } = require('../../validators/search.validator');
 const { getContainerSummary, getLedgerSummary, getContributionReport, getMemberContributionSummary, getMemberEngagement } = require('./summary-tools.service');
@@ -248,6 +249,14 @@ const tools = Object.freeze([
     minRole: 'member',
     tier: 1,
     handler: getMilestone,
+  }),
+  Object.freeze({
+    name: 'get_attention_items',
+    description: 'One list of what needs an admin now: overdue contributions, payments awaiting confirmation, open disputes, tasks awaiting confirmation and overdue tasks. Use for "what needs my attention" instead of several reads.',
+    parameterSchema: z.object({}).strict(),
+    minRole: 'admin',
+    tier: 1,
+    handler: getAttentionItems,
   }),
   Object.freeze({
     name: 'get_overdue_summary',

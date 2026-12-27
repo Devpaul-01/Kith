@@ -3,6 +3,7 @@
 const READ_LABELS = Object.freeze({
   get_my_context: 'Checking your workspace',
   get_dashboard: 'Reading your dashboard',
+  get_attention_items: 'Checking what needs you',
   find_member: 'Looking up members',
   list_members: 'Looking up members',
   get_member: 'Looking up members',

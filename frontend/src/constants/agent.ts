@@ -55,6 +55,7 @@ export const STARTER_PROMPTS: readonly StarterPrompt[] = [
   { label: 'I paid … for …', text: 'I paid ', mode: 'draft' },
 ];
 export const ADMIN_STARTER_PROMPTS: readonly StarterPrompt[] = [
+  { label: 'What needs my attention?', text: 'What needs my attention?', mode: 'send' },
   { label: 'Who is overdue on their contributions?', text: 'Who is overdue on their contributions?', mode: 'send' },
   { label: 'Add a task to …', text: 'Add a task to ', mode: 'draft' },
 ];
