@@ -11,6 +11,7 @@ const {
 const { CONVERSATION_LIMITS, historySchema } = require('../validators/conversation.validator');
 const { assertNotCancelled } = require('../utils/cancellation');
 const { stepLabel } = require('./step-labels');
+const { selectionContext } = require('./selection-registry.service');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const {
@@ -699,48 +700,7 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         if (err instanceof ForbiddenError || err instanceof ValidationError) throw err;
         throw new AppError('Workspace information could not be read. Please try again.', 503, 'AGENT_TOOL_FAILED');
       }
-      if (call.id === bootstrap.id && proposalSupport?.selection) result = { ...result, selected_notification: proposalSupport.selection };
-      if (call.id === bootstrap.id && proposalSupport?.contactSelection) result = { ...result, selected_contact: proposalSupport.contactSelection };
-      if (call.id === bootstrap.id && proposalSupport?.actionSelection) result = { ...result, selected_action: proposalSupport.actionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskSelection) result = { ...result, selected_task: proposalSupport.taskSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskConfirmationSelection) result = { ...result, selected_task_confirmation: proposalSupport.taskConfirmationSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskCreationSelection) result = { ...result, selected_task_creation: proposalSupport.taskCreationSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskBulkCreationSelection) result = { ...result, selected_task_bulk_creation: proposalSupport.taskBulkCreationSelection }
-      if (call.id === bootstrap.id && proposalSupport?.taskStatusOverrideSelection) result = { ...result, selected_task_status_override: proposalSupport.taskStatusOverrideSelection };
-      if (call.id === bootstrap.id && proposalSupport?.containerCompletionSelection) result = { ...result, selected_container_completion: proposalSupport.containerCompletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.containerDeletionSelection) result = { ...result, selected_container_deletion: proposalSupport.containerDeletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.memberDeletionSelection) result = { ...result, selected_member_deletion: proposalSupport.memberDeletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskDeletionSelection) result = { ...result, selected_task_deletion: proposalSupport.taskDeletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.milestoneDeletionSelection) result = { ...result, selected_milestone_deletion: proposalSupport.milestoneDeletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.participantRemovalSelection) result = { ...result, selected_participant_removal: proposalSupport.participantRemovalSelection };
-      if (call.id === bootstrap.id && proposalSupport?.participantAdditionSelection) result = { ...result, selected_participant_addition: proposalSupport.participantAdditionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.participantUpdateSelection) result = { ...result, selected_participant_update: proposalSupport.participantUpdateSelection };
-      if (call.id === bootstrap.id && proposalSupport?.targetSetSelection) result = { ...result, selected_participant_target: proposalSupport.targetSetSelection };
-      if (call.id === bootstrap.id && proposalSupport?.cycleOverrideSelection) result = { ...result, selected_cycle_override: proposalSupport.cycleOverrideSelection };
-      if (call.id === bootstrap.id && proposalSupport?.participantBatchSelection) result = { ...result, selected_participant_additions: proposalSupport.participantBatchSelection };
-      if (call.id === bootstrap.id && proposalSupport?.ledgerSelection) result = { ...result, selected_ledger_container: proposalSupport.ledgerSelection };
-      if (call.id === bootstrap.id && proposalSupport?.ledgerEntrySelection) result = { ...result, selected_ledger_entry: proposalSupport.ledgerEntrySelection };
-      if (call.id === bootstrap.id && proposalSupport?.onBehalfSelection) result = { ...result, selected_ledger_on_behalf: proposalSupport.onBehalfSelection };
-      if (call.id === bootstrap.id && proposalSupport?.inviteCreationSelection) result = { ...result, selected_invite_creation: proposalSupport.inviteCreationSelection };
-      if (call.id === bootstrap.id && proposalSupport?.inviteSelection) result = { ...result, selected_invite: proposalSupport.inviteSelection };
-      if (call.id === bootstrap.id && proposalSupport?.groupDeletionSelection) result = { ...result, selected_group_deletion: proposalSupport.groupDeletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.groupSelections) {
-        const groups = proposalSupport.groupSelections;
-        result = { ...result,
-          ...(groups.create_group ? { selected_group_creation: groups.create_group } : {}),
-          ...(groups.update_group ? { selected_group: groups.update_group } : {}),
-          ...(groups.add_group_members ? { selected_group_members: groups.add_group_members } : {}) };
-      }
-      if (call.id === bootstrap.id && proposalSupport?.proofSelection) result = { ...result, selected_ledger_proof: proposalSupport.proofSelection };
-      if (call.id === bootstrap.id && proposalSupport?.deletionSelection) result = { ...result, selected_ledger_deletion: proposalSupport.deletionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.correctionSelection) result = { ...result, selected_ledger_correction: proposalSupport.correctionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.disputeSelection) result = { ...result, selected_dispute_entry: proposalSupport.disputeSelection };
-      if (call.id === bootstrap.id && proposalSupport?.disputeResolutionSelection) result = { ...result, selected_dispute_resolution: proposalSupport.disputeResolutionSelection };
-      if (call.id === bootstrap.id && proposalSupport?.disputeNoteSelection) result = { ...result, selected_dispute_note: proposalSupport.disputeNoteSelection };
-      if (call.id === bootstrap.id && proposalSupport?.containerArchiveSelection) result = { ...result, selected_container_archive: proposalSupport.containerArchiveSelection };
-      if (call.id === bootstrap.id && proposalSupport?.memberUpdateSelection) result = { ...result, selected_member_update: proposalSupport.memberUpdateSelection };
-      if (call.id === bootstrap.id && proposalSupport?.containerUpdateSelection) result = { ...result, selected_container_update: proposalSupport.containerUpdateSelection };
-      if (call.id === bootstrap.id && proposalSupport?.taskReassignmentSelection) result = { ...result, selected_task_reassignment: proposalSupport.taskReassignmentSelection };
+      if (call.id === bootstrap.id && proposalSupport) result = { ...result, ...selectionContext(proposalSupport) };
       if (call.id === bootstrap.id && loadActionReceipts) {
         const receipts = actionReceiptsSchema.safeParse(await loadActionReceipts({ history: structuredClone(priorTurns) }));
         assertNotCancelled(signal);
