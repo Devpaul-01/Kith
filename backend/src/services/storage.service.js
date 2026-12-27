@@ -143,6 +143,36 @@ async function generateDownloadUrls(filePaths, expiresIn = 900) {
 }
 
 /**
+ * The bucket is private, so a stored /object/public/ link never loads. Swaps each
+ * file's `url` for a short-lived signed one. Only files sitting directly in the given
+ * folder are signed; anything else comes back with `url: null`. A Storage failure also
+ * gives null rather than failing the whole request.
+ */
+async function withSignedFileUrls(files, { workspaceId, folder }) {
+  if (!Array.isArray(files) || !files.length) return files;
+  const prefix = `workspaces/${workspaceId}/${folder}/`;
+
+  // Older rows hold only a URL, so fall back to the object path inside it.
+  const paths = files.map((file) => {
+    const path = file?.path || String(file?.url || '').split(`/object/public/${BUCKET}/`)[1];
+    return typeof path === 'string' && path.startsWith(prefix) && isSafeFileName(path.slice(prefix.length)) ? path : null;
+  });
+
+  let signed = new Map();
+  try {
+    signed = await generateDownloadUrls([...new Set(paths.filter(Boolean))]);
+  } catch (err) {
+    logger.error('File signing failed', { workspaceId, folder, error: err.message });
+  }
+
+  return files.map((file, i) => ({
+    ...file,
+    ...(paths[i] && { path: paths[i] }),
+    url: signed.get(paths[i]) || null,
+  }));
+}
+
+/**
  * Turns a client-supplied file reference into a TRUSTED { path, url }, or throws a 400.
  *
  * Why this exists: clients used to POST the final file URL, and the API stored whatever
@@ -348,6 +378,6 @@ async function deleteFile(filePath) {
 
 module.exports = {
   generateUploadUrl, generateDownloadUrl, generateDownloadUrls, deleteFile,
-  validateUpload, verifyUploadedFile, assertUploadPath, assertStoredFileName, resolveStoredFile,
+  validateUpload, withSignedFileUrls, verifyUploadedFile, assertUploadPath, assertStoredFileName, resolveStoredFile,
   isOwnAvatarPath, resolveAvatarUrl, verifyAvatarUpload, removeStaleAvatars,
 };

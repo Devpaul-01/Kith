@@ -9,6 +9,7 @@ const { NotFoundError, ConflictError } = require('../utils/errors');
 const logger                 = require('../utils/logger');
 const { generateUploadUrl, verifyUploadedFile, assertStoredFileName } = require('./storage.service');
 const { withSignedPhotoUrls } = require('./milestone-photos.service');
+const { withSignedFileUrls } = require('./storage.service');
 const { invalidateDashboard } = require('./dashboard-cache.service');
 const { withTimeout }        = require('../utils/withTimeout');
 
@@ -96,8 +97,12 @@ async function getTimeline({ workspaceId, limit, before, beforeContainer, before
   );
   const photosById = new Map(signed.map((s) => [s.id, s.photos]));
 
+  const withLinks = await Promise.all(items.map(async (i) => (i.type === 'milestone'
+    ? { ...i, photos: photosById.get(i.reference_id) }
+    : { ...i, photos: await withSignedFileUrls(i.photos, { workspaceId, folder: `outcome/${i.reference_id}` }) })));
+
   return {
-    items: items.map((i) => (i.type === 'milestone' ? { ...i, photos: photosById.get(i.reference_id) } : i)),
+    items: withLinks,
     next_cursor: {
       before_container: cursorFor(containerItems, c, containerCursor),
       before_milestone: cursorFor(milestoneItems, m, milestoneCursor),

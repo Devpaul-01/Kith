@@ -7,7 +7,7 @@
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ConflictError, ValidationError } = require('../utils/errors');
 const { generatePublicToken } = require('../utils/crypto');
-const { generateUploadUrl, resolveStoredFile, verifyUploadedFile } = require('./storage.service');
+const { generateUploadUrl, resolveStoredFile, verifyUploadedFile, withSignedFileUrls } = require('./storage.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
 const { getQueue } = require('../queues');
@@ -121,7 +121,7 @@ async function getContainer({ workspaceId, containerId, callerMemberId }) {
       recurrence_cadence, recurrence_days, recurrence_start, recurrence_end,
       carry_forward_unpaid, auto_generate_cycles,
       public_token, public_show_names,
-      outcome_details, outcome_files, converted_from_id,
+      outcome_details, outcome_files, cover_photos, converted_from_id,
       created_by, created_at, updated_at, completed_at, deleted_at,
       container_participants(id)
     `)
@@ -156,6 +156,9 @@ async function getContainer({ workspaceId, containerId, callerMemberId }) {
     .maybeSingle();
 
   const { container_participants, ...cleanContainer } = container;
+
+  cleanContainer.cover_photos  = await withSignedFileUrls(cleanContainer.cover_photos,  { workspaceId, folder: `covers/${containerId}` });
+  cleanContainer.outcome_files = await withSignedFileUrls(cleanContainer.outcome_files, { workspaceId, folder: `outcome/${containerId}` });
 
   return {
     container:                  cleanContainer,
@@ -229,7 +232,11 @@ async function updateContainer({ workspaceId, containerId, data, actorCtx, baseC
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.CONTAINER_SETTINGS_CHANGED, targetType: 'container', targetId: containerId, metadata: { container_name: container.name, fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
-  return container;
+  return {
+    ...container,
+    cover_photos:  await withSignedFileUrls(container.cover_photos,  { workspaceId, folder: `covers/${containerId}` }),
+    outcome_files: await withSignedFileUrls(container.outcome_files, { workspaceId, folder: `outcome/${containerId}` }),
+  };
 }
 
 async function completeContainer({ workspaceId, containerId, data, actorCtx }) {
