@@ -75,11 +75,11 @@ describe('Activities audit log — remediation regression suite', () => {
 
   // ───────────────────────────────────────────────────────────── controls
   describe('controls that must keep holding', () => {
-    it('ACT-C1: non-admins get 403 on all four audit-log endpoints', async () => {
+    it('ACT-C1: non-admins get 403 on export and the people lookup', async () => {
       const { workspace } = await seedTenant();
       const { auth } = await seedPerson(workspace.id);
 
-      for (const path of ['/audit-log', '/audit-log/export', '/audit-log/actions', '/audit-log/actors']) {
+      for (const path of ['/audit-log/export', '/audit-log/actors']) {
         const res = await request(app).get(`${base(workspace.id)}${path}`).set('Authorization', auth);
         expect(res.status).toBe(403);
       }

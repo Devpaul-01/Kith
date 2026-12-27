@@ -56,6 +56,13 @@ export function AccountSecurity() {
     onError: (error: unknown) => showToast.error(getErrorMessage(error)),
   });
 
+  // Reuses the reset-password email, so only the owner of the inbox can set a password.
+  const passwordLinkMutation = useMutation({
+    mutationFn: () => authService.forgotPassword(dbUser!.email),
+    onSuccess: () => showToast.success(`Check ${dbUser!.email} for your password link.`),
+    onError: (error: unknown) => showToast.error(getErrorMessage(error)),
+  });
+
   const logoutAllMutation = useMutation({
     mutationFn: () => authService.logoutAllDevices(),
     onSuccess: () => {
@@ -103,9 +110,12 @@ export function AccountSecurity() {
       ) : (
         <Card>
           <h2 className="font-semibold text-text-primary mb-1">Password</h2>
-          <p className="text-sm text-text-secondary">
-            You sign in with {dbUser?.auth_provider === 'apple' ? 'Apple' : 'Google'}, so this account has no password to change here.
+          <p className="text-sm text-text-secondary mb-3">
+            You sign in with {dbUser?.auth_provider === 'apple' ? 'Apple' : 'Google'}. You can also set a password, so you can sign in with your email too. The same link changes it later.
           </p>
+          <Button variant="secondary" onClick={() => passwordLinkMutation.mutate()} loading={passwordLinkMutation.isPending}>
+            Email me a password link
+          </Button>
         </Card>
       )}
 

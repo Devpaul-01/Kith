@@ -35,12 +35,13 @@ router.get('/search', searchCtrl.searchWorkspace);
 // Admin broadcast — send admin_announcement to all (or role-filtered) members
 router.post('/announce',  requireAdmin, wCtrl.announceToWorkspace);
 
-// Paginated, filterable audit log exposed to admins
-router.get('/audit-log',        requireAdmin, auditCtrl.getAuditLog);
+// Paginated, filterable audit log. Members get a limited view (see audit_log.service);
+// export and the people lookup stay admin-only.
+router.get('/audit-log',        auditCtrl.getAuditLog);
 router.get('/audit-log/export', requireAdmin, auditCtrl.exportAuditLog);
 // Filter sources for the Activities page: every action the log can hold, and every
 // person who can appear as an actor (removed members included).
-router.get('/audit-log/actions', requireAdmin, auditCtrl.getAuditActions);
+router.get('/audit-log/actions', auditCtrl.getAuditActions);
 router.get('/audit-log/actors',  requireAdmin, auditCtrl.getAuditActors);
 
 // Overdue contribution summary across all active containers

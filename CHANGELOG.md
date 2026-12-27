@@ -6,6 +6,17 @@ does not follow a dated release cadence.
 
 ---
 
+## Settings, activities and sign-in
+
+- Uploads read the file as soon as it is picked, payment and task proofs included.
+- An uploaded workspace picture now saves ("Invalid url" before).
+- Members can see a limited activity log.
+- Google accounts can set a password by email link.
+- The unused workspace visibility setting is gone, and tab lists scroll.
+- **Deploying:** redeploy backend and frontend. No migration is needed.
+
+---
+
 ## Photos, files and header
 
 - Cover photos and outcome files now load: the bucket is private, so they are

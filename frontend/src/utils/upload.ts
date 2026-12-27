@@ -3,20 +3,34 @@ export class UploadError extends Error {
   name = 'UploadError';
 }
 
+function readWithFileReader(file: File): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(file);
+  });
+}
+
 /**
- * PUTs a file to a signed Storage URL.
- *
- * The bytes are read into memory first: Android pickers can hand over a file
- * (often a cloud-backed gallery photo) that fails only once the browser streams
- * it, which looks like a network error and never reaches Storage.
+ * Copies a picked file into memory. Call it as soon as the file is chosen: Android
+ * can stop a page reading a picked file if it waits until the Upload button.
  */
-export async function putToSignedUrl(uploadUrl: string, file: File): Promise<void> {
-  let body: ArrayBuffer;
-  try {
-    body = await file.arrayBuffer();
-  } catch {
-    throw new UploadError('Your device could not open that file. Download it to your phone, then choose it again.');
+export async function loadIntoMemory(file: File): Promise<File> {
+  let cause = 'Error';
+  for (const read of [() => file.arrayBuffer(), () => readWithFileReader(file)]) {
+    try {
+      return new File([await read()], file.name, { type: file.type, lastModified: file.lastModified });
+    } catch (err) {
+      cause = (err as Error)?.name || cause;
+    }
   }
+  throw new UploadError(`Your phone would not let Kith read that file (${cause}). Pick it from your Gallery app, or screenshot the photo and upload that.`);
+}
+
+/** PUTs a file to a signed Storage URL, retrying once if the connection drops. */
+export async function putToSignedUrl(uploadUrl: string, file: File): Promise<void> {
+  const body = await file.arrayBuffer();
 
   const send = () => fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body });
   let res: Response;

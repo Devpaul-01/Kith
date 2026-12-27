@@ -14,7 +14,6 @@ export interface Workspace {
   avatar_url: string | null;
   plan: 'free' | 'core' | 'pro';
   plan_expires_at: string | null;
-  visibility: 'private' | 'public';
   bank_details?: Record<string, unknown>;
   created_by: string;
   created_at: string;
@@ -49,7 +48,6 @@ export interface UpdateWorkspacePayload {
   timezone?: string;
   family_type?: FamilyType;
   avatar_url?: string | null;
-  visibility?: 'private' | 'public';
   bank_details?: Record<string, unknown>;
 }
 

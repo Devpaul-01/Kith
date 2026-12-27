@@ -5,7 +5,7 @@ import { milestoneService, type UpdateMilestonePayload } from '@/services/milest
 import { invalidateTimeline } from '@/utils/timelineCache';
 import { parseApiError, userMessage } from '@/utils/errors';
 import { openSafeUrl, safeHttpUrl } from '@/utils/safeUrl';
-import { putToSignedUrl, UploadError } from '@/utils/upload';
+import { loadIntoMemory, putToSignedUrl, UploadError } from '@/utils/upload';
 import { shrinkImage } from '@/utils/shrinkImage';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -343,9 +343,17 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
               <span className="text-sm text-text-secondary">Click to select image</span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/*"
                 className="hidden"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                onChange={async (e) => {
+                  const picked = e.target.files?.[0];
+                  if (!picked) return;
+                  try {
+                    setSelectedFile(await loadIntoMemory(picked));
+                  } catch (err) {
+                    showToast.error((err as Error).message);
+                  }
+                }}
               />
             </label>
           )}

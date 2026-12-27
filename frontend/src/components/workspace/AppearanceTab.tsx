@@ -12,7 +12,7 @@ import { Upload } from 'lucide-react';
 
 interface AppearanceTabProps {
   workspace: Workspace;
-  onUpdate: (payload: { avatar_url?: string | null }) => void;
+  onUpdate: (payload: { avatar_url?: string | null }) => Promise<unknown>;
   isUpdating: boolean;
 }
 
@@ -45,7 +45,6 @@ export function AppearanceTab({ workspace, onUpdate, isUpdating }: AppearanceTab
       );
       if (result) {
         qc.invalidateQueries({ queryKey: KEYS.workspace(workspace.id) });
-        showToast.success('Workspace avatar updated');
       }
     } catch (error) {
       showToast.error('Failed to upload avatar');
@@ -96,7 +95,7 @@ export function AppearanceTab({ workspace, onUpdate, isUpdating }: AppearanceTab
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onUpdate({ avatar_url: null })}
+              onClick={() => { void onUpdate({ avatar_url: null }).catch(() => {}); }}
               disabled={isUpdating}
             >
               Remove Avatar

@@ -56,9 +56,6 @@ describe('validators/workspace.validator', () => {
       expect(() => updateWorkspaceSchema.parse({ description: null, avatar_url: null })).not.toThrow();
     });
 
-    it('rejects an invalid visibility value', () => {
-      expect(() => updateWorkspaceSchema.parse({ visibility: 'secret' })).toThrow(ZodError);
-    });
   });
 
   describe('updateSettingsSchema', () => {

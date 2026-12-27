@@ -6,7 +6,7 @@ import { KEYS } from '@/constants/queryKeys';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import showToast from '@/lib/toast';
-import { putToSignedUrl } from '@/utils/upload';
+import { loadIntoMemory, putToSignedUrl } from '@/utils/upload';
 import { shrinkImage } from '@/utils/shrinkImage';
 import { Upload, X, Image } from 'lucide-react';
 
@@ -32,7 +32,7 @@ export function CoverPhotoUpload({
 
   const currentCoverUrl = currentCoverPhotos.length > 0 ? currentCoverPhotos[0].url : null;
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -47,8 +47,17 @@ export function CoverPhotoUpload({
       return;
     }
 
-    setSelectedFile(file);
-    const url = URL.createObjectURL(file);
+    let copy: File;
+    try {
+      copy = await loadIntoMemory(file);
+    } catch (err) {
+      showToast.error((err as Error).message);
+      e.target.value = '';
+      return;
+    }
+
+    setSelectedFile(copy);
+    const url = URL.createObjectURL(copy);
     setPreviewUrl(url);
   };
 
@@ -188,7 +197,7 @@ export function CoverPhotoUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*"
             className="hidden"
             onChange={handleFileSelect}
           />

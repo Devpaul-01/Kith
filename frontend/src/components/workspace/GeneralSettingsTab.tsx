@@ -36,18 +36,12 @@ const FAMILY_TYPES = [
   { value: 'other', label: 'Other' },
 ];
 
-const VISIBILITY_OPTIONS = [
-  { value: 'private', label: 'Private - Only members can see this workspace' },
-  { value: 'public', label: 'Public - Anyone can view (members only to contribute)' },
-];
-
 const generalSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(80),
   description: z.string().max(500).optional().nullable(),
   base_currency: z.string().min(1, 'Currency is required'),
   timezone: z.string().min(1, 'Timezone is required'),
   family_type: z.enum(['nuclear','extended','blended','community','association','other']),
-  visibility: z.enum(['private', 'public']),
 });
 
 type GeneralForm = z.infer<typeof generalSchema>;
@@ -60,7 +54,6 @@ interface GeneralSettingsTabProps {
     base_currency?: string;
     timezone?: string;
     family_type?: FamilyType;
-    visibility?: 'private' | 'public';
   }) => void;
   isUpdating: boolean;
 }
@@ -74,7 +67,6 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
       base_currency: workspace.base_currency,
       timezone: workspace.timezone ?? 'UTC',
       family_type: workspace.family_type,
-      visibility: workspace.visibility,
     },
   });
 
@@ -85,7 +77,6 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
       base_currency: data.base_currency,
       timezone: data.timezone,
       family_type: data.family_type,
-      visibility: data.visibility,
     });
   };
 
@@ -128,14 +119,6 @@ export function GeneralSettingsTab({ workspace, onUpdate, isUpdating }: GeneralS
           error={errors.family_type?.message}
           {...register('family_type')}
         />
-
-        <Select
-          label="Visibility"
-          options={VISIBILITY_OPTIONS}
-          error={errors.visibility?.message}
-          {...register('visibility')}
-        />
-
         <div className="border-t border-border pt-4">
           <Button type="submit" loading={isUpdating}>
             Save Changes

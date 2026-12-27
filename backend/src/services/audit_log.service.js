@@ -10,7 +10,7 @@
 // the CSV export from drifting out of sync.
 
 const { supabaseAdmin } = require('../config/supabase');
-const { describeAuditDetails, listAuditActions } = require('../constants/audit-actions');
+const { describeAuditDetails, listAuditActions, MEMBER_VISIBLE_ACTIONS } = require('../constants/audit-actions');
 const { AUDIT_EXPORT_MAX_ROWS, AUDIT_EXPORT_BATCH_SIZE } = require('../constants/audit-limits');
 const { csvSafe } = require('../utils/csv-safe');
 const { selectAll } = require('../utils/select-all');
@@ -61,13 +61,19 @@ function orderNewestFirst(query) {
   return query.order('created_at', { ascending: false }).order('id', { ascending: false });
 }
 
+// Members see names only: never amounts, who paid, or who an announcement went to.
+const MEMBER_DETAIL_KEYS = ['name', 'title', 'container_name', 'source_container_name'];
+const memberMetadata = (metadata) =>
+  Object.fromEntries(Object.entries(metadata || {}).filter(([key]) => MEMBER_DETAIL_KEYS.includes(key)));
+
 /** Number of rows in the workspace's log that match the filters. */
-async function countAuditLog({ workspaceId, filters }) {
+async function countAuditLog({ workspaceId, filters, memberView }) {
   let query = supabaseAdmin
     .from('audit_log')
     .select('id', { count: 'exact', head: true })
     .eq('workspace_id', workspaceId);
 
+  if (memberView) query = query.in('action', MEMBER_VISIBLE_ACTIONS);
   query = applyAuditLogFilters(query, filters);
 
   const { count, error } = await query;
@@ -81,19 +87,23 @@ async function countAuditLog({ workspaceId, filters }) {
  * A page past the last one is an empty page with the real total, not an error (ACT-08).
  * @returns {Promise<{entries: Array, count: number, page: number, perPage: number}>}
  */
-async function getAuditLog({ workspaceId, filters, page, perPage, offset }) {
+async function getAuditLog({ workspaceId, filters: requested, page, perPage, offset, memberView }) {
+  // Filtering by person stays admin-only.
+  const filters = memberView ? { ...requested, actor_member_id: undefined } : requested;
+
   let query = supabaseAdmin
     .from('audit_log')
     .select('id, action, target_type, metadata, created_at, actor_member:workspace_members!actor_member_id(display_name)', { count: 'exact' })
     .eq('workspace_id', workspaceId);
 
+  if (memberView) query = query.in('action', MEMBER_VISIBLE_ACTIONS);
   query = orderNewestFirst(applyAuditLogFilters(query, filters)).range(offset, offset + perPage - 1);
 
   const { data, error, count } = await query;
 
   if (error) {
     if (error.code === PGRST_RANGE_NOT_SATISFIABLE) {
-      return { entries: [], count: await countAuditLog({ workspaceId, filters }), page, perPage };
+      return { entries: [], count: await countAuditLog({ workspaceId, filters, memberView }), page, perPage };
     }
     throw dbError(error);
   }
@@ -107,7 +117,7 @@ async function getAuditLog({ workspaceId, filters, page, perPage, offset }) {
     action:      e.action,
     target_type: e.target_type,
     actor_name:  e.actor_member?.display_name || 'System',
-    details:     describeAuditDetails(e.metadata),
+    details:     describeAuditDetails(memberView ? memberMetadata(e.metadata) : e.metadata),
     created_at:  e.created_at,
   }));
 
@@ -194,8 +204,9 @@ async function exportAuditLogCsv({ workspaceId, filters, limit = AUDIT_EXPORT_MA
 }
 
 /** Every action the log can contain, for the Action filter (ACT-09). */
-function getAuditActions() {
-  return listAuditActions();
+function getAuditActions({ memberView } = {}) {
+  const actions = listAuditActions();
+  return memberView ? actions.filter((a) => MEMBER_VISIBLE_ACTIONS.includes(a.value)) : actions;
 }
 
 /**

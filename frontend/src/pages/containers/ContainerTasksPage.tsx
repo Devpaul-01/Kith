@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { loadIntoMemory, putToSignedUrl } from '@/utils/upload';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
@@ -286,12 +287,7 @@ export default function ContainerTasksPage() {
         );
 
         // Step 2: Upload to pre-signed URL
-        const uploadResponse = await fetch(upload_url, {
-          method:  'PUT',
-          body:    proofFile,
-          headers: { 'Content-Type': proofFile.type },
-        });
-        if (!uploadResponse.ok) throw new Error(`Upload failed: ${uploadResponse.status}`);
+        await putToSignedUrl(upload_url, proofFile);
 
         // Step 3: Register the uploaded file against the task
         await taskService.confirmProof(workspaceId, containerId!, completeTask.id, {
@@ -342,7 +338,12 @@ export default function ContainerTasksPage() {
         type="file"
         accept="image/*,application/pdf"
         className="hidden"
-        onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+        onChange={async (e) => {
+          const picked = e.target.files?.[0];
+          if (!picked) return setProofFile(null);
+          try { setProofFile(await loadIntoMemory(picked)); }
+          catch (err) { showToast.error((err as Error).message); }
+        }}
       />
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}

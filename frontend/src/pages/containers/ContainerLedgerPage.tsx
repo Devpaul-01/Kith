@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { loadIntoMemory, putToSignedUrl, UploadError } from '@/utils/upload';
 import { Link, useParams } from 'react-router-dom';
 import {
   useInfiniteQuery,
@@ -321,11 +322,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
         workspaceId, containerId!, proofEntry.id,
         { filename: uploadFile.name, content_type: uploadFile.type, file_size: uploadFile.size },
       );
-      await fetch(upload_url, {
-        method: 'PUT', 
-        headers: { 'Content-Type': uploadFile.type }, 
-        body: uploadFile,
-      });
+      await putToSignedUrl(upload_url, uploadFile);
       await ledgerService.confirmProof(workspaceId, containerId!, proofEntry.id, {
         file_path, 
         name: uploadFile.name, 
@@ -336,8 +333,8 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       showToast.success('Proof uploaded');
       setProofEntry(null);
       setUploadFile(null);
-    } catch {
-      showToast.error('Failed to upload proof');
+    } catch (err) {
+      showToast.error(err instanceof UploadError ? err.message : 'Failed to upload proof');
     } finally {
       setUploading(false);
     }
@@ -832,7 +829,12 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             type="file" 
             accept="image/*,application/pdf" 
             className="hidden"
-            onChange={e => setUploadFile(e.target.files?.[0] ?? null)} 
+            onChange={async e => {
+              const picked = e.target.files?.[0];
+              if (!picked) return setUploadFile(null);
+              try { setUploadFile(await loadIntoMemory(picked)); }
+              catch (err) { showToast.error((err as Error).message); }
+            }} 
           />
 
           {uploadFile ? (

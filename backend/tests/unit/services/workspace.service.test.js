@@ -109,7 +109,7 @@ describe('services/workspace.service', () => {
     it('shapes memberships with workspace fields flattened, defaulting missing nested fields to null', async () => {
       mockSupabaseInstance.mockNextResponse({
         data: [
-          { id: 'm1', role: 'admin', display_name: 'Bob', workspace_id: WORKSPACE_ID, workspaces: { name: 'The Smiths', base_currency: 'USD', avatar_url: null, visibility: 'private' } },
+          { id: 'm1', role: 'admin', display_name: 'Bob', workspace_id: WORKSPACE_ID, workspaces: { name: 'The Smiths', base_currency: 'USD', avatar_url: null } },
           { id: 'm2', role: 'member', display_name: 'Alice', workspace_id: 'ws-2', workspaces: null },
         ],
         error: null,
@@ -119,11 +119,11 @@ describe('services/workspace.service', () => {
 
       expect(result[0]).toEqual({
         member_id: 'm1', role: 'admin', display_name: 'Bob', workspace_id: WORKSPACE_ID,
-        workspace_name: 'The Smiths', base_currency: 'USD', avatar_url: null, visibility: 'private',
+        workspace_name: 'The Smiths', base_currency: 'USD', avatar_url: null,
       });
       expect(result[1]).toEqual({
         member_id: 'm2', role: 'member', display_name: 'Alice', workspace_id: 'ws-2',
-        workspace_name: null, base_currency: null, avatar_url: null, visibility: null,
+        workspace_name: null, base_currency: null, avatar_url: null,
       });
     });
   });

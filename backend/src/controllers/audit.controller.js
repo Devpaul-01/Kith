@@ -16,6 +16,7 @@ async function getAuditLog(req, res, next) {
 
     const { entries, count } = await auditLogService.getAuditLog({
       workspaceId, filters, page, perPage, offset,
+      memberView: req.member?.role !== 'admin', // anything but admin gets the limited view
     });
 
     paginate(res, { entries }, count, page, perPage);
@@ -42,7 +43,7 @@ async function exportAuditLog(req, res, next) {
 
 async function getAuditActions(req, res, next) {
   try {
-    success(res, { actions: auditLogService.getAuditActions() });
+    success(res, { actions: auditLogService.getAuditActions({ memberView: req.member?.role !== 'admin' }) });
   } catch (err) { next(err); }
 }
 
