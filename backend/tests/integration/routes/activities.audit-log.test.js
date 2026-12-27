@@ -15,7 +15,7 @@ const { mockAuthenticatedRequest } = require('../../helpers/authHelper');
 const {
   seedWorkspaceWithAdmin, seedAdditionalMember, seedContainerWithParticipants, cleanupWorkspace,
 } = require('../../helpers/dbHelper');
-const { buildContainer } = require('../../fixtures/factories');
+const { buildContainer, buildLedgerEntry } = require('../../fixtures/factories');
 const { AUDIT_ACTIONS } = require('../../../src/constants/audit-actions');
 
 // Minimal RFC 4180 reader: quoted cells, doubled quotes, newlines inside quotes.
@@ -732,4 +732,51 @@ describe('Activities audit log — remediation regression suite', () => {
       expect(del.error).toBeTruthy();
     });
   });
+
+  // ───────────────────────────────────────────── merge-readiness review
+  describe('review: audit snapshots stay inside the workspace and name their subject', () => {
+    it('removing a member from another workspace\'s group -> 404, nothing removed, no names logged', async () => {
+      const a = await seedTenant();
+      const b = await seedTenant();
+      const outsider = await seedPerson(b.workspace.id, { name: 'Other Tenant Person' });
+      const created = await request(app).post(`${base(b.workspace.id)}/groups`).set('Authorization', b.adminAuth)
+        .send({ name: 'Other Tenant Group', member_ids: [outsider.member.id] });
+      const groupId = created.body.data.group.id;
+
+      const res = await request(app).delete(`${base(a.workspace.id)}/groups/${groupId}/members/${outsider.member.id}`).set('Authorization', a.adminAuth);
+
+      expect(res.status).toBe(404);
+      const { data: stillThere } = await supabaseAdmin.from('group_members').select('workspace_member_id').eq('group_id', groupId);
+      expect(stillThere).toEqual([{ workspace_member_id: outsider.member.id }]);
+      expect(await entriesFor(a.workspace.id, a.adminAuth, 'group.member_removed')).toEqual([]);
+    });
+
+    it('a resolved dispute names the pool, whose payment it was and the amount', async () => {
+      const { workspace, admin, adminAuth } = await seedTenant();
+      const payer = await seedPerson(workspace.id, { name: 'Disputed Dayo' });
+      const { container } = await seedContainerWithParticipants(supabaseAdmin, {
+        workspaceId: workspace.id, createdBy: admin.id, containerOverrides: { name: 'Dues' },
+      });
+      const { data: entry, error } = await supabaseAdmin.from('ledger_entries').insert(buildLedgerEntry({
+        workspace_id: workspace.id, container_id: container.id, contributor_id: payer.member.id,
+        recorded_by: admin.id, status: 'confirmed', confirmed_by: admin.id, confirmed_at: new Date().toISOString(),
+      })).select().single();
+      expect(error).toBeNull();
+      const raised = await request(app).post(`${base(workspace.id)}/containers/${container.id}/ledger/${entry.id}/dispute`)
+        .set('Authorization', adminAuth).send({ reason: 'The amount looks wrong' });
+      expect(raised.status).toBe(201);
+      const resolved = await request(app).post(`${base(workspace.id)}/disputes/${raised.body.data.dispute.id}/resolve`)
+        .set('Authorization', adminAuth).send({ resolution_note: 'Checked the receipt', outcome: 'payment_valid' });
+      expect(resolved.status).toBe(200);
+
+      const [logged] = await entriesFor(workspace.id, adminAuth, 'dispute.resolved');
+      expect(detailsOf(logged)).toEqual({
+        Container: 'Dues',
+        Contributor: 'Disputed Dayo',
+        Amount: `${entry.original_amount} ${entry.original_currency}`,
+        Outcome: 'Payment confirmed valid',
+      });
+    });
+  });
 });
+
