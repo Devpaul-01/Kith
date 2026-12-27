@@ -6,6 +6,21 @@ does not follow a dated release cadence.
 
 ---
 
+## Groups
+
+- A member of one workspace can no longer remove people from another
+  workspace's group.
+- Removed members no longer appear in groups or get added to events from one,
+  and a failed create or add no longer leaves a half-made group or reports
+  success.
+- Adding an event's participants from a group of more than 1,000 people no
+  longer drops everyone past the first 1,000.
+- **Deploying:** run `migrations/008_groups_integrity.sql` **before** the new
+  code. Without it, creating a group and adding group members fail. It only
+  adds two functions and changes no data.
+
+---
+
 ## Members
 
 - A member of one workspace can no longer read another workspace's member
