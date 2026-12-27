@@ -19,6 +19,7 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useUIStore } from '@/store/uiStore';
 import { useLogout } from '@/hooks/useLogout';
+import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 
 export function Sidebar() {
   const isAdmin = useIsAdmin();
@@ -101,6 +102,12 @@ export function Sidebar() {
         </nav>
 
         <div className="border-t border-border p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          {/* Shown only while Kith isn't installed */}
+          <InstallAppButton
+            variant="ghost"
+            fullWidth
+            className="justify-start gap-3 px-3 py-2.5 font-medium [&>svg]:h-[18px] [&>svg]:w-[18px]"
+          />
           <button
             type="button"
             onClick={logout}

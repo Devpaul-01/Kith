@@ -8,8 +8,6 @@ interface Props {
   size?: 'sm' | 'md' | 'lg';
   variant?: 'primary' | 'secondary' | 'ghost';
   fullWidth?: boolean;
-  /** Icon only below the `sm` breakpoint, for crowded headers. */
-  compact?: boolean;
   className?: string;
 }
 
@@ -19,7 +17,7 @@ interface Props {
  * Chromium shows the browser's install dialog; iPhone/iPad (which has no install
  * API) shows the Add to Home Screen steps instead.
  */
-export function InstallAppButton({ size = 'sm', variant = 'secondary', fullWidth, compact, className }: Props) {
+export function InstallAppButton({ size = 'sm', variant = 'secondary', fullWidth, className }: Props) {
   const { kind, install } = useInstallOffer();
   const [showIosSteps, setShowIosSteps] = useState(false);
 
@@ -36,7 +34,7 @@ export function InstallAppButton({ size = 'sm', variant = 'secondary', fullWidth
         onClick={() => { if (kind === 'native') void install(); else setShowIosSteps(true); }}
       >
         <Download size={16} aria-hidden="true" />
-        <span className={compact ? 'sr-only sm:not-sr-only' : undefined}>Install app</span>
+        Install app
       </Button>
 
       {kind === 'ios' && (
