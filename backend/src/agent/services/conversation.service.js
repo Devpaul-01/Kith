@@ -9,6 +9,10 @@ const {
   CONVERSATION_LIMITS, historySchema, conversationResultSchema, selectionDisplaySchema,
 } = require('../validators/conversation.validator');
 const { selectionRequestSchema } = require('../validators/target-resolution.validator');
+const { extractProposalReferences } = require('./proposal-history.service');
+const { getAvailableTools } = require('./tool-registry.service');
+const { definitions: proposalDefinitions } = require('./proposal-registry.service');
+const { selectTargetDefinition } = require('../validators/target-resolution.validator');
 
 const unavailable = () => new AppError('Conversation history is unavailable. Please try again.', 503, 'AGENT_CONVERSATION_UNAVAILABLE');
 const missing = () => new AppError('Conversation not found. Start a new conversation.', 404, 'AGENT_CONVERSATION_NOT_FOUND');
@@ -47,6 +51,24 @@ function selectionDisplay(lastRequest, selectionInput) {
   const match = request.data.candidates.find((candidate) => canonical(candidate.selection) === submitted);
   if (!match) return null;
   return selectionDisplaySchema.parse({ field, title: match.title, subtitle: match.subtitle });
+}
+
+/**
+ * Whether saved model history can be replayed. Damaged history is left behind so
+ * the conversation keeps working; it is never repaired or trusted, so a damaged
+ * record cannot produce or forge a proposal receipt.
+ */
+function replayableHistory(history, context) {
+  const parsed = historySchema.safeParse(history);
+  if (!parsed.success) return null;
+  const known = new Set([
+    'get_my_context', selectTargetDefinition.name,
+    ...getAvailableTools(context).map((tool) => tool.name),
+    ...proposalDefinitions.map((definition) => definition.name),
+  ]);
+  if (parsed.data.flat().some((message) => (message.tool_calls || []).some((call) => !known.has(call.function.name)))) return null;
+  try { extractProposalReferences(parsed.data); } catch { return null; }
+  return parsed.data;
 }
 
 function ownerOf(context) {
@@ -119,8 +141,8 @@ async function runConversationTurn({
     // conversation.
     let history = [];
     if (admission.model_role === role) {
-      const parsed = historySchema.safeParse(admission.model_history);
-      if (parsed.success) history = parsed.data;
+      const usable = replayableHistory(admission.model_history, context);
+      if (usable) history = usable;
       else logger.warn('Agent conversation model history reset', { ...trace, reason: 'invalid' });
     } else if (admission.model_history.length > 0) {
       logger.info('Agent conversation model history reset', { ...trace, reason: 'role_changed' });
