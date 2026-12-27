@@ -41,15 +41,7 @@ Commands used for evidence (all from the repo root):
 
 | ID | Why deferred |
 |---|---|
-| T-03 `update_task_details` | Write tool. Needs a proposal service, validator, presenter, card UI and tests. Not started. |
-| T-04 `add_participants_from_group` | Same, and it fans out to many people, so it needs its own approval-card design. Not started. |
-| T-05 `announce_to_workspace` | **Decision D-1** (tier 3, recipient count shown, daily cap) is recorded. Reaches many people and needs the card, cap and notification plumbing. Not started. |
-| T-06 expenses via the agent | **Decision D-8**: admin only. Needs the ledger-service check the review asked for first. Not started. |
-| T-07 milestones create/update | Experimental, low impact. |
-| T-08 `restore_container` | Small, but needs a proposal service and card. Not started. |
-| T-09 public link | Not started. |
-| T-10 `remind_members` | Needs a new backend capability. Large. |
-| T-11 smaller asymmetries | P3. |
+| T-06 expenses via the agent | **Decision D-8**: admin only. The check the review asked for failed: container and member totals do not filter on `entry_type`, so an expense recorded against a member counts as money that member paid. The ledger needs to separate expenses first. Not built. |
 | A-03 parallel reads | Low impact; touches the tool loop that A-01/A-02 just changed. |
 | A-04 overall turn deadline | Not started. |
 | A-05 refresh an expired card | Not started. |
@@ -58,6 +50,20 @@ Commands used for evidence (all from the repo root):
 | B-04 reconciliation for indeterminate outcomes | P3, not started. |
 | X-01 consolidate `selected_*` plumbing | Large refactor, low value now. |
 | V-7 stored-history anomaly throws 503 | Deliberately left. `extractProposalReferences` fails closed so a corrupt history cannot lose or forge a proposal receipt; the error already tells the user to start a new conversation. Changing it would weaken that guarantee for a Low-severity case. |
+
+## 2b. Built 2026-12-27 (branch `feat/agent-write-tools`)
+
+| ID | Status | Commits |
+|---|---|---|
+| T-03 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 25d08ba, c5bd997 |
+| T-04 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 5637ae1 |
+| T-05 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 0483e7d |
+| T-07 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 1480a64 |
+| T-08 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 6600f52 |
+| T-09 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 6600f52 |
+| T-10 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 0483e7d |
+| T-11 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 5637ae1, c86109d |
+| Pre-existing: container targets returned 400 | Fixed | 84b1575 |
 
 ## 3. Rejected / not built by decision
 

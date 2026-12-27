@@ -189,3 +189,34 @@ Requested after this report was written. Sections 1 to 17 describe the branch as
 - Tests that drove the Groq adapter now drive Gemini, and the shared transport tests moved to `gemini-transport.test.js`. The Mistral and fallback tests were removed with their code. This also resolves the e2e setup note in section 12: the scripted model now answers the Gemini endpoint.
 - Backend unit project after the change: 273 suites, 11,786 tests passed.
 
+## 19. Addendum (2026-12-27): the new admin actions
+
+Built T-03, T-04, T-05, T-07, T-08, T-09, T-10 and T-11 on `feat/agent-write-tools`.
+This supersedes the "deferred write tools" lines in sections 1, 14 and 17.
+All are Tier 3 approval cards on one shared path (see `PROPOSALS.md`).
+
+**Not built: T-06 (expenses).** Container totals sum ledger entries without
+filtering on `entry_type`. An admin-recorded expense against a member would show
+as that member having paid. This needs a ledger decision before an assistant tool.
+
+**Pre-existing bug fixed (`84b1575`).** Choosing a container by name for any write
+tool returned 400 on a real database, because the container search rejects the
+caller fields it was given. Unit tests replace the search, so they did not see it.
+
+**Found, not fixed.** `addParticipantsFromGroup` (the existing HTTP route) filters
+an embedded relation without an inner join, so by PostgREST rules removed members
+are not excluded. Not reproduced by a test. The assistant tool does its own
+filtering and is not affected.
+
+**Choices you may want to change.** Announcements 3 a day and reminder batches 5
+a day per workspace; a member is reminded at most once a day per container; at
+most 50 people per group add or reminder.
+
+**History note.** `c5bd997` leaves three pinned-count frontend tests failing; the
+next commits (`1480a64` onwards) update them. History was not rewritten.
+
+**Test results.** Backend unit 11,786 passed. Integration 437 passed and 5 failed, then one more concurrency test passed
+(the same 5 as before this work). Frontend 249 passed; `tsc` shows the same 59
+errors. Playwright 75 of 75 passed. The model is scripted throughout, so
+how a live Gemini model picks these tools has not been tested.
+
