@@ -2,10 +2,7 @@
 import { Menu, Bell, UserPlus, Search } from 'lucide-react';
 import { useUIStore } from '@/store/uiStore';
 import { useNotificationCount } from '@/hooks/useNotifications';
-import { Avatar } from '@/components/ui/Avatar';
-import { useDbUser } from '@/hooks/useAuth';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
-import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { InviteModal } from '@/components/workspace/InviteModal';
 import { GlobalSearchModal } from './GlobalSearchModal';
@@ -16,8 +13,6 @@ import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 export function Header() {
   const { toggleSidebar, toggleNotificationDrawer } = useUIStore();
   const { data } = useNotificationCount();
-  const user = useDbUser();
-  const nav = useNavigate();
   const isAdmin = useIsAdmin();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
@@ -26,9 +21,9 @@ export function Header() {
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-border flex items-center justify-between px-4 lg:px-6 sticky top-0 z-20">
-        <div className="flex items-center gap-3 min-w-0">
-          <button onClick={toggleSidebar} aria-label="Open menu" className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
+      <header className="h-16 bg-white border-b border-border flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 sticky top-0 z-20">
+        <div className="flex flex-1 items-center gap-1 sm:gap-3 min-w-0">
+          <button onClick={toggleSidebar} aria-label="Open menu" className="lg:hidden shrink-0 p-2 rounded-lg hover:bg-slate-100">
             <Menu size={20} />
           </button>
           <WorkspaceSwitcher />
@@ -72,18 +67,6 @@ export function Header() {
                 {count > 99 ? '99+' : count}
               </span>
             )}
-          </button>
-
-          {/* Profile Button */}
-          <button
-            onClick={() => nav('/app/settings/profile')}
-            aria-label="Your profile and settings"
-            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
-          >
-            <Avatar src={user?.avatar_url} name={user?.full_name} size="sm" />
-            <span className="hidden sm:block text-sm font-medium text-text-primary max-w-[120px] truncate">
-              {user?.full_name}
-            </span>
           </button>
         </div>
       </header>

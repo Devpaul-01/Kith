@@ -144,7 +144,8 @@ test.describe('After the fixes (UI + DB)', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await shot(page, 'AFTER-phone-390-dashboard');
-    await page.getByRole('button', { name: 'Your profile and settings' }).click();
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByRole('link', { name: 'Profile' }).click();
     await expect(page).toHaveURL(/\/app\/settings/);
     await shot(page, 'AFTER-phone-390-settings-has-logout');
     await expect(page.getByRole('button', { name: /Log out/ })).toBeVisible();
