@@ -175,6 +175,14 @@ describe('reviewed assistant actions', () => {
       expect(sent.map((n) => [n.recipient_id, n.title, n.body])).toEqual([[member.member.id, 'Meeting', 'Sunday at 4pm']]);
     });
 
+    it('sends once when the same card is approved twice at the same moment', async () => {
+      const tenant = await h.seedTenant();
+      const res = await announce(tenant);
+      const { id } = res.body.data.proposal;
+      await Promise.all([h.decide(tenant, tenant.admin, id), h.decide(tenant, tenant.admin, id)]);
+      expect(await rowsWhere('notifications', 'workspace_id', tenant.workspace.id)).toHaveLength(1);
+    });
+
     it('stops at the daily limit', async () => {
       const tenant = await h.seedTenant();
       process.env.AGENT_ANNOUNCE_DAILY_CAP = '1';
