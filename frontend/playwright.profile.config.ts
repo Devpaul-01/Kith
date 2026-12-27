@@ -40,7 +40,7 @@ export default defineConfig({
         NODE_ENV: 'test', PORT: '3000', LOG_LEVEL: 'error', FRONTEND_URL: 'http://localhost:5173', API_BASE_URL: 'http://localhost:3000',
         SUPABASE_URL: 'http://localhost:3001', SUPABASE_SERVICE_ROLE_KEY: serviceKey, SUPABASE_ANON_KEY: serviceKey,
         REDIS_URL: process.env.E2E_REDIS_URL || 'redis://localhost:6379/3', JWT_SECRET: 'e2e-only', STORAGE_BUCKET_NAME: 'kith-files-e2e',
-        FILE_VERIFICATION_ENABLED: 'true', SENTRY_DSN: '', FIREBASE_SERVICE_ACCOUNT: '', RESEND_API_KEY: 're_e2e_dummy', EMAIL_FROM: 'e2e@example.test',
+        FILE_VERIFICATION_ENABLED: 'true', SENTRY_DSN: '', FIREBASE_SERVICE_ACCOUNT: '', BREVO_API_KEY: '', EMAIL_FROM: 'e2e@example.test',
       },
     },
     {

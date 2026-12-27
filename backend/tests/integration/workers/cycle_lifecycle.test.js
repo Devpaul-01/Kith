@@ -2,7 +2,7 @@
 //
 // Doc 3 Section 5.3 — cycle_lifecycle.service.js (runCycleLifecycle).
 // Business logic exercised directly against the real Postgres/Redis
-// stack per Doc 3 Section 5's recommendation (a); Firebase/Resend are
+// stack per Doc 3 Section 5's recommendation (a); Firebase/Brevo are
 // mocked per Doc 3 Section 1's "mock external SaaS always" rule (see
 // tests/setup.integration.js).
 

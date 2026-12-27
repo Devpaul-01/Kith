@@ -1,7 +1,7 @@
 // tests/helpers/testApp.js
 //
 // Builds a supertest-ready instance of the real src/app.js for
-// INTEGRATION tests, with external SaaS (Firebase/Resend) mocked per the
+// INTEGRATION tests, with external SaaS (Firebase/Brevo) mocked per the
 // "mock external SaaS always" rule and real Postgres/Redis wired via the
 // env vars tests/setup.integration.js already set before this file's
 // require('../../src/app') executes.
@@ -37,7 +37,7 @@ function getTestApp() {
   if (!cachedApp) {
     // Require lazily so this only happens once a project's
     // setupFilesAfterEnv (setup.integration.js / setup.ratelimit.js) has
-    // already set process.env and mocked config/firebase + config/resend.
+    // already set process.env and mocked config/firebase + config/email.
     cachedApp = require('../../src/app');
   }
   return cachedApp;

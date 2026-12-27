@@ -9,13 +9,13 @@ jest.mock('../../../src/config/supabase', () => {
     __mockInstance: instance,
   };
 });
-jest.mock('../../../src/config/resend', () => require('../../mocks/resend.mock'));
+jest.mock('../../../src/config/email', () => require('../../mocks/email.mock'));
 jest.mock('../../../src/utils/logger', () => ({
   info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
 }));
 
 const { processDataExport } = require('../../../src/services/data_export.service');
-const { __mockEmailsSend } = require('../../mocks/resend.mock');
+const { __mockEmailsSend } = require('../../mocks/email.mock');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 describe('services/data_export.service — processDataExport', () => {
@@ -54,14 +54,14 @@ describe('services/data_export.service — processDataExport', () => {
     ).rejects.toThrow('member query failed');
   });
 
-  it('Resend throws -> the promise rejects (BullMQ retry engages)', async () => {
+  it('Email client throws -> the promise rejects (BullMQ retry engages)', async () => {
     mockSupabaseInstance.mockNextResponse({ data: { id: 'user-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [], error: null });
-    __mockEmailsSend.mockRejectedValueOnce(new Error('resend down'));
+    __mockEmailsSend.mockRejectedValueOnce(new Error('email down'));
 
     await expect(
       processDataExport({ userId: 'user-1', userEmail: 'a@b.com', workspaceIds: [] })
-    ).rejects.toThrow('resend down');
+    ).rejects.toThrow('email down');
   });
 
   it('attaches both CSV files with distinct filenames', async () => {

@@ -3,6 +3,6 @@ module.exports = {
   ...require('./supabase.mock'),
   ...require('./redis.mock'),
   ...require('./firebase.mock'),
-  ...require('./resend.mock'),
+  ...require('./email.mock'),
   ...require('./bullmq.mock'),
 };

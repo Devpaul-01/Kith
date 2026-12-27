@@ -6,7 +6,7 @@
 // both store workspace_members.id, not users.id).
 
 const { supabaseAdmin } = require('../config/supabase');
-const { getResend }     = require('../config/resend');
+const { getEmailClient } = require('../config/email');
 const logger            = require('../utils/logger');
 const { csvSafe }       = require('../utils/csv-safe');
 
@@ -123,17 +123,17 @@ async function processDataExport({ userId, userEmail, workspaceIds = [] }) {
   const taskCsv = [taskCsvHeader, ...taskCsvRows].join('\n');
 
   // ── 6. Send email ────────────────────────────────────────────
-  const resend = getResend();
-  if (!resend) {
-    logger.warn('Data export: Resend not configured — export generated but not emailed', { userId });
+  const emailClient = getEmailClient();
+  if (!emailClient) {
+    logger.warn('Data export: Email not configured — export generated but not emailed', { userId });
     return;
   }
 
   const displayName = user?.full_name || userEmail;
   const now         = new Date().toISOString().split('T')[0];
 
-  await resend.emails.send({
-    from:    process.env.EMAIL_FROM || 'Kith <noreply@kith.app>',
+  await emailClient.emails.send({
+    from:    process.env.EMAIL_FROM,
     to:      userEmail,
     subject: `Your Kith data export — ${now}`,
     html: `

@@ -3,8 +3,8 @@
 // Runs via Jest's `setupFilesAfterEnv` for the "integration" project.
 // Integration tests hit REAL Postgres (docker-compose.test.yml's
 // postgres-test service) and REAL Redis (redis-test), but mock external
-// SaaS (Firebase/Resend) always — see tests/mocks/firebase.mock.js and
-// tests/mocks/resend.mock.js, and Doc 3 Section 1's "mock external SaaS
+// SaaS (Firebase/Brevo) always — see tests/mocks/firebase.mock.js and
+// tests/mocks/email.mock.js, and Doc 3 Section 1's "mock external SaaS
 // always" rule referenced in tests/mocks/README.md.
 //
 // process.env.NODE_ENV stays 'test' here (unlike setup.ratelimit.js)
@@ -53,9 +53,9 @@ process.env.LOG_LEVEL = 'silent';
 process.env.JWT_SECRET = 'test-secret';
 
 // External SaaS mocks — ALWAYS mocked, even in integration tests, per
-// Doc 3 Section 1. Real Postgres/Redis, fake Firebase/Resend.
+// Doc 3 Section 1. Real Postgres/Redis, fake Firebase/Brevo.
 jest.mock('../src/config/firebase', () => require('./mocks/firebase.mock'));
-jest.mock('../src/config/resend',   () => require('./mocks/resend.mock'));
+jest.mock('../src/config/email',   () => require('./mocks/email.mock'));
 jest.setTimeout(30000);
 const { getRedis } = require('../src/config/redis');
 

@@ -1,6 +1,6 @@
 // src/workers/notification.worker.js
 //
-// Delivery logic (idempotency, retry bookkeeping, FCM/Resend sending,
+// Delivery logic (idempotency, retry bookkeeping, FCM/Brevo sending,
 // HTML escaping) lives in services/notification_delivery.service.js.
 // This file only wires the BullMQ Worker.
 

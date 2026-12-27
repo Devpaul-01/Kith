@@ -1,7 +1,7 @@
 // tests/integration/routes/activities.audit-log.test.js
 //
 // Regression tests for the Activities audit-log findings (ACT-01 … ACT-10), run through
-// the real Express app against real Postgres + PostgREST + Redis. Only Firebase/Resend
+// the real Express app against real Postgres + PostgREST + Redis. Only Firebase/Brevo
 // and Supabase Auth's getUser() are stubbed (same as every other integration suite).
 //
 // Test names carry the finding ID. Each one asserts the CORRECT behaviour, so each would

@@ -47,7 +47,7 @@ process.env.FILE_VERIFICATION_ENABLED = 'false';
 process.env.LOG_LEVEL = 'silent';
 
 jest.mock('../src/config/firebase', () => require('./mocks/firebase.mock'));
-jest.mock('../src/config/resend',   () => require('./mocks/resend.mock'));
+jest.mock('../src/config/email',   () => require('./mocks/email.mock'));
 jest.setTimeout(30000);
 const { getRedis } = require('../src/config/redis');
 

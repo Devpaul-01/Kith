@@ -1,12 +1,12 @@
 // tests/integration/workers/data_export.test.js
 //
-// Doc 3 Section 5.8 — data_export.service.js (processDataExport). Resend
+// Doc 3 Section 5.8 — data_export.service.js (processDataExport). The email client
 // is mocked per Doc 3 Section 1's "mock external SaaS always" rule (see
-// tests/setup.integration.js, which jest.mocks config/resend globally).
+// tests/setup.integration.js, which jest.mocks config/email globally).
 
 const { processDataExport } = require('../../../src/services/data_export.service');
 const { supabaseAdmin } = require('../../../src/config/supabase');
-const { getResend } = require('../../../src/config/resend');
+const { getEmailClient } = require('../../../src/config/email');
 const { seedWorkspaceWithAdmin, cleanupWorkspace } = require('../../helpers/dbHelper');
 const { buildContainer } = require('../../fixtures/factories');
 
@@ -40,8 +40,8 @@ describe('data_export.service.js — processDataExport', () => {
 
     await processDataExport({ userId: user.id, userEmail: user.email, workspaceIds: [wsA.id, wsB.workspace.id] });
 
-    const resend = getResend();
-    const call = resend.emails.send.mock.calls[resend.emails.send.mock.calls.length - 1][0];
+    const emailClient = getEmailClient();
+    const call = emailClient.emails.send.mock.calls[emailClient.emails.send.mock.calls.length - 1][0];
     const ledgerCsvAttachment = call.attachments.find((a) => a.filename.includes('contributions'));
     const ledgerCsv = Buffer.from(ledgerCsvAttachment.content, 'base64').toString('utf8');
 
@@ -55,29 +55,29 @@ describe('data_export.service.js — processDataExport', () => {
 
     await expect(processDataExport({ userId: user.id, userEmail: user.email, workspaceIds: [] })).resolves.not.toThrow();
 
-    const resend = getResend();
-    const call = resend.emails.send.mock.calls[resend.emails.send.mock.calls.length - 1][0];
+    const emailClient = getEmailClient();
+    const call = emailClient.emails.send.mock.calls[emailClient.emails.send.mock.calls.length - 1][0];
     const ledgerCsvAttachment = call.attachments.find((a) => a.filename.includes('contributions'));
     const ledgerCsv = Buffer.from(ledgerCsvAttachment.content, 'base64').toString('utf8');
     // Header row only — a single line, no data rows.
     expect(ledgerCsv.trim().split('\n').length).toBe(1);
   });
 
-  it('Resend not configured "succeeds" silently (logged warning, no retry — job resolves normally)', async () => {
+  it('Email not configured "succeeds" silently (logged warning, no retry — job resolves normally)', async () => {
     const { user } = await seedTenant();
 
-    const spy = jest.spyOn(require('../../../src/config/resend'), 'getResend').mockReturnValueOnce(null);
+    const spy = jest.spyOn(require('../../../src/config/email'), 'getEmailClient').mockReturnValueOnce(null);
 
     await expect(processDataExport({ userId: user.id, userEmail: user.email, workspaceIds: [] })).resolves.not.toThrow();
 
     spy.mockRestore();
   });
 
-  it('Resend throwing causes the job promise to reject (so BullMQ\'s attempts: 2 retry engages)', async () => {
+  it('Email client throwing causes the job promise to reject (so BullMQ\'s attempts: 2 retry engages)', async () => {
     const { user } = await seedTenant();
 
-    const resend = getResend();
-    resend.emails.send.mockRejectedValueOnce(new Error('simulated Resend outage'));
+    const emailClient = getEmailClient();
+    emailClient.emails.send.mockRejectedValueOnce(new Error('simulated email outage'));
 
     await expect(processDataExport({ userId: user.id, userEmail: user.email, workspaceIds: [] })).rejects.toThrow();
   });

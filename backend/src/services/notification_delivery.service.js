@@ -9,7 +9,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const { getMessaging }  = require('../config/firebase');
-const { getResend }     = require('../config/resend');
+const { getEmailClient } = require('../config/email');
 const { getRedis }       = require('../config/redis');
 const { acquireLock, releaseLock } = require('../utils/redisLock');
 const logger            = require('../utils/logger');
@@ -41,7 +41,7 @@ function isDeadTokenError(err) {
   return DEAD_TOKEN_CODES.has(err?.code) || DEAD_TOKEN_CODES.has(err?.errorInfo?.code);
 }
 
-// Longer than any single FCM/Resend call, short enough that a crashed worker's lock
+// Longer than any single FCM/Brevo call, short enough that a crashed worker's lock
 // clears before the outbox (5-minute cadence) looks at the delivery again.
 const DELIVERY_LOCK_TTL_MS = 2 * 60 * 1000;
 const deliveryLockKey = (deliveryId) => `kith:lock:notification-delivery:${deliveryId}`;
@@ -145,9 +145,9 @@ async function sendDelivery(jobData) {
       });
 
     } else if (channel === 'email') {
-      const resend = getResend();
+      const emailClient = getEmailClient();
 
-      // Bug fix: this previously only checked that Resend was configured
+      // Bug fix: this previously only checked that email was configured
       // and that an email address existed — it never checked the
       // recipient's own email_digest_enabled preference, so a user who
       // turned email notifications off in Settings still received an
@@ -157,13 +157,13 @@ async function sendDelivery(jobData) {
       // deliberate: a null/undefined value (e.g. a user row from before
       // this column existed) fails open to "send" rather than silently
       // going quiet for every existing user.
-      if (!resend || !email || email_digest_enabled === false) {
+      if (!emailClient || !email || email_digest_enabled === false) {
         await supabaseAdmin.from('notification_deliveries').update({ status: 'skipped' }).eq('id', delivery_id).neq('status', 'delivered');
         return;
       }
 
-      await resend.emails.send({
-        from:    process.env.EMAIL_FROM || 'Kith <noreply@kith.app>',
+      await emailClient.emails.send({
+        from:    process.env.EMAIL_FROM,
         to:      email,
         subject: title,
         html: `

@@ -1,13 +1,13 @@
 // tests/integration/workers/notification_delivery.test.js
 //
 // Doc 3 Section 5.9 — notification_delivery.service.js
-// (deliverNotification). Firebase and Resend are both mocked per Doc 3
+// (deliverNotification). Firebase and Brevo are both mocked per Doc 3
 // Section 1's "mock external SaaS always" rule.
 
 const { deliverNotification } = require('../../../src/services/notification_delivery.service');
 const { supabaseAdmin } = require('../../../src/config/supabase');
 const { getMessaging } = require('../../../src/config/firebase');
-const { getResend } = require('../../../src/config/resend');
+const { getEmailClient } = require('../../../src/config/email');
 const { seedWorkspaceWithAdmin, cleanupWorkspace } = require('../../helpers/dbHelper');
 const { buildNotification, buildNotificationDelivery } = require('../../fixtures/factories');
 
@@ -102,8 +102,8 @@ describe('notification_delivery.service.js — deliverNotification', () => {
     const { member } = await seedTenant();
     const { delivery } = await seedNotificationAndDelivery({ member, channel: 'email' });
 
-    const resend = getResend();
-    resend.emails.send.mockRejectedValueOnce(new Error('simulated send failure'));
+    const emailClient = getEmailClient();
+    emailClient.emails.send.mockRejectedValueOnce(new Error('simulated send failure'));
 
     await expect(
       deliverNotification({ delivery_id: delivery.id, channel: 'email', email: 'someone@example.test', email_digest_enabled: true, title: 'Hello', body: 'World' })
@@ -114,12 +114,12 @@ describe('notification_delivery.service.js — deliverNotification', () => {
     expect(row.error_message).toContain('simulated send failure');
   });
 
-  it('HTML-escaping: title/body with <script>/&/" are escaped in the email HTML sent to the mocked Resend client (adversarial XSS test)', async () => {
+  it('HTML-escaping: title/body with <script>/&/" are escaped in the email HTML sent to the mocked Brevo client (adversarial XSS test)', async () => {
     const { member } = await seedTenant();
     const { delivery } = await seedNotificationAndDelivery({ member, channel: 'email' });
 
-    const resend = getResend();
-    const sendSpy = jest.spyOn(resend.emails, 'send');
+    const emailClient = getEmailClient();
+    const sendSpy = jest.spyOn(emailClient.emails, 'send');
 
     const maliciousTitle = '<script>alert(1)</script>';
     const maliciousBody = 'Tom & "Jerry" <b>bold</b>';

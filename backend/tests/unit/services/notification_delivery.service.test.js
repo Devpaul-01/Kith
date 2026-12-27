@@ -11,14 +11,14 @@ jest.mock('../../../src/config/supabase', () => {
 });
 jest.mock('../../../src/config/redis', () => require('../../mocks/redis.mock'));
 jest.mock('../../../src/config/firebase', () => require('../../mocks/firebase.mock'));
-jest.mock('../../../src/config/resend', () => require('../../mocks/resend.mock'));
+jest.mock('../../../src/config/email', () => require('../../mocks/email.mock'));
 jest.mock('../../../src/utils/logger', () => ({
   info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
 }));
 
 const { deliverNotification } = require('../../../src/services/notification_delivery.service');
 const { __mockMessagingSend, __setMessaging } = require('../../mocks/firebase.mock');
-const { __mockEmailsSend } = require('../../mocks/resend.mock');
+const { __mockEmailsSend } = require('../../mocks/email.mock');
 const mockSupabaseInstance = require('../../../src/config/supabase').__mockInstance;
 
 const baseJob = {

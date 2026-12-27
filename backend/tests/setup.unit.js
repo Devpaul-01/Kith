@@ -29,7 +29,7 @@ process.env.API_BASE_URL = 'http://localhost:3000';
 
 process.env.STORAGE_BUCKET_NAME = 'kith-files-test';
 
-process.env.RESEND_API_KEY = '';        // intentionally unset-like — exercises the "not configured" branches
+process.env.BREVO_API_KEY = '';        // intentionally unset-like — exercises the "not configured" branches
 process.env.FIREBASE_SERVICE_ACCOUNT = ''; // same
 
 process.env.ALLOWED_DEEPLINK_SCHEMES = 'kithapp://';
