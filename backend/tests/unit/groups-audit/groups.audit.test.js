@@ -126,7 +126,7 @@ describe('add-from-group with a large group', () => {
     ok(ids.slice(0, 100));
     ok(ids.slice(100, 200));
     ok(ids.slice(200));
-    ok(ids);
+    ok(null, { count: 250 }); // upsert: counted by the database, no rows returned
 
     const result = await participantService.addParticipantsFromGroup({ workspaceId: WS, containerId: 'c', groupId: GROUP, actorMemberId: 'a', actorCtx: ctx });
 

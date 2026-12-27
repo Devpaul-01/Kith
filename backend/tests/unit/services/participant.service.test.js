@@ -435,7 +435,7 @@ describe('services/participant.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: 'g1' }, error: null });                 // group is ours
       mockSupabaseInstance.mockNextResponse({ data: [{ workspace_member_id: 'mine' }, { workspace_member_id: 'foreign-member' }], error: null });
       mockSupabaseInstance.mockNextResponse({ data: [{ id: 'mine' }], error: null });             // workspace membership check
-      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'p1' }], error: null });               // upsert
+      mockSupabaseInstance.mockNextResponse({ data: null, count: 1, error: null });             // upsert
 
       const result = await participantService.addParticipantsFromGroup({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, groupId: 'g1', actorMemberId: 'admin-1' });
 

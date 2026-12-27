@@ -12,6 +12,7 @@ const { PAID_STATUSES, PENDING_STATUSES } = require('../constants/ledger-status'
 const { toMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
 const { resolveCurrency } = require('../utils/workspace-currency');
+const { selectAll } = require('../utils/select-all');
 const { ensureCycleTargets } = require('./cycle_generation.service');
 
 // In a recurring pool a base target must also reach the cycles that already
@@ -219,10 +220,11 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
   if (groupErr) throw new Error(groupErr.message);
   if (!group) throw new NotFoundError('Group not found');
 
-  const { data: groupMembers, error: gmErr } = await supabaseAdmin
+  // Paged: a group can outgrow the 1,000 rows PostgREST returns per response.
+  const { data: groupMembers, error: gmErr } = await selectAll(() => supabaseAdmin
     .from('group_members')
     .select('workspace_member_id')
-    .eq('group_id', groupId);
+    .eq('group_id', groupId));
 
   if (gmErr) throw new Error(gmErr.message);
 
@@ -243,14 +245,14 @@ async function addParticipantsFromGroup({ workspaceId, containerId, groupId, mon
   let added = 0, skipped = 0;
 
   if (rows.length) {
-    const { data: inserted, error } = await supabaseAdmin
+    // Counted by the database: returned rows are capped, so their length is not.
+    const { count, error } = await supabaseAdmin
       .from('container_participants')
-      .upsert(rows, { onConflict: 'container_id,workspace_member_id', ignoreDuplicates: true })
-      .select('id');
+      .upsert(rows, { onConflict: 'container_id,workspace_member_id', ignoreDuplicates: true, count: 'exact' });
 
     if (error) throw new Error(error.message);
 
-    added   = (inserted || []).length;
+    added   = count ?? 0;
     skipped = rows.length - added;
   }
 

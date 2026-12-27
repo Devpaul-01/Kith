@@ -387,6 +387,28 @@ describe('Groups audit regressions', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.added).toBe(500);
     });
+
+    // PostgREST cuts every response off at 1,000 rows without saying so (CI runs
+    // with the same cap), so both the member read and the insert must be paged.
+    it('G-INT-46 add-from-group takes everyone from a group above the row cap', async () => {
+      const t = await tenant();
+      const ids = await bulkMembers(t.ws, 1001);
+      const group = await makeGroup(t);
+      await db.query(
+        'INSERT INTO group_members (group_id, workspace_member_id) SELECT $1, unnest($2::uuid[])', [group.id, ids]);
+      const { container } = await seedContainerWithParticipants(supabaseAdmin, { workspaceId: t.ws, createdBy: t.admin.id });
+      const fromGroup = () => api('post', `/v1/workspaces/${t.ws}/containers/${container.id}/participants/from-group`, t.auth, { group_id: group.id });
+
+      const res = await fromGroup();
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ added: 1001, skipped: 0 });
+      const { rows: [{ n }] } = await db.query(
+        'SELECT count(*)::int AS n FROM container_participants WHERE container_id = $1', [container.id]);
+      expect(n).toBe(1001);
+
+      const again = await fromGroup();
+      expect(again.body.data).toMatchObject({ added: 0, skipped: 1001 });
+    });
   });
 
   // ── GRP-08 ────────────────────────────────────────────────────
