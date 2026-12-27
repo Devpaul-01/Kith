@@ -78,13 +78,14 @@ describe('<AccountSecurity /> changing the password (AUTH-08)', () => {
 });
 
 describe('<AccountSecurity /> for an account that signs in with Google (AUTH-20)', () => {
-  it('explains there is no password instead of offering a form that can never work', () => {
+  it('offers an emailed password link instead of a form that can never work', () => {
     useAuthStore.setState({ dbUser: { id: 'u1', auth_provider: 'google' } as never });
     mount();
 
     expect(screen.queryByLabelText('Current Password')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Update Password' })).not.toBeInTheDocument();
     expect(screen.getByText(/You sign in with Google/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email me a password link' })).toBeInTheDocument();
   });
 
   it('still shows the form for e-mail accounts and when the provider is unknown', () => {
