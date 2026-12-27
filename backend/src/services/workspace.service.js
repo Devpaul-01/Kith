@@ -6,7 +6,7 @@
 
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError, ValidationError, BusinessRuleError } = require('../utils/errors');
-const { generateUploadUrl } = require('./storage.service');
+const { generateUploadUrl, withSignedFileUrls, assertStoredFileName, verifyUploadedFile } = require('./storage.service');
 const logger = require('../utils/logger');
 
 // Bug fix: this previously imported services/audit_log.service.js (the
@@ -25,6 +25,21 @@ const { AUDIT_ACTIONS } = require('../constants/audit-actions');
 const { invalidateWorkspace } = require('./membership-cache.service');
 const { invalidateDashboard } = require('./dashboard-cache.service');
 
+const avatarFolder = 'workspace-avatars';
+const AVATAR_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+/** The bucket is private: swap the stored path for a link an <img> can load. */
+async function withAvatarUrl(workspaceId, stored) {
+  if (!stored || /^https?:\/\//i.test(stored)) return stored ?? null;
+  const [file] = await withSignedFileUrls([{ path: stored }], { workspaceId, folder: avatarFolder });
+  return file.url;
+}
+
+async function presentWorkspace(workspace) {
+  if (!workspace?.avatar_url) return workspace;
+  return { ...workspace, avatar_url: await withAvatarUrl(workspace.id, workspace.avatar_url) };
+}
+
 async function listWorkspacesForUser({ userId }) {
   const { data, error } = await supabaseAdmin
     .from('workspace_members')
@@ -39,16 +54,16 @@ async function listWorkspacesForUser({ userId }) {
 
   if (error) throw new Error(error.message);
 
-  return (data || []).map((m) => ({
+  return Promise.all((data || []).map(async (m) => ({
     member_id:      m.id,
     role:           m.role,
     display_name:   m.display_name,
     workspace_id:   m.workspace_id,
     workspace_name: m.workspaces?.name         ?? null,
     base_currency:  m.workspaces?.base_currency ?? null,
-    avatar_url:     m.workspaces?.avatar_url    ?? null,
+    avatar_url:     await withAvatarUrl(m.workspace_id, m.workspaces?.avatar_url),
     visibility:     m.workspaces?.visibility    ?? null,
-  }));
+  })));
 }
 
 async function createWorkspace({ userId, name, base_currency, family_type, description, timezone }) {
@@ -80,7 +95,7 @@ async function getWorkspaceById({ workspaceId }) {
   if (error) throw new Error(error.message);
   if (!data) throw new NotFoundError('Workspace not found');
 
-  return data;
+  return presentWorkspace(data);
 }
 
 async function generateWorkspaceAvatarUploadUrl({ workspaceId, filename, contentType, fileSize }) {
@@ -103,6 +118,14 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
   const updates = {};
   for (const field of WORKSPACE_UPDATE_ALLOWED_FIELDS) {
     if (data[field] !== undefined) updates[field] = data[field];
+  }
+
+  // Only a file uploaded into this workspace's own avatar folder may be saved.
+  if (updates.avatar_url) {
+    assertStoredFileName(updates.avatar_url, `workspaces/${workspaceId}/${avatarFolder}/`);
+    const mime = AVATAR_MIME[updates.avatar_url.split('.').pop().toLowerCase()];
+    if (!mime) throw new ValidationError('The picture must be a JPG, PNG or WebP image.', 'avatar_url');
+    await verifyUploadedFile(updates.avatar_url, mime);
   }
 
   // The workspace currency is the only currency amounts are ever recorded in
@@ -143,7 +166,7 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
 
   if (!Object.keys(updates).length) {
     const { data: ws } = await supabaseAdmin.from('workspaces').select('*').eq('id', workspaceId).single();
-    return ws;
+    return presentWorkspace(ws);
   }
 
   updates.updated_at = new Date().toISOString();
@@ -159,7 +182,7 @@ async function updateWorkspace({ workspaceId, data, actorCtx }) {
 
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.WORKSPACE_SETTINGS_CHANGED, targetType: 'workspace', targetId: workspaceId, metadata: { fields: Object.keys(updates).filter((k) => k !== 'updated_at') } });
 
-  return workspace;
+  return presentWorkspace(workspace);
 }
 
 // Bug fix: deleting a workspace previously only soft-deleted the row and

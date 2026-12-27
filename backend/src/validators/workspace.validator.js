@@ -33,7 +33,8 @@ const updateWorkspaceSchema = z.object({
   base_currency: z.enum(SUPPORTED_CURRENCIES).optional(),
   family_type:   z.enum(FAMILY_TYPES).optional(),
   description:   z.string().max(500).optional().nullable(),
-  avatar_url:    z.string().url().optional().nullable(),
+  // A storage path from the avatar upload-url endpoint; checked in workspace.service.
+  avatar_url:    z.string().max(300).optional().nullable(),
   visibility:    z.enum(['private', 'public']).optional(),
 });
 
