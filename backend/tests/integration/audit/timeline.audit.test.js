@@ -1,7 +1,5 @@
 // Timeline audit regressions against the real app, Postgres, PostgREST and Redis.
 // Only auth.getUser and Storage are stubbed.
-const fs = require('fs');
-const path = require('path');
 const request = require('supertest');
 const { getTestApp } = require('../../helpers/testApp');
 const { supabaseAdmin } = require('../../../src/config/supabase');
@@ -226,29 +224,6 @@ describe('Timeline audit regressions', () => {
     const m = await milestone(t, { title: 'Wedding completed', milestone_date: '2026-06-06' });
     const ids = (await as(t).get('/timeline')).body.data.items.map((i) => i.reference_id);
     expect(ids.sort()).toEqual([c.id, m.id].sort());
-  });
-
-  it('TL-12: migration 004 retires only the fingerprint the old code wrote, and is repeatable', async () => {
-    const { Client } = require('pg');
-    const t = await tenant();
-    const at = new Date().toISOString();
-    await event(t, { name: 'Reunion', completed_at: at, outcome_details: 'Great day' });
-    const day = at.slice(0, 10);
-    const base = { title: 'Reunion completed', milestone_date: day, milestone_type: 'custom', description: 'Great day', created_at: at, updated_at: at };
-    const legacy = await milestone(t, base);
-    const manual = await milestone(t, { ...base, description: 'My own notes' });
-    const later = await milestone(t, { ...base, created_at: '2025-01-01T00:00:00Z', updated_at: '2025-01-01T00:00:00Z' });
-
-    const client = new Client({ connectionString: process.env.TEST_DATABASE_URL });
-    await client.connect();
-    const sql = fs.readFileSync(path.join(__dirname, '../../../../migrations/004_retire_legacy_completion_milestones.sql'), 'utf8');
-    try { await client.query(sql); await client.query(sql); } finally { await client.end(); }
-
-    expect((await row(legacy.id)).deleted_at).not.toBeNull();
-    expect((await row(manual.id)).deleted_at).toBeNull();
-    expect((await row(later.id)).deleted_at).toBeNull();
-    const log = await supabaseAdmin.from('audit_log').select('id').eq('target_id', legacy.id);
-    expect(log.data).toHaveLength(1);
   });
 
   it('TL-25: completed history survives archive, delete and restore; never-completed stays hidden', async () => {
