@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { putToSignedUrl } from '@/utils/upload';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -430,12 +431,7 @@ export function CompleteContainerModal({
           });
 
         // Step 2: PUT the file to the presigned URL
-        const uploadRes = await fetch(upload_url, {
-          method:  'PUT',
-          body:    pf.file,
-          headers: { 'Content-Type': pf.file.type },
-        });
-        if (!uploadRes.ok) throw new Error(`Storage upload failed (${uploadRes.status})`);
+        await putToSignedUrl(upload_url, pf.file);
 
         // Step 3: Construct the public URL from file_path
         const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${file_path}`;

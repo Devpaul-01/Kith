@@ -6,6 +6,7 @@ import { KEYS } from '@/constants/queryKeys';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import showToast from '@/lib/toast';
+import { putToSignedUrl } from '@/utils/upload';
 import { Upload, X, Image } from 'lucide-react';
 
 interface CoverPhotoUploadProps {
@@ -70,17 +71,7 @@ export function CoverPhotoUpload({
       );
 
       // Step 2: Upload to presigned URL
-      const uploadResponse = await fetch(upload_url, {
-        method: 'PUT',
-        body: selectedFile,
-        headers: {
-          'Content-Type': selectedFile.type,
-        },
-      });
-
-      if (!uploadResponse.ok) {
-        throw new Error('Upload failed');
-      }
+      await putToSignedUrl(upload_url, selectedFile);
 
       // Step 3: Construct the public URL from file_path
       const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${file_path}`;

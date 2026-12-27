@@ -5,6 +5,7 @@ import { milestoneService, type UpdateMilestonePayload } from '@/services/milest
 import { invalidateTimeline } from '@/utils/timelineCache';
 import { parseApiError, userMessage } from '@/utils/errors';
 import { openSafeUrl, safeHttpUrl } from '@/utils/safeUrl';
+import { putToSignedUrl, UploadError } from '@/utils/upload';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -74,7 +75,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
       invalidateTimeline(qc, workspaceId);
       return;
     }
-    showToast.error(userMessage(error, fallback));
+    showToast.error(error instanceof UploadError ? error.message : userMessage(error, fallback));
   };
 
   const updateMutation = useMutation({
@@ -143,13 +144,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
         }
       );
 
-      const uploadRes = await fetch(upload_url, {
-        method: 'PUT',
-        body: selectedFile,
-        headers: { 'Content-Type': selectedFile.type },
-      });
-
-      if (!uploadRes.ok) throw new Error('Upload failed');
+      await putToSignedUrl(upload_url, selectedFile);
 
       await milestoneService.confirmPhoto(workspaceId, milestone.id, {
         file_path,

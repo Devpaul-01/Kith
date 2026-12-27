@@ -1,4 +1,4 @@
-import{useState}from'react';import showToast from'@/lib/toast';import{userMessage}from'@/utils/errors';import type{FileInfo}from'@/types/models';
+import{useState}from'react';import showToast from'@/lib/toast';import{userMessage}from'@/utils/errors';import{putToSignedUrl}from'@/utils/upload';import type{FileInfo}from'@/types/models';
 interface UploadResult{upload_url:string;file_path:string;}
 // Server sentences are written for people; "Request failed with status code 400" and "Failed to fetch" are not.
 function uploadErrorMessage(e:unknown):string{
@@ -15,8 +15,7 @@ export function useFileUpload(){
     try{
       const{upload_url,file_path}=await getUrlFn({filename:file.name,content_type:file.type,file_size:file.size});
       setProgress(33);
-      const res=await fetch(upload_url,{method:'PUT',headers:{'Content-Type':file.type},body:file});
-      if(!res.ok)throw new Error('Storage upload failed. Please try again.');
+      await putToSignedUrl(upload_url,file);
       setProgress(66);
       await confirmFn(file_path,file.name);
       setProgress(100);
