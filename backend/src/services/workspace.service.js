@@ -45,7 +45,7 @@ async function listWorkspacesForUser({ userId }) {
     .from('workspace_members')
     .select(`
       id, role, display_name, workspace_id,
-      workspaces!workspace_members_workspace_id_fkey ( id, name, base_currency, avatar_url, visibility )
+      workspaces!workspace_members_workspace_id_fkey ( id, name, base_currency, avatar_url )
     `)
     .eq('user_id', userId)
     .eq('is_active', true)
@@ -62,7 +62,6 @@ async function listWorkspacesForUser({ userId }) {
     workspace_name: m.workspaces?.name         ?? null,
     base_currency:  m.workspaces?.base_currency ?? null,
     avatar_url:     await withAvatarUrl(m.workspace_id, m.workspaces?.avatar_url),
-    visibility:     m.workspaces?.visibility    ?? null,
   })));
 }
 
@@ -111,7 +110,7 @@ async function generateWorkspaceAvatarUploadUrl({ workspaceId, filename, content
 
 // Explicit field whitelist as defense in depth.
 const WORKSPACE_UPDATE_ALLOWED_FIELDS = [
-  'name', 'base_currency', 'family_type', 'description', 'avatar_url', 'visibility', 'timezone',
+  'name', 'base_currency', 'family_type', 'description', 'avatar_url', 'timezone',
 ];
 
 async function updateWorkspace({ workspaceId, data, actorCtx }) {

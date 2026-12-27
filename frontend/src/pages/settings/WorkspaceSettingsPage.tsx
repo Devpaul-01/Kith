@@ -37,7 +37,7 @@ export default function WorkspaceSettingsPage() {
     queryFn: () => workspaceService.getSettings(workspaceId),
   });
 
-  // Only the fetched record: it has plan/visibility/created_by, which the settings tabs need.
+  // Only the fetched record: it has plan/created_by, which the settings tabs need.
   // (The store's workspace is a lightweight copy without them.)
   const currentWorkspace = workspaceData?.workspace;
   const settings = settingsData?.settings;
@@ -148,7 +148,7 @@ export default function WorkspaceSettingsPage() {
       {activeTab === 'appearance' && (
         <AppearanceTab
           workspace={currentWorkspace}
-          onUpdate={(payload) => updateWorkspaceMutation.mutate(payload)}
+          onUpdate={(payload) => updateWorkspaceMutation.mutateAsync(payload)}
           isUpdating={updateWorkspaceMutation.isPending}
         />
       )}
