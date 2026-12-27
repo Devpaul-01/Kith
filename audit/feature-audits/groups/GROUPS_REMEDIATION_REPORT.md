@@ -9,7 +9,7 @@ Branch: `fix/groups-audit-remediation`.
 All 14 findings are fixed and covered by regression tests in the tested scope.
 
 **Assessment: ready for production with documented limitations (section H).**
-Two conditions: apply `migrations/003_groups_integrity.sql` **before** deploying
+Two conditions: apply `migrations/008_groups_integrity.sql` **before** deploying
 the API, and note that nothing was tested against hosted Supabase.
 
 **The audit's own tests were not available.** `groups-audit/`,
@@ -146,14 +146,14 @@ up as a 500 in E2E 11. The function now returns `not_found` as data.
 
 ## G. Database changes and deployment
 
-- `migrations/003_groups_integrity.sql` (also folded into `001_schema.sql`):
+- `migrations/008_groups_integrity.sql` (also folded into `001_schema.sql`):
   `create_group_with_members` and `add_group_members_atomic`. No table or data
   changes. Applied twice to a database built from `main`'s schema; definitions
   match a fresh install.
-- **Order:** apply 003, then deploy the API, then the frontend. The new API
+- **Order:** apply 008, then deploy the API, then the frontend. The new API
   cannot create groups or add members without it.
 - **Rollback:** redeploy the old API, then drop the two functions.
-- The number 002 is used by the unmerged `fix/members-audit-remediation` branch.
+- Renumbered from 003 at merge time: production has already had migrations 002–007.
   A trial merge with it had no conflicts; the combined code was not tested.
 
 ## H. Remaining risks and unverified items
@@ -168,4 +168,4 @@ up as a 500 in E2E 11. The function now returns `not_found` as data.
 
 ## I. Readiness
 
-**Ready with documented limitations**, once migration 003 is applied.
+**Ready with documented limitations**, once migration 008 is applied.

@@ -1,11 +1,12 @@
--- 003_groups_integrity.sql
+-- 008_groups_integrity.sql
 --
 -- For a database ALREADY built from 001_schema.sql (fresh databases get all of
 -- this from 001). Apply it BEFORE deploying the matching API: creating a group
 -- and adding group members call these functions. Safe to run more than once.
 -- It changes no table and no data.
 --
--- (002 is used by the members remediation, which is independent of this file.)
+-- (Numbered 008: production has already had 002-007, which were then removed
+-- from this folder. This file depends on none of them.)
 --
 -- Rollback: redeploy the previous API first, then
 --   DROP FUNCTION public.create_group_with_members(uuid, text, text, uuid, uuid[]);
