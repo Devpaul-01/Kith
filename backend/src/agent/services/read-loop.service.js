@@ -747,8 +747,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         if (!receipts.success) throw new AppError('Action receipts could not be read. Please try again.', 503, 'AGENT_INVALID_TOOL_RESULT');
         result = { ...result, action_receipts: receipts.data };
       }
-      append(toolResultMessage(call, result));
       assertNotCancelled(signal);
+      return result;
     }
 
     // Progress events carry server-owned labels only. A failed step is
@@ -804,7 +804,8 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
     // The bootstrap read is not announced: it runs before the first model
     // call, and opening the stream for it would turn pre-stream HTTP errors
     // (budget, provider configuration) into in-stream errors for stateless calls.
-    await read(bootstrap, {});
+    append(toolResultMessage(bootstrap, await read(bootstrap, {})));
+    assertNotCancelled(signal);
 
     // Reaching a limit should end in an answer from what the model already
     // read, not in a discarded turn. The last model call (or the one after the
@@ -1207,7 +1208,16 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         logger.info('Agent proposal turn completed', { ...trace, proposalId: proposal.id, usage: usageSummary(), durationMs: Date.now() - startedAt });
         return { reply: { text, modelCalls: trace.modelCalls, toolCalls: trace.toolCalls, proposal }, history: [...priorTurns, turn] };
       }
-      for (const call of calls) await step('read', call.name, () => read(call, call.args));
+      // Reads are independent, so they run together. Results are still added in
+      // the order the model asked, and every read settles before any failure is raised.
+      const settled = await Promise.allSettled(calls.map((call) => step('read', call.name, () => read(call, call.args))));
+      const failedRead = settled.find((outcome) => outcome.status === 'rejected');
+      for (const [index, outcome] of settled.entries()) {
+        if (outcome.status === 'rejected') break;
+        append(toolResultMessage(calls[index], outcome.value));
+      }
+      if (failedRead) throw failedRead.reason;
+      assertNotCancelled(signal);
     }
   } catch (err) {
     logger.warn('Agent read turn failed', {
