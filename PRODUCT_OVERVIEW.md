@@ -57,7 +57,7 @@ At its center are three ideas:
 
 Around this core sits everything a coordination tool needs to actually work day to day: invitations to bring family members in, proxy membership for relatives who aren't tech-literate (an elderly parent, a child), groups for organizing subsets of the family, a notification system that reaches people by push/email/in-app, a full audit trail for accountability, a dashboard that answers "what's outstanding right now," and background automation that keeps recurring pools rolling forward without anyone having to remember to open the app.
 
-Kith is built as a multi-tenant backend (one deployment serves many independent family workspaces), API-first, with a clear separation between **HTTP concerns** (routes/controllers), **business logic** (services), and **infrastructure** (Supabase/Postgres, Redis, BullMQ queues, Firebase push, Resend email).
+Kith is built as a multi-tenant backend (one deployment serves many independent family workspaces), API-first, with a clear separation between **HTTP concerns** (routes/controllers), **business logic** (services), and **infrastructure** (Supabase/Postgres, Redis, BullMQ queues, Firebase push, Brevo email).
 
 ---
 
@@ -133,7 +133,7 @@ Kith runs as a single Node.js/Express API (with an optional combined single-proc
 - **Redis** for three distinct jobs: BullMQ's queue backing store, rate-limiting counters, and a short-lived membership/authorization cache.
 - **BullMQ** for background job processing across nine queues (notifications, reminders, cycle generation, cycle lifecycle, task overdue detection, invite cleanup, engagement checks, data export, and a notification-outbox safety net), each with its own worker.
 - **Firebase Cloud Messaging** for push notifications (web, iOS, Android).
-- **Resend** for transactional email (password resets, contribution-disputed alerts, admin announcements, GDPR data export delivery).
+- **Brevo** for transactional email (contribution-disputed alerts, admin announcements, GDPR data export delivery).
 - **Sentry** for error tracking in production.
 
 A request to the API flows through a consistent pipeline: security headers (Helmet) → CORS → compression → JSON parsing → request ID + structured logging → global IP rate limit → cookie parsing → route-specific auth (`requireAuth` validates the Supabase JWT) → workspace membership check (`requireMembership`, cached in Redis for 30 seconds) → per-user rate limit → role check (`requireAdmin` / `requireSelfOrAdmin` where relevant) → controller → service (business logic + database access) → response envelope (`{ data }` or `{ data, meta }` for paginated lists) → centralized error handler for anything that throws.
@@ -263,7 +263,7 @@ A flat list of every user-facing capability, organized by domain. Each is expand
 **Notifications**
 - In-app inbox with unread count, filtering, and mark-as-read/mark-all-as-read
 - Push notification delivery (FCM) with token-rotation safety checks
-- Email delivery (Resend) for high-importance notification types
+- Email delivery (Brevo) for high-importance notification types
 - Sixteen distinct notification templates covering the entire product surface
 - Deduplication so the same underlying event can't spam a recipient
 - Outbox safety net that retries any delivery stuck in a failed/pending state
@@ -998,7 +998,7 @@ A lighter-weight use: rather than writing `last_seen_at` to the database on lite
 | **Redis** | Queue backing, rate limiting, caching | Background jobs, all rate limiters, membership cache | Indirect — slower/less protected requests if degraded, not necessarily broken | Most Redis-dependent features fail open (skip the optimization, don't block the request); explicitly logged as degraded on the health endpoint |
 | **BullMQ** (library, not a service) | Job queue orchestration on top of Redis | All background automation | Recurring pools roll forward, reminders go out, exports process | N/A — a library, inherits Redis's failure characteristics |
 | **Firebase Cloud Messaging** | Push notification delivery | Notification delivery worker | Push notifications on phone/web/desktop | Missing config or missing/rotated token → delivery marked `skipped`, not retried indefinitely |
-| **Resend** | Transactional email | Password reset, dispute alerts, admin announcements, data export delivery | Emails arriving | Missing config → export/notification proceeds but logs "not emailed" rather than failing the whole operation |
+| **Brevo** | Transactional email | Dispute alerts, admin announcements, data export delivery | Emails arriving | Missing config → export/notification proceeds but logs "not emailed" rather than failing the whole operation |
 | **Sentry** | Error tracking | Wraps the whole app in production | None directly — an operational tool | Optional; only initializes if a DSN is configured |
 
 ---

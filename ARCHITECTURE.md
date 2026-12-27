@@ -25,7 +25,7 @@ At a high level, Kith consists of:
 - **Postgres (via Supabase)** — system of record. Also hosts several **atomic stored procedures (RPCs)** for operations that must not tear under concurrency (invite acceptance, dispute resolution, contributor-target updates, event→recurring conversion).
 - **Redis** — three distinct roles: BullMQ's job store, `rate-limit-redis`-backed request throttling, and a short-lived application cache (membership lookups, last-seen debounce).
 - **Supabase Storage** — object storage for proofs, avatars, cover photos, milestone photos, and GDPR export attachments (the latter emailed rather than stored long-term).
-- **Resend** — transactional email (notifications, GDPR data export delivery).
+- **Brevo** — transactional email (notifications, GDPR data export delivery).
 - **Firebase Cloud Messaging** — push notifications.
 
 ```mermaid
@@ -53,7 +53,7 @@ flowchart TB
     end
 
     subgraph External["External Services"]
-        RESEND[Resend — Email]
+        BREVO[Brevo — Email]
         FCM[Firebase — Push]
         SBAUTH[Supabase Auth]
     end
@@ -71,17 +71,17 @@ flowchart TB
     REDIS -->|BullMQ jobs| W4
     SCHED -->|repeatable jobs| REDIS
 
-    W1 --> RESEND
+    W1 --> BREVO
     W1 --> FCM
     W2 --> PG
     W3 --> PG
-    W3 --> RESEND
+    W3 --> BREVO
     W4 --> PG
     W1 --> PG
 ```
 
 ![Full system architecture: the React client, the Express perimeter and auth chain, the application and domain layers, atomic financial operations, the nine-queue async processing pipeline, and every external service](./media/kith-architecture-system-overview-diagram.png)
-*A single-page reference for the whole system: request perimeter and auth chain at the top, the domain/financial core in the middle, async job processing below it, and every external service (Supabase, Redis, Resend, FCM, Sentry, Bull Board) on the right. Each numbered box in this diagram corresponds to a section elsewhere in this document — it's meant as an orientation map, not a replacement for the detailed sections that follow.*
+*A single-page reference for the whole system: request perimeter and auth chain at the top, the domain/financial core in the middle, async job processing below it, and every external service (Supabase, Redis, Brevo, FCM, Sentry, Bull Board) on the right. Each numbered box in this diagram corresponds to a section elsewhere in this document — it's meant as an orientation map, not a replacement for the detailed sections that follow.*
 
 ---
 
@@ -112,7 +112,7 @@ src/
 │   ├── redis.js               #   ioredis singleton + checkConnection()
 │   ├── redis-keys.js          #   central key-naming + TTL constants
 │   ├── firebase.js            #   Firebase Admin SDK (push)
-│   ├── resend.js              #   Resend client (email)
+│   ├── email.js              #   Brevo client (email)
 │   └── database.js            #   thin health-check shim (no query() — see §9)
 │
 ├── constants/
@@ -543,7 +543,7 @@ flowchart TB
 Deduplication (`dedup_key`, built from type + participant/container/due-date/cycle-id) prevents, e.g., a reminder scan that re-runs or overlaps from creating duplicate reminders for the same target on the same day — enforced at the database level via `upsert(..., { onConflict: 'dedup_key', ignoreDuplicates: true })`, not just in application logic, so it holds even under concurrent job execution.
 
 ### 14.3 Delivery worker and the outbox safety net
-`notification_delivery.service.js#deliverNotification` (run by `notification.worker.js`, concurrency 10, rate-limited to 50/sec) handles the actual FCM/Resend call, with:
+`notification_delivery.service.js#deliverNotification` (run by `notification.worker.js`, concurrency 10, rate-limited to 50/sec) handles the actual FCM/Brevo call, with:
 - **Idempotency check** — skips if the delivery row is already `delivered` (defends against BullMQ redelivering a job after a crash mid-processing).
 - **Push-token rotation check** — re-verifies the recipient's current `push_token` still matches the one captured when the job was enqueued, skipping (not failing) if it's rotated, since sending to a stale token is pointless, not an error.
 - **HTML escaping** on all user-controlled interpolated strings (container names, task titles, admin announcement text) before building email bodies — since these ultimately originate from user input, unescaped interpolation would be a stored-XSS-via-email vector.
@@ -567,11 +567,11 @@ The `notification-outbox-queue` (§11.3) is the final backstop: anything stuck `
 |---|---|---|
 | Supabase (Postgres + Auth + Storage) | `@supabase/supabase-js` | System of record, identity, object storage |
 | Redis | `ioredis` | Caching, rate limiting, BullMQ backing store |
-| Resend | `resend` | Transactional email (notifications, GDPR export delivery) |
+| Brevo | Brevo HTTP API (no SDK) | Transactional email (notifications, GDPR export delivery) |
 | Firebase Admin (Cloud Messaging) | `firebase-admin` | Push notifications |
 | Sentry | `@sentry/node` | Error tracking (initialized conditionally on `SENTRY_DSN`, before any other module, in both `server.js` and `start-all.js`) |
 
-If the product roadmap calls for AI features (e.g., smart reminders, natural-language task creation), none of the current scaffolding assumes or precludes this — it would be a new service module following the same pattern as `resend.js`/`firebase.js` (lazy-initialized client singleton, `null`-safe if unconfigured).
+If the product roadmap calls for AI features (e.g., smart reminders, natural-language task creation), none of the current scaffolding assumes or precludes this — it would be a new service module following the same pattern as `email.js`/`firebase.js` (lazy-initialized client singleton, `null`-safe if unconfigured).
 
 ---
 
@@ -642,7 +642,7 @@ This section consolidates security-relevant decisions referenced individually el
 | Admin dashboard access | IP allow-list (exact match or real IPv4 CIDR match, not substring match) + HTTP Basic Auth compared with `crypto.timingSafeEqual` (not `!==`, closing a timing side-channel) | `app.js` (Bull Board mounting) |
 | Rate limiting correctness | Split pre-auth (IP-keyed) vs. post-auth (user-keyed) limiters, since a limiter mounted before `requireAuth` can never actually key by user (see §10.1) | `middleware/rateLimiter.js` |
 | Sensitive column exposure | `bank_details` deliberately **not** selected in `requireMembership`'s workspace query, since nothing in the app reads it — avoiding fetching a sensitive JSONB column into every single workspace-scoped request for zero consumers | `middleware/workspace.js` |
-| Secrets in code | All external credentials (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, etc.) sourced from environment variables only; service-role key errors are fatal at boot | `config/*.js`, `server.js` |
+| Secrets in code | All external credentials (`SUPABASE_SERVICE_ROLE_KEY`, `BREVO_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, etc.) sourced from environment variables only; service-role key errors are fatal at boot | `config/*.js`, `server.js` |
 
 **Row-Level Security (RLS) note:** because the backend exclusively uses the Supabase **service-role** client (which bypasses RLS) for nearly all operations, RLS is enabled, with no policies, on every table by the final SEC-001 block of `migrations/001_schema.sql` (so `anon`/`authenticated` get nothing), and any policies added directly in a Supabase project would not be the primary authorization boundary for this application — the middleware chain (§8) is. This is architecturally sound *as long as* the service-role key never reaches a client directly, which the code respects (the anon-key client is used only for the narrow set of user-facing Auth SDK calls).
 
@@ -666,7 +666,7 @@ Several services explicitly replace an N+1 query pattern with a batched fetch:
 - `container.service.js#listContainers` / `dashboard.service.js` — participant counts and confirmed-ledger totals are computed from a single query with nested `select()` relations (`container_participants(id), ledger_entries(base_amount, status)`), aggregated in application code, rather than N follow-up queries per container.
 
 ### 19.5 Queue-level scaling knobs
-Per-worker `concurrency` is tuned per job's I/O profile — `notification-queue` at 10 (many small, fast deliveries, additionally capped at 50/sec via BullMQ's `limiter` to respect FCM/Resend rate limits), `data-export-queue` at 2 (I/O heavy, deliberately conservative), `cycle-generation-queue` at 5. These are the first values an operator would tune under load, without any code change.
+Per-worker `concurrency` is tuned per job's I/O profile — `notification-queue` at 10 (many small, fast deliveries, additionally capped at 50/sec via BullMQ's `limiter` to respect FCM/Brevo rate limits), `data-export-queue` at 2 (I/O heavy, deliberately conservative), `cycle-generation-queue` at 5. These are the first values an operator would tune under load, without any code change.
 
 
 ---
@@ -730,7 +730,7 @@ sequenceDiagram
 A diagram of this full lifecycle, plus the three admin override types layered on top of it, is in [BACKGROUND_JOBS.md §5.3–5.4](BACKGROUND_JOBS.md#53-cycle-generation-queue).
 
 ### 21.3 GDPR data export
-`POST /auth/data-export` (rate-unlimited beyond the general per-user limiter) enqueues a `data-export-queue` job with the user's ID and their currently-active workspace IDs, then returns immediately ("queued... emailed within 24 hours"). The worker (`data_export.service.js#processDataExport`) resolves the user's `workspace_members` rows **once** and reuses that ID list for both the ledger-entry and task queries. Two CSVs (contributions, tasks) are generated and emailed as attachments via Resend; nothing is written to Storage or left downloadable via a link, minimizing the export's own data-retention footprint.
+`POST /auth/data-export` (rate-unlimited beyond the general per-user limiter) enqueues a `data-export-queue` job with the user's ID and their currently-active workspace IDs, then returns immediately ("queued... emailed within 24 hours"). The worker (`data_export.service.js#processDataExport`) resolves the user's `workspace_members` rows **once** and reuses that ID list for both the ledger-entry and task queries. Two CSVs (contributions, tasks) are generated and emailed as attachments via Brevo; nothing is written to Storage or left downloadable via a link, minimizing the export's own data-retention footprint.
 
 ---
 
@@ -896,8 +896,8 @@ Environment variables read via `process.env.*` across the codebase:
 | `LOG_LEVEL` | | `utils/logger.js` | Winston log level (default `info`) |
 | `SENTRY_DSN` | | `server.js`, `start-all.js` | Error tracking; Sentry disabled entirely if unset |
 | `FIREBASE_SERVICE_ACCOUNT` | | `config/firebase.js` | JSON service-account credentials; push disabled if unset |
-| `RESEND_API_KEY` | | `config/resend.js` | Email disabled if unset |
-| `EMAIL_FROM` | | `notification_delivery.service.js`, `data_export.service.js` | From-address for outbound email (defaults to `Kith <noreply@kith.app>`) |
+| `BREVO_API_KEY` | | `config/email.js` | Email disabled if unset |
+| `EMAIL_FROM` | | `notification_delivery.service.js`, `data_export.service.js` | From-address for outbound email (no default; email is disabled if unset; must be a verified Brevo sender) |
 | `STORAGE_BUCKET_NAME` | | `storage.service.js` | Supabase Storage bucket (default `kith-files`) |
 | `FILE_VERIFICATION_ENABLED` | | `storage.service.js` | Toggle for magic-byte upload verification (default: on) |
 | `IDEMPOTENCY_ENABLED` | | `ledger.service.js` | Toggle for the idempotency-key check on ledger entry creation (default: on) |

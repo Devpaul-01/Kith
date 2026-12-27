@@ -117,8 +117,8 @@ flowchart LR
     SCHED[Scheduler<br/>BullMQ repeatable/cron jobs] --> BULLMQ
 
     W1 --> FCM[Firebase Cloud Messaging]
-    W1 --> RESEND[Resend Email]
-    W3 --> RESEND
+    W1 --> BREVO[Brevo Email]
+    W3 --> BREVO
 ```
 
 </details>
@@ -276,7 +276,7 @@ Fixed in [`migrations/001_schema.sql`](migrations/001_schema.sql) (the full sche
 | File storage | Supabase Storage (signed upload/download URLs) |
 | Validation | Zod |
 | Push notifications | Firebase Admin SDK (FCM) |
-| Transactional email | Resend |
+| Transactional email | Brevo |
 | Logging | Winston |
 | Security middleware | Helmet, CORS, `express-rate-limit` |
 | Error tracking (optional) | Sentry (`@sentry/node`) |
@@ -312,7 +312,7 @@ backend/src/
 ├── app.js                 # Express app: middleware, route mounting, error handler
 ├── server.js               # API-only process entry point
 ├── start-all.js             # Combined API + workers + scheduler entry point (local/small deploys)
-├── config/                  # External service clients (Supabase, Redis, Firebase, Resend)
+├── config/                  # External service clients (Supabase, Redis, Firebase, Brevo)
 ├── constants/                # Shared enums (audit action names + descriptions)
 ├── controllers/               # Thin HTTP adapters — parse req, call service, shape response
 ├── services/                  # Business logic, DB access, orchestration
@@ -406,7 +406,7 @@ Optional, feature-gating integrations — the app boots without these, but the c
 
 - `SUPABASE_ANON_KEY` — auth endpoints (login/signup)
 - `FIREBASE_SERVICE_ACCOUNT` — push notifications
-- `RESEND_API_KEY` — email notifications and data-export emails
+- `BREVO_API_KEY` — email notifications and data-export emails
 - `SENTRY_DSN` — error tracking
 - `BULL_BOARD_USERNAME` / `BULL_BOARD_PASSWORD` — the `/admin/queues` dashboard, unmounted unless both are set
 

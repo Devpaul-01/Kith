@@ -10,7 +10,7 @@ submissions/confirmations/disputes, task assignments/completions/overdue
 alerts, cycle lifecycle events, admin announcements, member removal, and
 more (sixteen distinct types registered in `TEMPLATES`). Each channel has
 a different delivery mechanism (an immediate DB write for `in_app`, FCM for
-`push`, Resend for `email`), a different failure mode, and — critically —
+`push`, Brevo for `email`), a different failure mode, and — critically —
 sending the *same* notification twice to a user is a real product problem
 (e.g. a duplicate "cycle closing soon" reminder), not just noise.
 
@@ -45,7 +45,7 @@ Three cooperating pieces, kept in three separate files by design:
    of a recipient reading/managing their own inbox, kept apart from the
    central sender that nearly every other service imports.
 3. **A distinct delivery worker** (`notification_delivery.service.js`,
-   wired by `notification.worker.js`), which actually sends via FCM/Resend,
+   wired by `notification.worker.js`), which actually sends via FCM/Brevo,
    with its own idempotency check (skip if `notification_deliveries.status
    === 'delivered'` already) and a token-rotation guard (verify the FCM
    push token stored on the job payload still matches the user's *current*

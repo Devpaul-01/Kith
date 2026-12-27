@@ -6,6 +6,14 @@ does not follow a dated release cadence.
 
 ---
 
+## Email
+
+- Notification and data-export emails are sent through Brevo instead of Resend.
+- Set `BREVO_API_KEY` and `EMAIL_FROM` (a verified sender); `RESEND_API_KEY` is no longer read.
+- A rejected email is now recorded as failed and retried, not marked delivered.
+
+---
+
 ## Currencies
 
 - Workspaces can use 84 currencies, covering many more African, Asian, Latin American, Middle Eastern and European countries.

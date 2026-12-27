@@ -203,7 +203,7 @@ All secrets are supplied via environment variables and loaded through `dotenv` a
 
 **Used elsewhere, with graceful degradation if absent** (logged as a warning, feature disabled rather than a crash):
 - `SUPABASE_ANON_KEY` — auth endpoints disabled without it
-- `RESEND_API_KEY` — email notifications disabled
+- `BREVO_API_KEY` — email notifications disabled
 - `FIREBASE_SERVICE_ACCOUNT` — push notifications disabled
 - `SENTRY_DSN` — error tracking simply not initialized
 - `BULL_BOARD_USERNAME` / `BULL_BOARD_PASSWORD` — the admin queue dashboard route is not mounted at all if either is missing
@@ -223,7 +223,7 @@ All secrets are supplied via environment variables and loaded through `dotenv` a
 |---|---|---|
 | **Supabase** (Postgres + Auth + Storage) | Primary datastore, identity provider, file storage | Service-role key bypasses RLS — app-layer authorization is the real enforcement boundary (Section 7). Auth (password hashing, JWT issuance, OAuth) is fully delegated to Supabase GoTrue. |
 | **Redis** | BullMQ queues, rate limiting, membership cache, last-seen debounce | Connection string via `REDIS_URL`; TLS/auth is a deployment-time configuration, not enforced by app code. All Redis failure modes fail open to safe (slower, not less-secure) fallbacks. |
-| **Resend** | Transactional email (password reset, data export delivery, notification emails) | HTML bodies escape user-controlled interpolated values (Section 6). API key gates whether the client initializes at all. |
+| **Brevo** | Transactional email (data export delivery, notification emails) | HTML bodies escape user-controlled interpolated values (Section 6). API key gates whether the client initializes at all. |
 | **Firebase Cloud Messaging** | Push notification delivery | Service account JSON supplied via `FIREBASE_SERVICE_ACCOUNT` env var; push token rotation is checked at delivery time (`notification_delivery.service.js` re-verifies the stored token still matches what was queued before sending, to avoid delivering to a stale/rotated token). |
 | **Sentry** | Error tracking | Only initialized if `SENTRY_DSN` is set; `tracesSampleRate: 0.1`. |
 | **Bull Board** | Internal queue-monitoring dashboard | Not a "third party" but worth flagging: only mounted if Basic Auth credentials are configured, additionally gated by an IP allowlist (`ADMIN_IP_WHITELIST`, exact-match or IPv4 CIDR) with timing-safe credential comparison. |

@@ -179,7 +179,7 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | **Worker** | `notification.worker.js` → `deliverNotification()` in `notification_delivery.service.js` |
 | **Concurrency** | 10, rate-limited to 50 jobs/second (`limiter: { max: 50, duration: 1000 }`) |
 | **Inputs** | `notification_id`, `delivery_id`, `channel`, recipient push token/email/prefs, `title`, `body`, `reference_type`, `reference_id`, `workspace_id` |
-| **Outputs** | FCM push send (via `config/firebase.js`) or Resend email send (via `config/resend.js`); updates `notification_deliveries.status` to `delivered`/`skipped`/`failed` |
+| **Outputs** | FCM push send (via `config/firebase.js`) or Brevo email send (via `config/email.js`); updates `notification_deliveries.status` to `delivered`/`skipped`/`failed` |
 | **Retry** | `attempts: 3`, exponential backoff, `delay: 5000`; `removeOnComplete: { age: 86400 }`, `removeOnFail: false` (failed jobs retained for inspection) |
 | **Idempotency** | Checks `notification_deliveries.status === 'delivered'` at the top of the handler and short-circuits — safe against duplicate/re-run job execution. Push jobs also re-verify the recipient's current `push_token` against the token captured at enqueue time, skipping delivery if it has rotated. |
 | **Frequency** | Continuous, event-driven |
@@ -299,7 +299,7 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | **Worker** | `data_export.worker.js` → `processDataExport()` in `data_export.service.js` |
 | **Concurrency** | 2 (deliberately low — I/O heavy: downloads user profile + all ledger/task rows + sends an email with attachments) |
 | **Inputs** | `userId`, `userEmail`, `workspaceIds` (resolved from the user's active memberships at request time, in `auth.service.js#requestDataExport`) |
-| **Outputs** | Two CSV attachments (`kith-contributions-<date>.csv`, `kith-tasks-<date>.csv`) emailed via Resend |
+| **Outputs** | Two CSV attachments (`kith-contributions-<date>.csv`, `kith-tasks-<date>.csv`) emailed via Brevo |
 | **Retry** | `attempts: 2`, exponential backoff, `delay: 10000` |
 | **Idempotency** | Not explicitly deduplicated — re-running the same export job would re-send the email. Acceptable for this job's semantics (a user-requested, infrequent, non-mutating export); a duplicate email is a nuisance, not a correctness bug. |
 | **Frequency** | On-demand, per user request |
@@ -463,11 +463,11 @@ Each of the 9 workers is its own independent BullMQ `Worker` instance listening 
 
 ## 11. Performance Considerations
 
-- **Response-time improvement**: any endpoint that triggers a notification (contribution submitted, task assigned, dispute raised, etc.) returns to the client as soon as the Postgres write + `queue.add()` call completes — actual push/email delivery (network calls to FCM/Resend) happens entirely off the request path.
+- **Response-time improvement**: any endpoint that triggers a notification (contribution submitted, task assigned, dispute raised, etc.) returns to the client as soon as the Postgres write + `queue.add()` call completes — actual push/email delivery (network calls to FCM/Brevo) happens entirely off the request path.
 - **Bulk operations moved off the request path**: the GDPR data export (`POST /v1/auth/data-export`) would otherwise require the HTTP request to stay open for however long it takes to query every ledger entry and task across every workspace a user belongs to, build two CSVs, and send an email with attachments — instead the endpoint just enqueues and returns immediately with a 200 message that the export is "queued" and "will be emailed within 24 hours."
 - **Batched queries over N+1 patterns**: `cycle_generation.service.js` batch-fetches all `pool_cycle_overrides` for a container once per run into `Set`/`Map` lookups, rather than querying per-cycle-per-participant. `engagement.service.js#fetchEngagementData` similarly does exactly 2 queries regardless of member count, shared by both the weekly cron job and the on-demand engagement API endpoint.
 - **No job batching within a single BullMQ job**: each notification recipient/channel gets its own individual job (rather than, say, one job per notification event that fans out internally) — this trades a higher job count for finer-grained retry/idempotency (a single recipient's failed push doesn't block or retry every other recipient's delivery for the same event).
-- **Concurrency tuned to workload shape** — see §9.2. I/O-heavy, low-frequency work (data export) gets low concurrency; high-frequency, lightweight work (notification delivery) gets higher concurrency plus an explicit rate limit to avoid overwhelming FCM/Resend.
+- **Concurrency tuned to workload shape** — see §9.2. I/O-heavy, low-frequency work (data export) gets low concurrency; high-frequency, lightweight work (notification delivery) gets higher concurrency plus an explicit rate limit to avoid overwhelming FCM/Brevo.
 
 ---
 
@@ -492,8 +492,8 @@ Variables that affect background processing, background-job-adjacent infrastruct
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Service-role key used by `supabaseAdmin` — the client every background service uses (bypasses RLS) |
 | `FRONTEND_URL` | Yes | Used to build links inside notification/email bodies (e.g. workspace/invite URLs) and OAuth redirects |
 | `FIREBASE_SERVICE_ACCOUNT` | No | JSON service account credentials for FCM; if unset, push delivery is disabled and push jobs are marked `'skipped'` (not failed) — see `config/firebase.js` and `notification_delivery.service.js` |
-| `RESEND_API_KEY` | No | API key for Resend; if unset, email delivery (notifications **and** data export) is disabled and logs a warning rather than throwing — see `config/resend.js` |
-| `EMAIL_FROM` | No | From-address for outbound email; defaults to `Kith <noreply@kith.app>` if unset |
+| `BREVO_API_KEY` | No | API key for Brevo; if unset, email delivery (notifications **and** data export) is disabled and logs a warning rather than throwing — see `config/email.js` |
+| `EMAIL_FROM` | No | From-address for outbound email; must be a verified Brevo sender; email is disabled if unset |
 | `IDEMPOTENCY_ENABLED` | No | Not job-queue related, but affects `ledger.service.js`'s idempotency-key checking (defaults to enabled; `false` disables it with a startup warning logged) |
 | `FILE_VERIFICATION_ENABLED` | No | Not job-queue related, but affects `storage.service.js#verifyUploadedFile`'s magic-byte verification step (defaults to enabled) |
 | `SENTRY_DSN` | No | If set, initializes Sentry error tracking in both the API and worker processes |
