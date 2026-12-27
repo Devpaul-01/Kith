@@ -707,14 +707,26 @@ documented under Ledger above) and then managed here at the workspace level.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/disputes` | Admin | List disputes |
+| GET | `/disputes` | Admin | List disputes (`?status=open\|resolved`, `page`, `per_page` ≤ 100) |
+| GET | `/disputes/mine` | Member | The disputes the caller raised (same query parameters) |
 | GET | `/disputes/{id}` | Raiser or Admin | Get a dispute + its ledger entry |
-| POST | `/disputes/{id}/note` | Raiser or Admin | Add a note |
-| POST | `/disputes/{id}/resolve` | Admin | Resolve |
+| POST | `/disputes/{id}/note` | Raiser or Admin | Add a note (open disputes only, at most 200) |
+| POST | `/disputes/{id}/resolve` | Admin | Resolve with `outcome` and `resolution_note` |
 
-Resolving a dispute is atomic — the dispute's `status` and the
-underlying ledger entry's `status` are updated together via a single
-database transaction, so they can never disagree.
+`reason` (5–1000), `note` (1–1000) and `resolution_note` (10–1000) are
+trimmed first; the limits apply to the trimmed text.
+
+List items carry `note_count` instead of the notes themselves. The detail
+response returns each note as `{ id, author_id, member_name, note,
+added_at, created_at }`.
+
+A resolved dispute records `outcome`: `payment_valid` (the payment stands)
+or `payment_invalid` (it is reversed on the ledger). Disputes resolved
+before outcomes were recorded have `outcome: null`.
+
+Resolving is atomic — the decision, the ledger entry's `status` and any
+reversal are written in one database transaction. Once resolved, a dispute
+cannot be changed or deleted; adding a note returns `422`.
 
 ---
 

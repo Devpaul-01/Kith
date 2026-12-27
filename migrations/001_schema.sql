@@ -679,6 +679,9 @@ CREATE TABLE public.disputes (
     raised_at timestamp with time zone DEFAULT now() NOT NULL,
     resolved_at timestamp with time zone,
     notes jsonb DEFAULT '[]'::jsonb NOT NULL,
+    outcome text,
+    CONSTRAINT disputes_outcome_check CHECK (outcome IS NULL OR outcome IN ('payment_valid', 'payment_invalid')),
+    CONSTRAINT disputes_open_no_outcome_check CHECK (status <> 'open' OR outcome IS NULL),
     CONSTRAINT disputes_status_check CHECK ((status = ANY (ARRAY['open'::text, 'resolved'::text]))),
     CONSTRAINT disputes_pkey PRIMARY KEY (id),
     CONSTRAINT disputes_ledger_entry_id_fkey FOREIGN KEY (ledger_entry_id) REFERENCES public.ledger_entries(id),
@@ -690,6 +693,8 @@ CREATE TABLE public.disputes (
 CREATE INDEX idx_disputes_entry ON public.disputes USING btree (ledger_entry_id);
 
 CREATE INDEX idx_disputes_workspace ON public.disputes USING btree (workspace_id, status);
+
+CREATE INDEX idx_disputes_raised_by ON public.disputes USING btree (workspace_id, raised_by, raised_at DESC);
 
 CREATE UNIQUE INDEX idx_disputes_one_open_per_entry ON public.disputes USING btree (ledger_entry_id) WHERE (status = 'open'::text);
 
@@ -1179,34 +1184,125 @@ EXCEPTION
 END;
 $$;
 
+-- Disputes are a record: integrity rules live in the database (audit F12).
+CREATE FUNCTION public.enforce_dispute_integrity() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = public, pg_temp
+    AS $$
+DECLARE
+  v_old_count int;
+  v_new_count int;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'DISPUTE_IMMUTABLE: disputes are permanent records and cannot be deleted';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'open' OR NEW.outcome IS NOT NULL OR NEW.resolution_note IS NOT NULL
+       OR NEW.resolved_by IS NOT NULL OR NEW.resolved_at IS NOT NULL OR NEW.notes <> '[]'::jsonb THEN
+      RAISE EXCEPTION 'DISPUTE_MUST_START_OPEN';
+    END IF;
+    IF length(btrim(NEW.reason, E' \t\r\n')) < 5 THEN
+      RAISE EXCEPTION 'DISPUTE_REASON_TOO_SHORT';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.ledger_entries e
+                    WHERE e.id = NEW.ledger_entry_id AND e.workspace_id = NEW.workspace_id)
+       OR NOT EXISTS (SELECT 1 FROM public.workspace_members m
+                       WHERE m.id = NEW.raised_by AND m.workspace_id = NEW.workspace_id) THEN
+      RAISE EXCEPTION 'DISPUTE_WORKSPACE_MISMATCH';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- UPDATE
+  IF OLD.status <> 'open' THEN
+    IF NEW IS DISTINCT FROM OLD THEN
+      RAISE EXCEPTION 'DISPUTE_IMMUTABLE: a resolved dispute cannot be changed';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF ROW(NEW.id, NEW.workspace_id, NEW.ledger_entry_id, NEW.raised_by, NEW.reason, NEW.raised_at)
+     IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.ledger_entry_id, OLD.raised_by, OLD.reason, OLD.raised_at) THEN
+    RAISE EXCEPTION 'DISPUTE_IMMUTABLE: who raised a dispute, about what and why cannot be changed';
+  END IF;
+
+  -- The conversation is append-only.
+  IF NEW.notes IS DISTINCT FROM OLD.notes THEN
+    IF NEW.status <> 'open' OR jsonb_typeof(NEW.notes) <> 'array' THEN
+      RAISE EXCEPTION 'DISPUTE_IMMUTABLE: notes can only be appended while a dispute is open';
+    END IF;
+    v_old_count := jsonb_array_length(OLD.notes);
+    v_new_count := jsonb_array_length(NEW.notes);
+    IF v_new_count < v_old_count OR (
+         SELECT COALESCE(jsonb_agg(n.value ORDER BY n.ordinality), '[]'::jsonb)
+           FROM jsonb_array_elements(NEW.notes) WITH ORDINALITY AS n
+          WHERE n.ordinality <= v_old_count
+       ) <> OLD.notes THEN
+      RAISE EXCEPTION 'DISPUTE_IMMUTABLE: existing notes cannot be edited or removed';
+    END IF;
+    IF v_new_count > v_old_count AND v_new_count > 200 THEN
+      RAISE EXCEPTION 'NOTE_LIMIT_REACHED';
+    END IF;
+  END IF;
+
+  IF NEW.status = 'open' THEN
+    IF ROW(NEW.outcome, NEW.resolution_note, NEW.resolved_by, NEW.resolved_at)
+       IS DISTINCT FROM ROW(OLD.outcome, OLD.resolution_note, OLD.resolved_by, OLD.resolved_at) THEN
+      RAISE EXCEPTION 'DISPUTE_IMMUTABLE: resolution fields are set only when a dispute is resolved';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- open -> resolved: the decision must be complete.
+  IF NEW.outcome IS NULL THEN
+    RAISE EXCEPTION 'DISPUTE_OUTCOME_REQUIRED';
+  END IF;
+  IF NEW.resolved_by IS NULL OR NEW.resolved_at IS NULL
+     OR NEW.resolution_note IS NULL OR length(btrim(NEW.resolution_note, E' \t\r\n')) < 10 THEN
+    RAISE EXCEPTION 'DISPUTE_RESOLUTION_INCOMPLETE';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_disputes_integrity_insert BEFORE INSERT ON public.disputes
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_dispute_integrity();
+
+CREATE TRIGGER trg_disputes_integrity_change BEFORE UPDATE OR DELETE ON public.disputes
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_dispute_integrity();
+
+-- Raise: confirmed entries only, the same rule dispute.service.js applies.
 CREATE FUNCTION public.raise_dispute_atomic(p_workspace_id uuid, p_ledger_entry_id uuid, p_raised_by uuid, p_reason text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
+    SET search_path = public, pg_temp
     AS $$
-    DECLARE
-      v_entry   public.ledger_entries;
-        v_dispute public.disputes;
-        BEGIN
-          SELECT * INTO v_entry FROM public.ledger_entries
-             WHERE id = p_ledger_entry_id AND workspace_id = p_workspace_id
-                FOR UPDATE;
+DECLARE
+  v_entry   public.ledger_entries;
+  v_dispute public.disputes;
+BEGIN
+  SELECT * INTO v_entry FROM public.ledger_entries
+   WHERE id = p_ledger_entry_id AND workspace_id = p_workspace_id
+     FOR UPDATE;
 
-                  IF v_entry.id IS NULL THEN RAISE EXCEPTION 'ENTRY_NOT_FOUND'; END IF;
-                    IF v_entry.status NOT IN ('confirmed', 'pending') THEN RAISE EXCEPTION 'ENTRY_NOT_DISPUTABLE'; END IF;
-                      IF EXISTS (SELECT 1 FROM public.disputes WHERE ledger_entry_id = p_ledger_entry_id AND status = 'open') THEN
-                          RAISE EXCEPTION 'DISPUTE_ALREADY_OPEN';
-                            END IF;
+  IF v_entry.id IS NULL THEN RAISE EXCEPTION 'ENTRY_NOT_FOUND'; END IF;
+  IF v_entry.status <> 'confirmed' THEN RAISE EXCEPTION 'ENTRY_NOT_DISPUTABLE'; END IF;
+  IF EXISTS (SELECT 1 FROM public.disputes WHERE ledger_entry_id = p_ledger_entry_id AND status = 'open') THEN
+    RAISE EXCEPTION 'DISPUTE_ALREADY_OPEN';
+  END IF;
 
-                              INSERT INTO public.disputes (workspace_id, ledger_entry_id, raised_by, reason, status)
-                                VALUES (p_workspace_id, p_ledger_entry_id, p_raised_by, p_reason, 'open')
-                                  RETURNING * INTO v_dispute;
+  INSERT INTO public.disputes (workspace_id, ledger_entry_id, raised_by, reason, status)
+  VALUES (p_workspace_id, p_ledger_entry_id, p_raised_by, p_reason, 'open')
+  RETURNING * INTO v_dispute;
 
-                                    UPDATE public.ledger_entries SET status = 'disputed' WHERE id = p_ledger_entry_id;
+  UPDATE public.ledger_entries SET status = 'disputed' WHERE id = p_ledger_entry_id;
 
-                                      RETURN to_jsonb(v_dispute);
-                                      END;
-                                      $$;
+  RETURN to_jsonb(v_dispute);
+END;
+$$;
 
+-- Legacy: cannot record an outcome, so trg_disputes_integrity_change now refuses
+-- it. The application calls resolve_dispute_with_outcome_atomic.
 CREATE FUNCTION public.resolve_dispute_atomic(p_dispute_id uuid, p_resolution_note text, p_resolved_by uuid, p_resolved_at timestamp with time zone) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     AS $$
@@ -1238,6 +1334,47 @@ EXCEPTION
 END;
 $$;
 
+-- One locked, atomic note append (audit F02 / F09).
+CREATE FUNCTION public.add_dispute_note_atomic(p_workspace_id uuid, p_dispute_id uuid, p_author_id uuid, p_note text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = public, pg_temp
+    AS $$
+DECLARE
+  v_dispute public.disputes;
+  v_role    text;
+  v_note    text := btrim(p_note, E' \t\r\n');
+BEGIN
+  IF v_note IS NULL OR length(v_note) < 1 OR length(v_note) > 1000 THEN
+    RAISE EXCEPTION 'INVALID_NOTE';
+  END IF;
+
+  -- The row lock serialises concurrent notes with each other and with resolution.
+  SELECT * INTO v_dispute FROM public.disputes
+   WHERE id = p_dispute_id AND workspace_id = p_workspace_id
+     FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'DISPUTE_NOT_FOUND'; END IF;
+
+  SELECT role INTO v_role FROM public.workspace_members
+   WHERE id = p_author_id AND workspace_id = p_workspace_id AND is_active AND deleted_at IS NULL;
+  IF v_role IS NULL OR (v_role <> 'admin' AND v_dispute.raised_by <> p_author_id) THEN
+    RAISE EXCEPTION 'NOT_A_PARTICIPANT';
+  END IF;
+
+  IF v_dispute.status <> 'open' THEN RAISE EXCEPTION 'DISPUTE_NOT_OPEN'; END IF;
+  IF jsonb_array_length(v_dispute.notes) >= 200 THEN RAISE EXCEPTION 'NOTE_LIMIT_REACHED'; END IF;
+
+  UPDATE public.disputes
+     SET notes = notes || jsonb_build_array(jsonb_build_object(
+           'id', gen_random_uuid(), 'author_id', p_author_id, 'note', v_note, 'added_at', clock_timestamp()))
+   WHERE id = p_dispute_id
+  RETURNING * INTO v_dispute;
+
+  RETURN to_jsonb(v_dispute);
+END;
+$$;
+
+-- Resolve records the outcome in the same transaction as the ledger change (audit F03).
+-- p_resolved_at is kept for signature compatibility; the database clock is used.
 CREATE FUNCTION public.resolve_dispute_with_outcome_atomic(
   p_dispute_id      uuid,
   p_resolution_note text,
@@ -1250,26 +1387,42 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_entry      public.ledger_entries;
-  v_result     jsonb;
-  v_effective  numeric(15,2);
+  v_dispute     public.disputes;
+  v_entry       public.ledger_entries;
+  v_effective   numeric(15,2);
+  v_resolved_at timestamptz;
+  v_reversal_id uuid;
 BEGIN
   IF p_outcome IS NULL OR p_outcome NOT IN ('payment_valid', 'payment_invalid') THEN
     RAISE EXCEPTION 'INVALID_OUTCOME';
   END IF;
 
-  -- Lock the dispute and its entry so two admins cannot resolve (and reverse) twice.
-  SELECT le.* INTO v_entry
-    FROM public.disputes d
-    JOIN public.ledger_entries le ON le.id = d.ledger_entry_id
-   WHERE d.id = p_dispute_id AND d.status = 'open'
-     FOR UPDATE OF d, le;
-
-  IF NOT FOUND THEN
+  -- Lock the dispute, then its entry, so two admins cannot resolve (and reverse) twice.
+  SELECT * INTO v_dispute FROM public.disputes WHERE id = p_dispute_id FOR UPDATE;
+  IF NOT FOUND OR v_dispute.status <> 'open' THEN
     RAISE EXCEPTION 'DISPUTE_NOT_OPEN';
   END IF;
 
-  v_result := public.resolve_dispute_atomic(p_dispute_id, p_resolution_note, p_resolved_by, p_resolved_at);
+  IF NOT EXISTS (SELECT 1 FROM public.workspace_members m
+                  WHERE m.id = p_resolved_by AND m.workspace_id = v_dispute.workspace_id
+                    AND m.role = 'admin' AND m.is_active AND m.deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'RESOLVER_NOT_ADMIN';
+  END IF;
+
+  SELECT * INTO v_entry FROM public.ledger_entries WHERE id = v_dispute.ledger_entry_id FOR UPDATE;
+  v_resolved_at := clock_timestamp();
+
+  UPDATE public.disputes
+     SET status          = 'resolved',
+         outcome         = p_outcome,
+         resolution_note = p_resolution_note,
+         resolved_by     = p_resolved_by,
+         resolved_at     = v_resolved_at
+   WHERE id = p_dispute_id
+  RETURNING * INTO v_dispute;
+
+  UPDATE public.ledger_entries SET status = 'resolved'
+   WHERE id = v_entry.id AND status = 'disputed';
 
   IF p_outcome = 'payment_invalid' THEN
     SELECT v_entry.base_amount + COALESCE(SUM(c.base_amount), 0)
@@ -1289,12 +1442,13 @@ BEGIN
         v_entry.contributor_id,
         -v_effective, v_entry.original_currency, -v_effective,
         'Reversed after dispute: ' || left(p_resolution_note, 400),
-        'confirmed', p_resolved_by, v_entry.id, p_resolved_at, p_resolved_by
-      );
+        'confirmed', p_resolved_by, v_entry.id, v_resolved_at, p_resolved_by
+      )
+      RETURNING id INTO v_reversal_id;
     END IF;
   END IF;
 
-  RETURN v_result || jsonb_build_object('outcome', p_outcome);
+  RETURN to_jsonb(v_dispute) || jsonb_build_object('reversal_entry_id', v_reversal_id);
 END;
 $$;
 

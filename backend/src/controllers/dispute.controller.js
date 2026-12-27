@@ -3,21 +3,36 @@
 // Dispute lifecycle logic lives in services/dispute.service.js.
 
 const { success, paginate } = require('../utils/response');
-const { createDisputeSchema, addDisputeNoteSchema, resolveDisputeSchema } = require('../validators/ledger.validator');
+const {
+  createDisputeSchema, addDisputeNoteSchema, resolveDisputeSchema, listDisputesQuerySchema,
+} = require('../validators/ledger.validator');
 const audit = require('../services/audit.service');
 const { getPagination } = require('../utils/pagination');
 const disputeService = require('../services/dispute.service');
 
+async function sendDisputePage(req, res, raisedBy) {
+  const { workspaceId } = req.params;
+  const { status } = listDisputesQuerySchema.parse(req.query);
+  const { page, perPage, offset } = getPagination(req.query);
+
+  const { disputes, count } = await disputeService.listDisputes({
+    workspaceId, statusFilter: status, raisedBy, perPage, offset,
+  });
+
+  paginate(res, { disputes }, count, page, perPage);
+}
+
+// Admin: every dispute in the workspace.
 async function listDisputes(req, res, next) {
   try {
-    const { workspaceId } = req.params;
-    const { page, perPage, offset } = getPagination(req.query);
+    await sendDisputePage(req, res);
+  } catch (err) { next(err); }
+}
 
-    const { disputes, count } = await disputeService.listDisputes({
-      workspaceId, statusFilter: req.query.status, page, perPage, offset,
-    });
-
-    paginate(res, { disputes }, count, page, perPage);
+// Any member: only the disputes they raised.
+async function listMyDisputes(req, res, next) {
+  try {
+    await sendDisputePage(req, res, req.member.id);
   } catch (err) { next(err); }
 }
 
@@ -84,4 +99,4 @@ async function resolveDispute(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { listDisputes, getDispute, raiseDispute, addDisputeNote, resolveDispute };
+module.exports = { listDisputes, listMyDisputes, getDispute, raiseDispute, addDisputeNote, resolveDispute };

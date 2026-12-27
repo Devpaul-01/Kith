@@ -164,6 +164,9 @@ export const router = createBrowserRouter([
                   { path: '/app/notifications', element: S(NotificationsPage) },
                   { path: '/app/settings/profile', element: S(ProfileSettingsPage) },
                   { path: '/app/settings/notifications', element: S(NotificationSettingsPage) },
+                  // Not admin-only: the person who raised a dispute follows its
+                  // notification here. The API allows only them and admins.
+                  { path: '/app/disputes/:id', element: S(DisputeDetailPage) },
                   {
                     element: <AdminRoute />,
                     children: [
@@ -171,7 +174,6 @@ export const router = createBrowserRouter([
                       { path: '/app/containers/:id/cycles', element: T(ContainerCyclesPage) },
                       { path: '/app/groups', element: S(GroupsPage) },
                       { path: '/app/disputes', element: S(DisputeListPage) },
-                      { path: '/app/disputes/:id', element: S(DisputeDetailPage) },
                       { path: '/app/settings/workspace', element: S(WorkspaceSettingsPage) },
                     ],
                   },

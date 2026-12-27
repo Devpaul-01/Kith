@@ -6,6 +6,26 @@ does not follow a dated release cadence.
 
 ---
 
+## Disputes audit remediation
+
+Fixes the twelve findings of the Disputes feature audit; details in
+`audit/feature-audits/disputes/DISPUTES_REMEDIATION_REPORT.md`.
+
+- **Action needed:** apply `migrations/009_disputes_remediation.sql`.
+  Until then a temporary fallback keeps notes working, but concurrent
+  notes, stored outcomes and locked records need the migration.
+- Members can open the disputes they raised (from the notification or
+  the ledger row); the workspace-wide list stays admin-only.
+- Notes are appended atomically, attributed and timestamped; resolved
+  disputes are closed to notes and cannot be altered or deleted.
+- The resolution outcome is stored, shown and included in the audit
+  entry and notification.
+- **API changes:** new `GET /disputes/mine`; list items return
+  `note_count` instead of `notes`; an unknown `?status=` is now `400`;
+  whitespace-only text is rejected.
+
+---
+
 ## Currencies
 
 - Workspaces can use 84 currencies, covering many more African, Asian, Latin American, Middle Eastern and European countries.

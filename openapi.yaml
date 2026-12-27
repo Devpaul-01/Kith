@@ -2378,6 +2378,35 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /workspaces/{workspaceId}/disputes/mine:
+    get:
+      tags: [Disputes]
+      summary: List the disputes the caller raised
+      description: "Any active workspace member. Returns only disputes raised by the caller."
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/perPage'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/DisputeStatus' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          disputes: { type: array, items: { $ref: '#/components/schemas/Dispute' } }
+                      meta: { $ref: '#/components/schemas/PaginatedMetaEnvelope' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /workspaces/{workspaceId}/disputes/{disputeId}:
     get:
       tags: [Disputes]
@@ -2426,6 +2455,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleError' }
 
   /workspaces/{workspaceId}/disputes/{disputeId}/resolve:
     post:
@@ -3563,14 +3593,24 @@ components:
         resolved_by_name: { type: string, nullable: true }
         resolved_at: { type: string, format: date-time, nullable: true }
         resolution_note: { type: string, nullable: true }
+        outcome:
+          type: string
+          enum: [payment_valid, payment_invalid]
+          nullable: true
+          description: "null while open, and for disputes resolved before outcomes were recorded."
         notes:
           type: array
+          description: "Detail, add-note and resolve responses only."
           items:
             type: object
             properties:
+              id: { type: string, description: "Unique within the dispute." }
               author_id: { type: string, format: uuid }
+              member_name: { type: string }
               note: { type: string }
               added_at: { type: string, format: date-time }
+              created_at: { type: string, format: date-time, description: "Same instant as added_at." }
+        note_count: { type: integer, description: "List responses only, instead of notes." }
         original_amount: { type: number, format: double }
         original_currency: { type: string }
         base_amount: { type: number, format: double }
@@ -4114,9 +4154,10 @@ components:
         note: { type: string, minLength: 1, maxLength: 1000 }
     ResolveDisputeRequest:
       type: object
-      required: [resolution_note]
+      required: [outcome, resolution_note]
       properties:
-        resolution_note: { type: string, minLength: 10, maxLength: 1000 }
+        outcome: { type: string, enum: [payment_valid, payment_invalid] }
+        resolution_note: { type: string, minLength: 10, maxLength: 1000, description: "Trimmed before the length check." }
 
     # ── Task request bodies ──────────────────────────────────────
     CreateTaskRequest:

@@ -129,13 +129,22 @@ const rejectEntrySchema = z.object({
 
 // ── Disputes ──────────────────────────────────────────────────────
 
+// Length rules apply to the trimmed text, and the trimmed text is what is stored:
+// "     " is not a reason.
 const createDisputeSchema = z.object({
-  reason: z.string().min(5).max(1000),
+  reason: z.string().trim().min(5, 'Reason must be at least 5 characters').max(1000),
 });
 
 const addDisputeNoteSchema = z.object({
-  note: z.string().min(1).max(1000),
+  note: z.string().trim().min(1, 'Note cannot be empty').max(1000),
 });
+
+const listDisputesQuerySchema = z.object({
+  status: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.enum(['open', 'resolved'], { errorMap: () => ({ message: 'status must be open or resolved' }) }).optional(),
+  ),
+}).passthrough();
 
 // The admin must say what the dispute concluded: a resolved dispute with no
 // outcome used to leave the disputed money counted as paid either way.
@@ -144,7 +153,7 @@ const resolveDisputeSchema = z.object({
   outcome: z.enum(DISPUTE_OUTCOMES, {
     errorMap: () => ({ message: 'Say whether the payment was valid (payment_valid) or not received (payment_invalid)' }),
   }),
-  resolution_note: z.string().min(10, 'Resolution note must be at least 10 characters').max(1000),
+  resolution_note: z.string().trim().min(10, 'Resolution note must be at least 10 characters').max(1000),
 });
 
 // ── Tasks ─────────────────────────────────────────────────────────
@@ -251,6 +260,7 @@ module.exports = {
   createDisputeSchema,
   addDisputeNoteSchema,
   resolveDisputeSchema,
+  listDisputesQuerySchema,
   createTaskSchema,
   bulkCreateTasksSchema,
   updateTaskSchema,

@@ -225,9 +225,55 @@ export interface LedgerEntry {
   updated_at: string;
 }
 
-export interface Dispute{id:string;ledger_entry_id:string;workspace_id:string;raised_by_member_id:string;raised_by_name:string;reason:string;status:DisputeStatus;resolution_note?:string;resolved_by_name?:string;resolved_at?:string;created_at:string;notes?:DisputeNote[];original_amount?:number;original_currency?:string;base_amount?:number;entry_status?:string;}
-export interface DisputeEntry{id:string;container_id:string;entry_type:string;original_amount:number;original_currency:string;base_amount:number;status:string;contributor_name?:string;note?:string;created_at:string;}
-export interface DisputeNote{id:string;dispute_id:string;member_id:string;member_name:string;note:string;created_at:string;}
+export type DisputeOutcome = 'payment_valid' | 'payment_invalid';
+
+/** A dispute as the API returns it. Mirrors backend/src/services/dispute.service.js. */
+export interface Dispute {
+  id: string;
+  workspace_id: string;
+  ledger_entry_id: string;
+  raised_by: string;
+  raised_by_name?: string;
+  reason: string;
+  status: DisputeStatus;
+  /** null while open, and for disputes resolved before outcomes were recorded. */
+  outcome: DisputeOutcome | null;
+  resolution_note: string | null;
+  resolved_by: string | null;
+  resolved_by_name?: string | null;
+  resolved_at: string | null;
+  raised_at: string;
+  /** Detail responses only. */
+  notes?: DisputeNote[];
+  /** List responses only. */
+  original_amount?: number;
+  original_currency?: string;
+  base_amount?: number;
+  entry_status?: string;
+  note_count?: number;
+}
+/** The disputed ledger entry, as embedded in the detail response. */
+export interface DisputeEntry {
+  id: string;
+  container_id: string;
+  container_name?: string;
+  entry_type: string;
+  original_amount: number;
+  original_currency: string;
+  base_amount: number;
+  status: string;
+  contributor_name?: string;
+  note?: string | null;
+  recorded_at: string;
+}
+export interface DisputeNote {
+  id: string;
+  author_id: string | null;
+  member_name: string;
+  note: string;
+  added_at: string;
+  created_at: string;
+}
 
 // In models.ts - replace the existing Milestone interface
 export interface Milestone {

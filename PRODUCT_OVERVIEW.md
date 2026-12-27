@@ -226,7 +226,7 @@ A flat list of every user-facing capability, organized by domain. Each is expand
 - CSV export of the full ledger (workspace-wide or per-container, date-range filterable)
 
 **Disputes**
-- Raise a dispute against a confirmed or pending ledger entry
+- Raise a dispute against a confirmed ledger entry
 - Add follow-up notes to an open dispute
 - Admin resolution with a required resolution note
 - Notifies all workspace admins on raise, notifies the raiser on resolution
@@ -632,13 +632,13 @@ Ledger data feeds the [Dashboard's](#18-dashboard) overdue summaries and pending
 Money between relatives is emotionally loaded. "I already paid that" or "that's not what I agreed to contribute" needs somewhere to go that isn't a group chat argument — a structured, admin-adjudicated process with a permanent record of how it was resolved.
 
 ### Raising a dispute
-Any contributor can raise a dispute against their own confirmed or pending ledger entry (admins can raise one against any entry), providing a reason. Raising a dispute is implemented atomically: the dispute row is created *and* the underlying ledger entry's status flips to `disputed` in the same database transaction, so there's no window where a dispute exists but the entry still shows as confirmed (or vice versa). All active workspace admins are notified immediately, flagged as an `urgent`-channel notification (in-app, push, *and* email) given the sensitivity of a financial disagreement.
+Any contributor can raise a dispute against their own confirmed ledger entry (admins can raise one against any confirmed entry), providing a reason. A pending entry has nothing to dispute yet — it can be edited, deleted or rejected. Raising a dispute is implemented atomically: the dispute row is created *and* the underlying ledger entry's status flips to `disputed` in the same database transaction, so there's no window where a dispute exists but the entry still shows as confirmed (or vice versa). All active workspace admins are notified immediately, flagged as an `urgent`-channel notification (in-app, push, *and* email) given the sensitivity of a financial disagreement.
 
 ### Adding notes
 Either the person who raised the dispute or an admin can append notes to an open dispute as the conversation develops — building a timestamped, attributed thread of the resolution discussion that lives with the dispute permanently.
 
 ### Resolving a dispute
-Admin-only, requires a resolution note of at least 10 characters (preventing a bare "resolved" with no explanation). Like raising, resolution is atomic — the dispute's status and the underlying ledger entry's status update together. The person who originally raised the dispute is notified of the resolution.
+Admin-only, requires a resolution note of at least 10 characters (preventing a bare "resolved" with no explanation). The admin also records the outcome: the payment stands, or it is reversed. Like raising, resolution is atomic — the decision, the ledger entry's status and any reversal are written together. The person who originally raised the dispute is notified of the outcome. A resolved dispute is closed: it cannot be edited, deleted or added to.
 
 ![Disputes list showing one open dispute (a currency-conversion question) and one resolved dispute (a carry-forward balance query), each with the raiser's summary and current status](./media/kith-disputes-list-open-and-resolved.png)
 

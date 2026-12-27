@@ -364,7 +364,8 @@ Rather than emulate transactions with multiple sequential JS calls (which cannot
 | `replace_user_contacts_atomic` | `auth.service.js#updateContacts` | Losing contact methods if a delete succeeds but a subsequent upsert fails, with no rollback |
 | `convert_event_to_recurring_atomic` | `container.service.js#convertToRecurring` | An orphaned recurring container with no participants if the insert-then-upsert sequence fails partway |
 | `raise_dispute_atomic` | `dispute.service.js#raiseDispute` | Dispute row and ledger-entry status update diverging |
-| `resolve_dispute_atomic` | `dispute.service.js#resolveDispute` | Same, for resolution |
+| `add_dispute_note_atomic` | `dispute.service.js#addDisputeNote` | Concurrent notes overwriting each other, or a note landing on a resolved dispute |
+| `resolve_dispute_with_outcome_atomic` | `dispute.service.js#resolveDispute` | Decision, ledger-entry status and reversal diverging; double resolution |
 | `set_contributor_target_atomic` | `participant.service.js#setTarget` | Three sequential, non-transactional writes leaving target history inconsistent |
 | `create_workspace_with_admin` | `workspace.service.js#createWorkspace` | Workspace created without its founding admin membership row |
 | `create_ledger_entry_checked` | `ledger.service.js#createEntry` | Concurrent submissions slipping past the duplicate-window check (serialized per container/contributor with `pg_advisory_xact_lock`; `p_force` bypasses the heuristic) |

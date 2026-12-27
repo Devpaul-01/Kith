@@ -10,6 +10,8 @@ const dCtrl = require('../controllers/dispute.controller');
 const { requireAdmin } = require('../middleware/role');
 
 router.get('/',                    requireAdmin, dCtrl.listDisputes);
+// Must be declared before '/:disputeId'.
+router.get('/mine',                              dCtrl.listMyDisputes);
 router.get('/:disputeId',                        dCtrl.getDispute);
 router.post('/:disputeId/note',                  dCtrl.addDisputeNote);
 router.post('/:disputeId/resolve', requireAdmin, dCtrl.resolveDispute);

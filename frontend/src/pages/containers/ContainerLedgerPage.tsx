@@ -9,7 +9,8 @@ import {
 } from '@tanstack/react-query';
 import { ledgerService } from '@/services/ledger.service';
 import { participantService } from '@/services/participant.service';
-import { api } from '@/lib/axios';
+import { disputeService } from '@/services/dispute.service';
+import { invalidateAfterDisputeChange } from '@/utils/invalidateMoney';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Badge } from '@/components/ui/Badge';
@@ -71,7 +72,9 @@ const correctionSchema = z.object({
 type CorrectionForm = z.infer<typeof correctionSchema>;
 
 const disputeSchema = z.object({
-  reason: z.string().min(5, 'Please describe the issue (min 5 characters)'),
+  reason: z.string().trim()
+    .min(5, 'Please describe the issue (min 5 characters)')
+    .max(1000, 'Please keep it under 1000 characters'),
 });
 type DisputeForm = z.infer<typeof disputeSchema>;
 
@@ -158,6 +161,19 @@ export default function ContainerLedgerPage() {
 
   const entries: LedgerEntry[] =
     data?.pages.flatMap((page: any) => page?.entries ?? []) ?? [];
+
+  // The disputes this person raised, so their disputed/resolved rows can link to
+  // them. (Admins also have the Disputes list in the sidebar.)
+  const hasDisputeRows = entries.some((e) => e.status === 'disputed' || e.status === 'resolved');
+  const { data: myDisputes } = useQuery({
+    queryKey: [...KEYS.disputes(workspaceId), 'mine'],
+    queryFn: () => disputeService.mine(workspaceId, { per_page: 100 }),
+    enabled: !!workspaceId && hasDisputeRows,
+  });
+  const myDisputeByEntry = new Map<string, string>();
+  for (const d of myDisputes?.disputes ?? []) {
+    if (!myDisputeByEntry.has(d.ledger_entry_id)) myDisputeByEntry.set(d.ledger_entry_id, d.id); // newest first
+  }
   const totalCount: number =
     (data?.pages[0] as any)?.meta?.pagination?.total ?? 0;
 
@@ -298,14 +314,9 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
 
   const disputeMutation = useMutation({
     mutationFn: ({ entryId, reason }: { entryId: string; reason: string }) =>
-      api
-        .post(
-          `/v1/workspaces/${workspaceId}/containers/${containerId}/ledger/${entryId}/dispute`,
-          { reason },
-        )
-        .then(r => r.data),
+      disputeService.raise(workspaceId, containerId!, entryId, { reason }),
     onSuccess: () => {
-      invalidate();
+      invalidateAfterDisputeChange(qc, workspaceId, containerId);
       showToast.success('Dispute raised — admins have been notified');
       setDisputeEntry(null);
       disputeForm.reset();
@@ -403,10 +414,10 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
   const canDelete = (e: LedgerEntry) =>
     ['pending', 'proof_uploaded'].includes(e.status) && (isAdmin || e.contributor_id === memberId);
 
-  // Mirrors backend ledger.service.js deleteProof: owner or admin, but only admins
-  // may remove proofs from an already-confirmed entry
+  // Mirrors backend ledger.service.js deleteProof: the owner only while the entry
+  // is pending; once it is confirmed, disputed or resolved, admins only.
   const canDeleteProof = (e: LedgerEntry) =>
-    (isAdmin || e.contributor_id === memberId) && (isAdmin || e.status !== 'confirmed');
+    isAdmin || (e.contributor_id === memberId && ['pending', 'proof_uploaded'].includes(e.status));
     return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
 
@@ -582,6 +593,15 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                   >
                     <X size={14} />
                   </button>
+                )}
+
+                {myDisputeByEntry.has(entry.id) && (
+                  <Link
+                    to={`/app/disputes/${myDisputeByEntry.get(entry.id)}`}
+                    className="text-xs text-primary font-semibold hover:underline whitespace-nowrap"
+                  >
+                    View dispute
+                  </Link>
                 )}
 
                 {canDispute(entry) && (
