@@ -6,6 +6,7 @@ import { invalidateTimeline } from '@/utils/timelineCache';
 import { parseApiError, userMessage } from '@/utils/errors';
 import { openSafeUrl, safeHttpUrl } from '@/utils/safeUrl';
 import { putToSignedUrl, UploadError } from '@/utils/upload';
+import { shrinkImage } from '@/utils/shrinkImage';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -133,24 +134,25 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
   const uploadPhotoMutation = useMutation({
     mutationFn: async () => {
       if (!selectedFile) throw new Error('No file selected');
+      const photo = await shrinkImage(selectedFile);
 
       const { upload_url, file_path } = await milestoneService.getPhotoUploadUrl(
         workspaceId,
         milestone.id,
         {
-          filename: selectedFile.name,
-          content_type: selectedFile.type,
-          file_size: selectedFile.size,
+          filename: photo.name,
+          content_type: photo.type,
+          file_size: photo.size,
         }
       );
 
-      await putToSignedUrl(upload_url, selectedFile);
+      await putToSignedUrl(upload_url, photo);
 
       await milestoneService.confirmPhoto(workspaceId, milestone.id, {
         file_path,
-        name: selectedFile.name,
-        size: selectedFile.size,
-        mime_type: selectedFile.type,
+        name: photo.name,
+        size: photo.size,
+        mime_type: photo.type,
       });
     },
     onSuccess: () => {
@@ -341,7 +343,7 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
               <span className="text-sm text-text-secondary">Click to select image</span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
               />

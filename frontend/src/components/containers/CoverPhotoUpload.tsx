@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import showToast from '@/lib/toast';
 import { putToSignedUrl } from '@/utils/upload';
+import { shrinkImage } from '@/utils/shrinkImage';
 import { Upload, X, Image } from 'lucide-react';
 
 interface CoverPhotoUploadProps {
@@ -40,8 +41,9 @@ export function CoverPhotoUpload({
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      showToast.error('Image must be less than 5MB');
+    // Large photos are resized before upload; this only stops absurd files.
+    if (file.size > 25 * 1024 * 1024) {
+      showToast.error('Image must be less than 25MB');
       return;
     }
 
@@ -58,20 +60,22 @@ export function CoverPhotoUpload({
       const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
       const BUCKET = 'kith-files'; // Your bucket name
 
+      const photo = await shrinkImage(selectedFile);
+
       // Step 1: Get upload URL from backend
       // ✅ FIX: Use file_path, not file_url
       const { upload_url, file_path } = await containerService.getCoverPhotoUploadUrl(
         workspaceId,
         containerId,
         {
-          filename: selectedFile.name,
-          content_type: selectedFile.type,
-          file_size: selectedFile.size,
+          filename: photo.name,
+          content_type: photo.type,
+          file_size: photo.size,
         }
       );
 
       // Step 2: Upload to presigned URL
-      await putToSignedUrl(upload_url, selectedFile);
+      await putToSignedUrl(upload_url, photo);
 
       // Step 3: Construct the public URL from file_path
       const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${file_path}`;
@@ -177,7 +181,7 @@ export function CoverPhotoUpload({
             >
               <Upload size={32} className="mx-auto mb-2 text-text-secondary" />
               <p className="text-sm text-text-secondary">Click to select an image</p>
-              <p className="text-xs text-text-secondary mt-1">JPEG, PNG, WEBP up to 5MB</p>
+              <p className="text-xs text-text-secondary mt-1">JPEG, PNG or WEBP. Large photos are resized.</p>
             </div>
           )}
 
