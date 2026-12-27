@@ -778,5 +778,42 @@ describe('Activities audit log — remediation regression suite', () => {
       });
     });
   });
+
+  // ───────────────────────────────────────────── timeline + notification follow-ups
+  describe('activities entries and notifications name what they are about', () => {
+    it('an edited milestone says which milestone', async () => {
+      const { workspace, adminAuth } = await seedTenant();
+      const created = await request(app).post(`${base(workspace.id)}/milestones`).set('Authorization', adminAuth)
+        .send({ title: 'Ada graduates', milestone_date: '2026-06-01' });
+      expect(created.status).toBe(201);
+      const edited = await request(app).patch(`${base(workspace.id)}/milestones/${created.body.data.milestone.id}`)
+        .set('Authorization', adminAuth).send({ description: 'With honours' });
+      expect(edited.status).toBe(200);
+
+      const [logged] = await entriesFor(workspace.id, adminAuth, 'milestone.updated');
+      expect(detailsOf(logged)).toEqual({ Title: 'Ada graduates', Changed: 'description' });
+    });
+
+    it('a raised dispute notifies admins with the pool name, not its id', async () => {
+      const { workspace, admin, adminAuth } = await seedTenant();
+      const { container } = await seedContainerWithParticipants(supabaseAdmin, {
+        workspaceId: workspace.id, createdBy: admin.id, containerOverrides: { name: 'Burial Levy' },
+      });
+      const { data: entry, error } = await supabaseAdmin.from('ledger_entries').insert(buildLedgerEntry({
+        workspace_id: workspace.id, container_id: container.id, contributor_id: admin.id,
+        recorded_by: admin.id, status: 'confirmed', confirmed_by: admin.id, confirmed_at: new Date().toISOString(),
+      })).select().single();
+      expect(error).toBeNull();
+      const raised = await request(app).post(`${base(workspace.id)}/containers/${container.id}/ledger/${entry.id}/dispute`)
+        .set('Authorization', adminAuth).send({ reason: 'The amount looks wrong' });
+      expect(raised.status).toBe(201);
+
+      const { data: rows } = await supabaseAdmin.from('notifications').select('body')
+        .eq('workspace_id', workspace.id).eq('type', 'contribution_disputed');
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows[0].body).toContain('in Burial Levy');
+      expect(rows[0].body).not.toContain(container.id);
+    });
+  });
 });
 

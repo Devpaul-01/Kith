@@ -230,6 +230,11 @@ const DETAIL_LABELS = Object.freeze({
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_KEY_RE = /(^id$|_ids?$)/i;
 
+// Machine codes written by one-off cleanup migrations (004), spelled out for readers.
+const REASON_CODES = Object.freeze({
+  legacy_completion_duplicate: 'Automatic cleanup of a duplicate completion milestone',
+});
+
 function humanizeKey(key) {
   const spaced = key.replace(/_/g, ' ').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -274,7 +279,7 @@ function describeAuditDetails(metadata) {
   const details = [];
   for (const [key, raw] of Object.entries(metadata).sort(([a], [b]) => rank(a) - rank(b))) {
     if (ID_KEY_RE.test(key)) continue;
-    const value = formatDetailValue(raw);
+    const value = formatDetailValue(key === 'reason' ? (REASON_CODES[raw] ?? raw) : raw);
     if (value === null) continue;
     details.push({ label: DETAIL_LABELS[key] || humanizeKey(key), value });
   }

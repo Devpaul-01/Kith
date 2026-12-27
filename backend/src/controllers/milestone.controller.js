@@ -61,7 +61,7 @@ async function updateMilestone(req, res, next) {
     const { workspaceId, milestoneId } = req.params;
     const milestone = await milestoneService.updateMilestone({ workspaceId, milestoneId, data });
     const fields = Object.keys(data).filter((k) => data[k] !== undefined);
-    if (fields.length) await record(req, AUDIT_ACTIONS.MILESTONE_UPDATED, milestone.id, { fields });
+    if (fields.length) await record(req, AUDIT_ACTIONS.MILESTONE_UPDATED, milestone.id, { title: milestone.title, fields });
     success(res, { milestone });
   } catch (err) { next(err); }
 }

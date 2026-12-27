@@ -70,4 +70,10 @@ describe('constants/audit-actions', () => {
         .toEqual([{ label: 'Member', value: 'Chidi' }]);
     });
   });
+
+  it('spells out the reason code written by the milestone cleanup migration', () => {
+    expect(describeAuditDetails({ reason: 'legacy_completion_duplicate' }))
+      .toEqual([{ label: 'Reason', value: 'Automatic cleanup of a duplicate completion milestone' }]);
+  });
 });
+

@@ -99,15 +99,16 @@ async function raiseDispute({ workspaceId, containerId, entryId, reason, callerI
   const { data: admins } = await supabaseAdmin
     .from('workspace_members').select('id').eq('workspace_id', workspaceId).eq('role', 'admin').eq('is_active', true);
 
+  const [disputeContainerName, disputeContributorName] = await Promise.all([auditSubject.containerName(containerId), auditSubject.memberName(entry.contributor_id)]);
+
   await notification.send({
     type:          'contribution_disputed',
     workspaceId,
     recipientIds:  (admins || []).map((a) => a.id),
     referenceType: 'dispute',
     referenceId:   dispute.id,
-    variables:     { actor: actorDisplayName, amount: `${entry.original_amount} ${entry.original_currency}`, container: containerId },
+    variables:     { actor: actorDisplayName, amount: `${entry.original_amount} ${entry.original_currency}`, container: disputeContainerName || 'this pool' },
   });
-  const [disputeContainerName, disputeContributorName] = await Promise.all([auditSubject.containerName(containerId), auditSubject.memberName(entry.contributor_id)]);
   await audit.log({ ...actorCtx, action: AUDIT_ACTIONS.DISPUTE_RAISED, targetType: 'dispute', targetId: dispute.id, metadata: { container_name: disputeContainerName, contributor_name: disputeContributorName, amount: `${entry.original_amount} ${entry.original_currency}` } });
 
   return { dispute, entry: { ...entry, status: 'disputed' } };
