@@ -105,12 +105,15 @@ describe('<ActivitiesPage /> rendering', () => {
     expect(screen.queryByText('Loading activities')).not.toBeInTheDocument();
   });
 
-  it('non-admins see the notice and no audit-log request is made', () => {
+  it('members see the log without export or the person filter', async () => {
     ctx.isAdmin = false;
     mount();
 
-    expect(screen.getByText('Only admins can view activity logs.')).toBeInTheDocument();
-    expect(get).not.toHaveBeenCalled();
+    await waitFor(() => expect(logRequests().length).toBeGreaterThan(0));
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.queryByRole('button', { name: /Export/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Actor')).not.toBeInTheDocument();
+    expect(urls().some((u) => u.pathname.endsWith('/audit-log/actors'))).toBe(false);
   });
 });
 

@@ -11,7 +11,7 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Badge } from '@/components/ui/Badge';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { formatDate, timeAgo, daysUntilLabel } from '@/utils/date';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Users, AlertTriangle, CheckCircle2, Circle, Calendar, RefreshCcw, ListChecks, Scale, UserX, Sparkles } from 'lucide-react';
 import type { DashboardData, LedgerEntry } from '@/types/models';
 import showToast from '@/lib/toast';
@@ -433,7 +433,10 @@ export default function DashboardPage() {
 
       {d.recent_activity?.length > 0 && (
         <Card>
-          <h2 className="font-semibold text-text-primary mb-4">Recent Activity</h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-semibold text-text-primary">Recent Activity</h2>
+            <Link to="/app/activities" className="text-sm text-primary hover:underline">View all</Link>
+          </div>
           <div className="space-y-3">
             {d.recent_activity.map((a, idx) => (
               <div key={idx} className="flex gap-3 py-2 border-b border-border last:border-0">

@@ -42,8 +42,9 @@ export function Sidebar() {
     // Workspace Settings (admin only)
     ...(isAdmin ? [
       { to: '/app/settings/workspace', label: 'Workspace', Icon: Building2 },
-      { to: '/app/activities', label: 'Activities', Icon: Activity },  // ← New Activities button
     ] : []),
+    // Everyone; members get a limited view
+    { to: '/app/activities', label: 'Activities', Icon: Activity },
   ];
 
   return (

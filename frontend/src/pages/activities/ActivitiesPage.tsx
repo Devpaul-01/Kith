@@ -140,7 +140,7 @@ export default function ActivitiesPage() {
 
 function ActivitiesView({ workspaceId }: { workspaceId: string }) {
   const isAdmin = useIsAdmin();
-  const enabled = isAdmin && !!workspaceId;
+  const enabled = !!workspaceId;
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -149,7 +149,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
   const [exportNotice, setExportNotice] = useState('');
 
   const { data, isLoading, isError, refetch } = useQuery<AuditLogResponse>({
-    queryKey: ['audit-log', workspaceId, page, filters.action, filters.actor, filters.from, filters.to],
+    queryKey: ['audit-log', workspaceId, isAdmin, page, filters.action, filters.actor, filters.from, filters.to],
     queryFn: async () => {
       const params = filterParams(filters);
       params.set('page', page.toString());
@@ -163,7 +163,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
   });
 
   const actionsQuery = useQuery<{ actions: AuditAction[] }>({
-    queryKey: ['audit-actions', workspaceId],
+    queryKey: ['audit-actions', workspaceId, isAdmin],
     queryFn: async () => (await api.get(`/v1/workspaces/${workspaceId}/audit-log/actions`)).data,
     enabled,
     staleTime: 600_000,
@@ -172,7 +172,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
   const actorsQuery = useQuery<{ actors: AuditActor[] }>({
     queryKey: ['audit-actors', workspaceId],
     queryFn: async () => (await api.get(`/v1/workspaces/${workspaceId}/audit-log/actors`)).data,
-    enabled,
+    enabled: enabled && isAdmin,
     staleTime: 0,
   });
 
@@ -245,14 +245,6 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  if (!isAdmin) {
-    return (
-      <div className="p-6 text-center text-text-secondary">
-        Only admins can view activity logs.
-      </div>
-    );
-  }
-
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
       {/* Header */}
@@ -260,7 +252,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
         <div>
           <h1 className="text-xl font-bold text-text-primary">Activities</h1>
           <p className="text-sm text-text-secondary mt-0.5">
-            Complete audit log of all actions in this workspace
+            {isAdmin ? 'Complete audit log of all actions in this workspace' : 'Recent happenings in your workspace'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -283,9 +275,11 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
               </span>
             )}
           </Button>
-          <Button size="sm" variant="secondary" onClick={handleExport} loading={exporting}>
-            <Download size={14} className="mr-1" aria-hidden="true" /> Export
-          </Button>
+          {isAdmin && (
+            <Button size="sm" variant="secondary" onClick={handleExport} loading={exporting}>
+              <Download size={14} className="mr-1" aria-hidden="true" /> Export
+            </Button>
+          )}
         </div>
       </div>
 
@@ -307,19 +301,21 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
                 onChange={updateFilter('action')}
                 error={actionsQuery.isError ? 'Could not load the list of actions' : undefined}
               />
-              <Select
-                label="Actor"
-                options={[
-                  { value: '', label: 'All Actors' },
-                  ...actors.map((a) => ({
-                    value: a.id,
-                    label: a.removed ? `${a.display_name} (removed)` : a.display_name,
-                  })),
-                ]}
-                value={filters.actor}
-                onChange={updateFilter('actor')}
-                error={actorsQuery.isError ? 'Could not load the list of people' : undefined}
-              />
+              {isAdmin && (
+                <Select
+                  label="Actor"
+                  options={[
+                    { value: '', label: 'All Actors' },
+                    ...actors.map((a) => ({
+                      value: a.id,
+                      label: a.removed ? `${a.display_name} (removed)` : a.display_name,
+                    })),
+                  ]}
+                  value={filters.actor}
+                  onChange={updateFilter('actor')}
+                  error={actorsQuery.isError ? 'Could not load the list of people' : undefined}
+                />
+              )}
               <Input label="From Date" type="date" value={filters.from} onChange={updateFilter('from')} />
               <Input label="To Date" type="date" value={filters.to} onChange={updateFilter('to')} />
             </div>
