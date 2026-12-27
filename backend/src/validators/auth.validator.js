@@ -3,8 +3,15 @@ const { z } = require('zod');
 const { toCountryCode, isValidTimezone } = require('../utils/locale');
 
 const SUPPORTED_CURRENCIES = [
-  'GBP','USD','CAD','EUR','NGN','KES','GHS','INR','ZAR',
-  'JPY','AUD','CHF','CNY','MXN','BRL','SGD','AED','SAR','ZMW',
+  'USD', 'EUR', 'GBP', 'NGN', 'GHS', 'KES', 'ZAR', 'CAD', 'AUD', 'INR',
+  'AED', 'AOA', 'ARS', 'BBD', 'BDT', 'BHD', 'BRL', 'BWP', 'CDF', 'CHF',
+  'CLP', 'CNY', 'COP', 'CZK', 'DKK', 'DOP', 'DZD', 'EGP', 'ETB', 'GMD',
+  'GTQ', 'HKD', 'HNL', 'HTG', 'HUF', 'IDR', 'ILS', 'IQD', 'JMD', 'JOD',
+  'JPY', 'KRW', 'KWD', 'KZT', 'LBP', 'LKR', 'LRD', 'MAD', 'MMK', 'MWK',
+  'MXN', 'MYR', 'MZN', 'NAD', 'NIO', 'NOK', 'NPR', 'NZD', 'OMR', 'PEN',
+  'PHP', 'PKR', 'PLN', 'QAR', 'RON', 'RUB', 'RWF', 'SAR', 'SEK', 'SGD',
+  'SLE', 'THB', 'TND', 'TRY', 'TTD', 'TZS', 'UAH', 'UGX', 'UZS', 'VND',
+  'XAF', 'XOF', 'ZMW', 'ZWG',
 ];
 
 // Sign-up and register accept any country text (older clients, "Other"), but store
