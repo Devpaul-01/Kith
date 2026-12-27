@@ -10,6 +10,27 @@ const { tokenUsageSchema } = require('../validators/provider-metadata.validator'
 const { budgetConfigSchema, reservationSchema, reserveReplySchema, settleReplySchema, globalReplySchema } = require('../validators/budget.validator');
 const { RESERVE_SCRIPT, SETTLE_SCRIPT, STATUS_SELF_SCRIPT, STATUS_ALL_SCRIPT, GLOBAL_SCRIPT } = require('./budget-scripts');
 
+// Backup counters for when Redis cannot be reached: the normal limits, counted
+// per server process. They start at zero and are lost on restart, so they bound
+// an outage rather than replace the shared allowance.
+const localCounters = new Map();
+const LOCAL_COUNTER_MAX = 10000;
+
+function localCounter(key, expiresAtMs, nowMs) {
+  let counter = localCounters.get(key);
+  if (!counter) {
+    if (localCounters.size >= LOCAL_COUNTER_MAX) {
+      for (const [name, value] of localCounters) if (value.expiresAtMs <= nowMs) localCounters.delete(name);
+      if (localCounters.size >= LOCAL_COUNTER_MAX) localCounters.delete(localCounters.keys().next().value);
+    }
+    counter = { used: 0, expiresAtMs };
+    localCounters.set(key, counter);
+  }
+  return counter;
+}
+
+function resetLocalBudget() { localCounters.clear(); }
+
 function budgetWindow(period, timestamp) {
   const date = new Date(timestamp);
   if (!Number.isSafeInteger(timestamp) || Number.isNaN(date.getTime())) {
@@ -47,6 +68,8 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
   // One budget serves one turn: only its first reservation is an admission check.
   let admitted = false;
   const globalEnabled = config.globalDayLimit > 0 || config.globalMinuteLimit > 0;
+  // Holds taken from the backup counter during this turn.
+  const localHolds = new Map();
 
   // The process-wide ceiling is checked first so a denial never touches a workspace counter.
   async function globalCommand(amount, mode) {
@@ -66,19 +89,49 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
     try {
       const redis = redisFactory();
       // The shared BullMQ client retries indefinitely. Budget checks have their
-      // own deadline and require a ready connection. An outage skips accounting
-      // so the caller can continue chatting; it never invents a local balance.
+      // own deadline and require a ready connection. During an outage the
+      // caller falls back to the local backup counter.
       if (redis?.status !== 'ready' || typeof redis.eval !== 'function') throw providerError('AGENT_BUDGET_UNAVAILABLE');
       const deadline = new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(providerError('AGENT_BUDGET_UNAVAILABLE')), config.timeoutMs);
       });
       return await Promise.race([redis.eval(script, 1, key, ...args), deadline]);
     } catch {
-      logger.warn('Agent token budget unavailable; continuing without accounting', { workspaceId, actorUserId });
+      logger.warn('Agent token budget unavailable; using the local backup counter', { workspaceId, actorUserId });
       return null;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  function reserveLocally(tokens) {
+    const nowMs = now();
+    const window = budgetWindow(config.period, nowMs);
+    const day = budgetWindow('day', nowMs);
+    const scopes = [
+      [`w:${workspaceId}:${window.windowStartMs}`, config.limit, window.resetAtMs, 'AGENT_BUDGET_EXHAUSTED'],
+      ...(memberLimit ? [[`m:${workspaceId}:${memberId}:${window.windowStartMs}`, memberLimit, window.resetAtMs, 'AGENT_BUDGET_MEMBER_EXHAUSTED']] : []),
+      ...(config.globalDayLimit ? [[`g:${day.windowStartMs}`, config.globalDayLimit, day.resetAtMs, 'AGENT_BUDGET_CAPACITY']] : []),
+    ];
+    if (tokens > (memberLimit || config.limit)) throw providerError('AGENT_BUDGET_REQUEST_TOO_LARGE');
+    const counters = scopes.map(([key, limit, resetAtMs, code]) => {
+      const counter = localCounter(key, resetAtMs, nowMs);
+      if (counter.used + tokens > limit) throw providerError(code, undefined, resetAtMs);
+      return counter;
+    });
+    for (const counter of counters) counter.used += tokens;
+    const id = randomUUID();
+    localHolds.set(id, { tokens, counters });
+    return Object.freeze({ id, workspaceId, period: config.period, ...window, reservedTokens: tokens, local: true });
+  }
+
+  function settleLocally(id, actual) {
+    const hold = localHolds.get(id);
+    if (!hold) return { state: 'unavailable' };
+    localHolds.delete(id);
+    // Unknown usage keeps the hold, as the shared counter does.
+    if (actual !== '') for (const counter of hold.counters) counter.used = Math.max(0, counter.used + Number(actual) - hold.tokens);
+    return { state: 'unavailable' };
   }
 
   /**
@@ -150,7 +203,7 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
           window.resetAtMs + TTL.AGENT_BUDGET_RETENTION_SECONDS * 1000,
           memberId, memberLimit, minRemaining,
         ]);
-        if (raw === null) { await giveBack(); return null; }
+        if (raw === null) { await giveBack(); return reserveLocally(tokens); }
         const parsedReply = reserveReplySchema.safeParse(raw);
         if (!parsedReply.success) { await giveBack(); throw providerError('AGENT_BUDGET_UNAVAILABLE'); }
         const [state, value] = parsedReply.data;
@@ -195,9 +248,9 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
   });
 
   async function reconcile(reservation, actual) {
-    // A null reservation means Redis was unavailable before the model call.
-    // Do not create a new reservation after the call or imply it was charged.
     if (reservation === null) return { state: 'unavailable' };
+    // Taken during an outage: reconcile only the backup counter, never Redis.
+    if (reservation?.local) return settleLocally(reservation.id, actual);
     const parsedReservation = reservationSchema.safeParse(reservation);
     if (!parsedReservation.success) throw new ValidationError('Invalid agent token reservation');
     const ticket = parsedReservation.data;
@@ -221,4 +274,4 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
   }
 }
 
-module.exports = { createWorkspaceBudget };
+module.exports = { createWorkspaceBudget, resetLocalBudget };

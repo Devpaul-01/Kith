@@ -165,11 +165,11 @@ describe('shared workspace token budget', () => {
     expect(await redis.hget(keyOf(current), 'used')).toBe('500');
   });
 
-  it.each([null, {}, { status: 'reconnecting', eval: jest.fn() }, { status: 'ready' }])('skips accounting when Redis is unavailable: %p', async (client) => {
+  it.each([null, {}, { status: 'reconnecting', eval: jest.fn() }, { status: 'ready' }])('counts locally when Redis is unavailable: %p', async (client) => {
     const service = budget({ redisFactory: () => client });
-    await expect(service.reserve({ tokens: 10 })).resolves.toBeNull();
+    await expect(service.reserve({ tokens: 10 })).resolves.toMatchObject({ local: true });
     await expect(service.settle({ reservation: null, usage: usage(10) })).resolves.toEqual({ state: 'unavailable' });
-    expect(logger.warn).toHaveBeenCalledWith('Agent token budget unavailable; continuing without accounting', expect.objectContaining({ workspaceId: WORKSPACE_ID }));
+    expect(logger.warn).toHaveBeenCalledWith('Agent token budget unavailable; using the local backup counter', expect.objectContaining({ workspaceId: WORKSPACE_ID }));
     if (client?.eval) expect(client.eval).not.toHaveBeenCalled();
   });
 
@@ -179,14 +179,14 @@ describe('shared workspace token budget', () => {
       if (kind === 'factory') throw failure;
       return { status: 'ready', eval: jest.fn().mockRejectedValue(failure) };
     } });
-    await expect(service.reserve({ tokens: 1 })).resolves.toBeNull();
+    await expect(service.reserve({ tokens: 1 })).resolves.toMatchObject({ local: true });
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('SECRET_REDIS_URL');
   });
 
   it('bounds a hanging command and safely handles a late rejection', async () => {
     let rejectCommand;
     const service = budget({ timeoutMs: 10, redisFactory: () => ({ status: 'ready', eval: () => new Promise((resolve, reject) => { rejectCommand = reject; }) }) });
-    await expect(service.reserve({ tokens: 1 })).resolves.toBeNull();
+    await expect(service.reserve({ tokens: 1 })).resolves.toMatchObject({ local: true });
     rejectCommand(new Error('late failure'));
     await Promise.resolve();
   });
