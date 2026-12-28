@@ -9,6 +9,7 @@ import { useProposal } from '@/hooks/useProposal';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { Proposal, ProposalStatus, ProposalStatusName } from '@/types/agent';
 import { cn } from '@/utils/cn';
+import { NextSteps } from './NextSteps';
 import { ProposalChanges } from './ProposalChanges';
 import { ProposalOutcome } from './ProposalOutcome';
 import { OneTimeLink } from './OneTimeLink';
@@ -117,6 +118,7 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
           <ProposalOutcome proposal={proposal} status={status} result={card.result} notice={card.notice}
             pending={card.pending === 'approve'} onFinish={() => void card.approve()} />
         )}
+        {status === 'executed' && <NextSteps proposal={proposal} />}
         {card.oneTime && (
           <OneTimeLink url={card.oneTime.public_url ?? card.oneTime.invite_url ?? ''} expiresAt={card.oneTime.expires_at}
             kind={card.oneTime.public_url ? 'public' : 'invite'} onDismiss={card.dismissOneTime} />

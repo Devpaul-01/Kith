@@ -8,6 +8,7 @@ import { KEYS } from '@/constants/queryKeys';
 import { isConversationMissing, useAgentConversation } from '@/hooks/useAgentConversation';
 import { removeConversation, useAgentConversations } from '@/hooks/useAgentConversations';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { draftInComposer } from '@/lib/composerDraft';
 import showToast from '@/lib/toast';
 import { conversationKey, deriveTitle, useAgentTurnStore } from '@/store/agentTurnStore';
 import { Composer } from './Composer';
@@ -92,12 +93,7 @@ export function ConversationPane({ conversationId, onOpenHistory, onNewChat }: {
           onPick={(prompt) => {
             if (prompt.mode === 'send') { void useAgentTurnStore.getState().send({ workspaceId, conversationId, message: prompt.text }); return; }
             // A draft needs details only the person has: put it in the composer for them to finish.
-            useAgentTurnStore.getState().setDraft(key, prompt.text);
-            setTimeout(() => {
-              const field = document.getElementById('assistant-composer') as HTMLTextAreaElement | null;
-              field?.focus();
-              field?.setSelectionRange(prompt.text.length, prompt.text.length);
-            }, 0);
+            draftInComposer(key, prompt.text);
           }} />
       )}
       {!loading && !failed && !empty && (

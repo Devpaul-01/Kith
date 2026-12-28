@@ -251,6 +251,20 @@ describe('ProposalCard', () => {
     expect(api.approveProposal).not.toHaveBeenCalled();
   });
 
+  it('offers next steps after an event is created, as a draft that is not sent', async () => {
+    const send = vi.spyOn(useAgentTurnStore.getState(), 'send').mockResolvedValue();
+    const created = proposal({ tool: 'create_container', tier: 3,
+      after: { name: 'Wedding', container_type: 'event', enable_money: true, enable_tasks: false } });
+    api.proposalStatus.mockResolvedValue(status('executed'));
+    wrap(<ProposalCard proposal={created} saved={status('executed')} />);
+    expect(screen.queryByRole('button', { name: 'Add a task' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Set a target' }));
+    expect(useAgentTurnStore.getState().drafts.new).toBe('Set a target in "Wedding" for ');
+    await userEvent.click(screen.getByRole('button', { name: 'Add participants' }));
+    expect(useAgentTurnStore.getState().drafts.new).toContain('Add these participants to "Wedding": ');
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('expires by the clock', () => {
     wrap(<ProposalCard proposal={proposal({ expires_at: new Date(Date.now() - 1000).toISOString() })} saved={pending} />);
     expect(card()).toHaveAttribute('data-status', 'expired');
