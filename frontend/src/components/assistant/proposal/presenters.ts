@@ -74,6 +74,7 @@ export const PROPOSAL_TOOLS: Record<string, ToolText> = {
   remind_members: { title: 'Send payment reminders', outcome: 'Reminders sent' },
   remove_group_member: { title: 'Remove from group', outcome: 'Removed from the group' },
   convert_to_recurring: { title: 'Make recurring', outcome: 'Recurring pool created' },
+  confirm_pending_payments: { title: 'Confirm payments', outcome: 'Payments confirmed', confirmVerb: 'confirm these payments' },
 };
 
 export function outcomeLine(proposal: Proposal): string {
@@ -285,6 +286,19 @@ const BUILDERS: Record<string, (before: Data, after: Data) => CardView> = {
     ];
     if (num(view.recently_reminded) > 0) rows.push(fresh('Reminded in the last day, skipped', 'count', view.recently_reminded));
     if (num(view.not_reachable) > 0) rows.push(fresh('Cannot receive notifications', 'count', view.not_reachable));
+    return { caption: caption(view.container_name), rows };
+  },
+  confirm_pending_payments: (before, after) => {
+    const view = object(before.view);
+    const rows: CardRow[] = [
+      fresh('Confirming', 'count', after.confirming),
+      { label: 'Total', after: money(after.total, after.currency) },
+      ...objects(view.entries).map((entry, index) => fresh(`${index + 1}. ${String(entry.name)}`, 'summary',
+        `${String(entry.amount)} ${String(view.currency)} · ${entry.has_proof ? 'proof attached' : 'no proof'}`)),
+    ];
+    if (num(view.in_dispute) > 0) rows.push(fresh('In dispute, left out', 'count', view.in_dispute));
+    if (num(view.not_eligible) > 0) rows.push(fresh('Cannot be confirmed here, left out', 'count', view.not_eligible));
+    if (num(view.not_included) > 0) rows.push(fresh('Still pending after this', 'count', view.not_included));
     return { caption: caption(view.container_name), rows };
   },
   remove_group_member: (before, after) => {
@@ -720,7 +734,7 @@ export function presentProposal(proposal: Proposal): CardView {
 const MEMBER_TOOLS = new Set(['update_member', 'delete_member', 'add_group_members', 'create_group', 'delete_group', 'remove_participant', 'remove_group_member']);
 const MONEY_TOOLS = new Set([
   'add_correction', 'delete_ledger_entry', 'delete_proof', 'record_contribution_for_member',
-  'confirm_ledger_entry', 'create_ledger_entry', 'set_target', 'override_cycle', 'complete_container', 'delete_container',
+  'confirm_ledger_entry', 'confirm_pending_payments', 'create_ledger_entry', 'set_target', 'override_cycle', 'complete_container', 'delete_container',
 ]);
 
 /** Queries to refresh once a card has executed, so other pages show the change. */

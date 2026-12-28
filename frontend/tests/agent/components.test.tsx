@@ -161,8 +161,8 @@ describe('SelectionCard', () => {
 });
 
 describe('presenters', () => {
-  it('has a title for all 51 proposal tools', () => {
-    expect(Object.keys(PROPOSAL_TOOLS)).toHaveLength(51);
+  it('has a title for all 52 proposal tools', () => {
+    expect(Object.keys(PROPOSAL_TOOLS)).toHaveLength(52);
   });
 
   it('never shows ids or parameters, and copes with an unknown tool', () => {

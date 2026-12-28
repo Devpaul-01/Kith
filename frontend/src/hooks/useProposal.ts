@@ -138,6 +138,7 @@ export function useProposal(workspaceId: string, proposal: Proposal, saved?: Pro
 
   return {
     status,
+    result: query.data?.result as Record<string, unknown> | undefined,
     loading: query.isPending,
     loadFailed: query.isError && !query.data,
     reload: () => void query.refetch(),

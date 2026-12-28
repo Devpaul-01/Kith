@@ -114,7 +114,7 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
         )}
         {actionable && card.locked && <p role="alert" className="text-[13px] text-text-secondary">{card.notice}</p>}
         {status && !actionable && (
-          <ProposalOutcome proposal={proposal} status={status} notice={card.notice}
+          <ProposalOutcome proposal={proposal} status={status} result={card.result} notice={card.notice}
             pending={card.pending === 'approve'} onFinish={() => void card.approve()} />
         )}
         {card.oneTime && (

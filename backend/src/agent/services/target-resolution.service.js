@@ -113,6 +113,8 @@ function actionTargets(search) {
       { autoBind: false, search: search.containerSearch, describe: describeContainer }),
     remind_members: one('remind_members', (c) => ({ container_id: c.id }),
       { autoBind: true, strong: ['exact'], search: search.containerSearch, describe: describeContainer }),
+    confirm_pending_payments: one('confirm_pending_payments', (c) => ({ container_id: c.id }),
+      { autoBind: false, search: search.containerSearch, describe: describeContainer }),
     convert_to_recurring: one('convert_to_recurring', (c) => ({ container_id: c.id }),
       { autoBind: false, search: search.containerSearch, describe: describeContainer }),
     add_participants_from_group: action('add_participants_from_group', {

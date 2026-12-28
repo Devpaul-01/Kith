@@ -12,6 +12,7 @@ const actions = [
   require('./remind-members.action'),
   require('./remove-group-member.action'),
   require('./convert-to-recurring.action'),
+  require('./confirm-pending-payments.action'),
 ];
 
 const byName = new Map(actions.map((action) => [action.name, action]));

@@ -7,7 +7,7 @@ const { actionContextSchema, actionProposalSchema, actionResultSchema } = requir
 const ONE_TIME_REPLY = Symbol.for('kith.agent.one_time_reply');
 
 const definitions = Object.freeze(actions.map((action) => Object.freeze({
-  name: action.name, tier: 3, minRole: 'admin', description: action.description, parameterSchema: action.args,
+  name: action.name, tier: action.tier ?? 3, minRole: 'admin', description: action.description, parameterSchema: action.args,
 })));
 const getDefinition = (name) => definitions.find((definition) => definition.name === name);
 
@@ -51,7 +51,9 @@ async function createProposalDraft({ context, tool, selection, args, id, expires
     throw new ValidationError('An explicitly selected target is required');
   }
   const plan = action.plan(before.view, parsedArgs.data);
-  const proposal = actionProposalSchema.parse({ id, tool, tier: 3, summary: plan.summary,
+  const tier = action.tier ?? 3;
+  const proposal = actionProposalSchema.parse({ id, tool, tier, summary: plan.summary,
+    ...(tier === 4 ? { secondary_confirmation: { method: 'typed', phrase: 'confirm' } } : {}),
     parameters: plan.parameters, before, after: plan.after, expires_at: expiresAt });
   // Leave room for audit IDs and the result inside the stored record limit.
   if (Buffer.byteLength(JSON.stringify(proposal), 'utf8') > 14 * 1024) {
@@ -74,12 +76,13 @@ async function applyProposal({ context, proposal, actorCtx }) {
     parameters: parsed.parameters, proposalId: parsed.id,
     actorCtx: { workspaceId: context.workspace.id, actorUserId: context.userId, actorMemberId: context.member.id,
       ipAddress: actorCtx?.ipAddress ?? null, userAgent: actorCtx?.userAgent ?? null } });
-  const result = actionResultSchema.safeParse({ action: parsed.tool, target_id: outcome?.target_id });
+  const { oneTime, ...fields } = outcome ?? {};
+  const result = actionResultSchema.safeParse({ action: parsed.tool, ...fields });
   if (!result.success) {
     throw new AppError('The action result could not be verified.', 503, 'AGENT_PROPOSAL_INDETERMINATE');
   }
   // Non-enumerable: never stored, replayed or shown to the model.
-  if (outcome.oneTime) Object.defineProperty(result.data, ONE_TIME_REPLY, { value: outcome.oneTime });
+  if (oneTime) Object.defineProperty(result.data, ONE_TIME_REPLY, { value: oneTime });
   return result.data;
 }
 
