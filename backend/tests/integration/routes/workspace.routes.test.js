@@ -41,6 +41,8 @@ const { buildWorkspace } = require('../../fixtures/factories');
 const { getRedis } = require('../../../src/config/redis');
 const { membershipKey } = require('../../../src/config/redis-keys');
 
+const { MEMBER_VISIBLE_ACTIONS } = require('../../../src/constants/audit-actions');
+
 describe('workspace.routes.js — /v1/workspaces/:workspaceId', () => {
   const app = getTestApp();
   const seededWorkspaceIds = [];
@@ -489,15 +491,24 @@ describe('workspace.routes.js — /v1/workspaces/:workspaceId', () => {
 
   // ── GET /audit-log, /audit-log/export (admin) ─────────────────
   describe('GET /v1/workspaces/:workspaceId/audit-log', () => {
-    it('non-admin is rejected with 403', async () => {
-      const { workspace } = await seedActor();
+    it('non-admin gets only the member-visible actions', async () => {
+      const { workspace, authHeader: adminAuth } = await seedActor();
+      // A settings change is admin-only history; a member must not see it.
+      await request(app)
+        .patch(`/v1/workspaces/${workspace.id}`)
+        .set('Authorization', adminAuth)
+        .send({ name: 'Audited Name' });
       const nonAdmin = await seedAdditionalMember(supabaseAdmin, workspace.id, { member: { role: 'member' } });
       const { authHeader } = mockAuthenticatedRequest({ supabaseAdmin, userId: nonAdmin.user.id, email: nonAdmin.user.email });
 
       const res = await request(app)
         .get(`/v1/workspaces/${workspace.id}/audit-log`)
         .set('Authorization', authHeader);
-      expect(res.status).toBe(403);
+
+      expect(res.status).toBe(200);
+      for (const entry of res.body.data.entries) {
+        expect(MEMBER_VISIBLE_ACTIONS).toContain(entry.action);
+      }
     });
 
     it('admin gets a paginated list including the create-workspace-implicit actions taken so far', async () => {

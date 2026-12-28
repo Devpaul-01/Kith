@@ -258,13 +258,14 @@ test.describe('Activities', () => {
     await expect(items(page)).toHaveCount(1);
   });
 
-  test('only admins get the log; a member sees neither the link nor the data', async ({ page, request }) => {
+  test('only admins get the Activities page, export and people lookup', async ({ page, request }) => {
     const admin = await createAccount(request, 'Role Admin');
     const ws = await createWorkspace(request, admin, `Roles ${stamp()}`);
     const plain = await join(request, admin, ws, 'Plain Ngozi');
 
-    for (const path of ['', '/export', '/actions', '/actors']) {
-      expect((await call(request, 'get', `/v1/workspaces/${ws.id}/audit-log${path}`, plain.account.token)).status).toBe(403);
+    // Members may read a limited log through the API; export and the people lookup stay admin-only.
+    for (const [path, status] of [['', 200], ['/actions', 200], ['/export', 403], ['/actors', 403]] as const) {
+      expect((await call(request, 'get', `/v1/workspaces/${ws.id}/audit-log${path}`, plain.account.token)).status).toBe(status);
     }
 
     await logInViaUi(page, plain.account);
