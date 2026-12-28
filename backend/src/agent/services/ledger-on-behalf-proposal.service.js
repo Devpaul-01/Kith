@@ -1,5 +1,6 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
 const { normalizeSelfLedgerAmount } = require('../../validators/ledger.validator');
+const { findRow } = require('./outcome-evidence');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const { assertNoRecentDuplicate } = require('./ledger-duplicate.service');
@@ -115,7 +116,10 @@ async function applyProposal({ context, proposal, actorCtx }) {
       ipAddress: actorCtx?.ipAddress ?? null, userAgent: actorCtx?.userAgent ?? null },
     reviewedOnBehalf: { userId: context.userId, expected: parsed.before },
   });
-  const entry = raw?.entry;
+  return verifiedResult(context, parsed, raw?.entry);
+}
+
+function verifiedResult(context, parsed, entry) {
   const result = onBehalfResultSchema.safeParse({
     container_id: entry?.container_id, contributor_id: entry?.contributor_id, entry_type: entry?.entry_type,
     original_amount: normalizeSelfLedgerAmount(entry?.original_amount), original_currency: entry?.original_currency,
@@ -130,8 +134,16 @@ async function applyProposal({ context, proposal, actorCtx }) {
   }
   return result.data;
 }
+
+/** The result of a card whose contribution is already stored, or null. */
+async function reconcileProposal({ context, proposal }) {
+  const parsed = parseOnBehalf(proposal);
+  const entry = await findRow('ledger_entries', { workspace_id: context.workspace.id, id: parsed.id });
+  return entry ? verifiedResult(context, parsed, entry) : null;
+}
+
 const getAuditTarget = (proposal, context, result) => ({ targetType: 'ledger_entry', targetId: result ? result.entry_id : proposal.id });
 const getStatusTarget = (proposal) => ({ container_id: proposal.parameters.container_id, contributor_id: proposal.parameters.contributor_id });
 
 module.exports = { definitions, recordContributionForMemberDefinition, getDefinition, selectOnBehalf,
-  createProposalDraft, revalidateProposal, applyProposal, getAuditTarget, getStatusTarget };
+  createProposalDraft, revalidateProposal, applyProposal, reconcileProposal, getAuditTarget, getStatusTarget };

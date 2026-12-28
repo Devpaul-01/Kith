@@ -1,5 +1,6 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
 const { taskCreationState } = require('../../validators/task-creation.validator');
+const { findRow } = require('./outcome-evidence');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
@@ -110,15 +111,27 @@ async function applyProposal({ context, proposal, actorCtx }) {
     reviewedCreation: { userId: context.userId, isAdmin: context.member.role === 'admin',
       taskId: parsed.id, expected: parsed.before },
   });
+  return verifiedResult(parsed, row);
+}
+
+function verifiedResult(parsed, row) {
   const result = taskCreationResultSchema.safeParse(taskCreationState(row));
   if (!result.success || !taskCreationResultMatches(parsed, result.data)) {
     throw new AppError('The task creation result could not be verified.', 503, 'AGENT_PROPOSAL_INDETERMINATE');
   }
   return result.data;
 }
+
+/** The result of a card whose task already exists, or null. */
+async function reconcileProposal({ proposal }) {
+  const parsed = parseCreation(proposal);
+  const row = await findRow('container_tasks', { container_id: parsed.parameters.container_id, id: parsed.id });
+  return row ? verifiedResult(parsed, row) : null;
+}
+
 const getAuditTarget = (proposal) => ({ targetType: 'task', targetId: proposal.id });
 const getStatusTarget = (proposal) => ({ task_id: proposal.id,
   container_id: proposal.parameters.container_id, assigned_to: proposal.parameters.assigned_to });
 
 module.exports = { definitions, createTaskDefinition, getDefinition, selectTaskCreation,
-  createProposalDraft, revalidateProposal, applyProposal, getAuditTarget, getStatusTarget };
+  createProposalDraft, revalidateProposal, applyProposal, reconcileProposal, getAuditTarget, getStatusTarget };

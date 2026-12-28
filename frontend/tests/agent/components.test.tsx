@@ -21,6 +21,7 @@ vi.mock('@/services/agent.service', () => ({
   agentService: {
     listConversations: vi.fn(), renameConversation: vi.fn(), deleteConversation: vi.fn(),
     proposalStatus: vi.fn(), approveProposal: vi.fn(), rejectProposal: vi.fn(), confirmProposal: vi.fn(),
+    checkProposal: vi.fn(),
     usage: vi.fn(),
   },
 }));
@@ -239,6 +240,15 @@ describe('ProposalCard', () => {
     wrap(<ProposalCard proposal={proposal()} saved={status(name)} />);
     expect(card()).toHaveTextContent(text);
     expect(screen.queryByRole('button', { name: /Approve|Retry|Finish/ })).toBeNull();
+  });
+
+  it('asks the server to check an unclear outcome before leaving it to the person', async () => {
+    api.proposalStatus.mockResolvedValue(status('indeterminate'));
+    api.checkProposal.mockResolvedValue(status('executed'));
+    wrap(<ProposalCard proposal={proposal()} saved={status('indeterminate')} />);
+    await waitFor(() => expect(card()).toHaveTextContent('Done.'), { timeout: 3000 });
+    expect(api.checkProposal).toHaveBeenCalledWith('w1', PROPOSAL_ID);
+    expect(api.approveProposal).not.toHaveBeenCalled();
   });
 
   it('expires by the clock', () => {

@@ -2,6 +2,7 @@ const { AppError, ForbiddenError, ValidationError } = require('../../utils/error
 const {
   containerCreationDataSchema, containerCreationStateKeys, recurringStartIsInPast,
 } = require('../../validators/workspace.validator');
+const { findRow } = require('./outcome-evidence');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
@@ -135,6 +136,10 @@ async function applyProposal({ context, proposal, actorCtx }) {
     reviewedCreation: { userId: context.userId, isAdmin: context.member.role === 'admin',
       expected, containerId: parsed.id },
   });
+  return verifiedResult(parsed, row);
+}
+
+function verifiedResult(parsed, row) {
   const result = containerCreationResultSchema.safeParse(Object.fromEntries(
     [...containerCreationStateKeys(parsed.parameters.container_type), 'created_at', 'updated_at']
       .map((field) => [field, field === 'container_id' ? row?.id : row?.[field]]),
@@ -144,6 +149,14 @@ async function applyProposal({ context, proposal, actorCtx }) {
   }
   return result.data;
 }
+
+/** The result of a card whose container already exists, or null. */
+async function reconcileProposal({ context, proposal }) {
+  const parsed = parseCreation(proposal);
+  const row = await findRow('containers', { workspace_id: context.workspace.id, id: parsed.id });
+  return row ? verifiedResult(parsed, row) : null;
+}
+
 
 function getAuditTarget(proposal) {
   return { targetType: 'container', targetId: proposal.id };
@@ -155,5 +168,5 @@ function getStatusTarget(proposal) {
 
 module.exports = {
   definitions, createContainerDefinition, getDefinition, selectContainerCreationContext,
-  createProposalDraft, revalidateProposal, applyProposal, getAuditTarget, getStatusTarget,
+  createProposalDraft, revalidateProposal, applyProposal, reconcileProposal, getAuditTarget, getStatusTarget,
 };

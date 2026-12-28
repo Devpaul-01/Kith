@@ -29,6 +29,10 @@ export const agentService = {
   proposalStatus: (w: string, id: string, signal?: AbortSignal) =>
     api.get(`${base(w)}/proposals/${id}`, { signal }).then((r) => r.data as ProposalStatus),
 
+  /** Asks the server to look for proof that an unclear action happened. Never re-runs it. */
+  checkProposal: (w: string, id: string) =>
+    api.post(`${base(w)}/proposals/${id}/check`, {}).then((r) => r.data as ProposalStatus),
+
   approveProposal: (w: string, id: string) =>
     api.post(`${base(w)}/proposals/${id}/approve`, {}).then((r) => r.data as ProposalDecision),
 

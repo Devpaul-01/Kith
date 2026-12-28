@@ -282,6 +282,38 @@ async function finishAppliedProposal({ actor, actorCtx, store, stored, oneTime }
   return executedReply(stored.record, oneTime);
 }
 
+/**
+ * After an unclear outcome, look for proof that the action happened. This never
+ * runs the action again. Returns the executed record, or null if still unknown.
+ */
+async function reconcileExecuting({ actor, actorCtx, store, stored }) {
+  const domain = proposals.getDomain(stored.record.proposal.tool);
+  if (!domain?.reconcileProposal) return null;
+  let result;
+  try { result = await domain.reconcileProposal({ context: actor, proposal: stored.record.proposal }); } catch (err) {
+    logger.warn('Agent proposal outcome check failed', { proposalId: stored.record.proposal.id, errorCode: err?.code });
+    return null;
+  }
+  if (!result) return null;
+  stored = await store.transition(stored, 'applied', result);
+  return finishAppliedProposal({ actor, actorCtx, store, stored });
+}
+
+/** Explicit "did it happen?" request for a card with an unclear outcome. */
+async function checkProposal({ context, proposalId, actorCtx, redisFactory = getRedis }) {
+  const actor = freezeContext(context);
+  const id = proposalIdSchema.safeParse(proposalId);
+  if (!id.success) throw new ValidationError('Invalid proposal ID');
+  await assertCurrentActor(actor);
+  const store = storage(actor, redisFactory);
+  const stored = await store.read(id.data);
+  assertProposalRole(actor, stored.record.proposal.tool);
+  if (stored.record.state === 'executing' && await reconcileExecuting({ actor, actorCtx, store, stored })) {
+    return statusReply((await store.read(id.data)).record);
+  }
+  return statusReply(stored.record);
+}
+
 async function executePreparedProposal({ actor, actorCtx, store, stored }) {
   const sensitive = stored.record.proposal.tier === 4;
   if (stored.record.state !== (sensitive ? 'confirming' : 'approving')) throw unavailable();
@@ -304,11 +336,17 @@ async function executePreparedProposal({ actor, actorCtx, store, stored }) {
       await store.transition(stored, 'failed');
       throw failure('AGENT_PROPOSAL_STALE', 'The proposed data changed. Please request a new proposal.', 409);
     }
+    // The write may have landed even though the reply did not.
+    const proven = await reconcileExecuting({ actor, actorCtx, store, stored });
+    if (proven) return proven;
     throw uncertain();
   }
   // An uncertain save must never permit another mutation. Saved results can
   // finish their stable final audit through either appropriate retry endpoint.
   try { stored = await store.transition(stored, 'applied', result); } catch {
+    // An outcome check may have recorded this same result while we were running.
+    const latest = await store.read(stored.record.proposal.id).catch(() => null);
+    if (latest?.record.state === 'executed') return executedReply(latest.record, result?.[ONE_TIME_REPLY]);
     await logAction({ record: stored.record, context: actor, actorCtx, stage: 'executed', required: false, outcome: 'applied' });
     throw uncertain();
   }
@@ -404,6 +442,7 @@ module.exports = {
   decideProposal,
   confirmProposal,
   getProposalStatus,
+  checkProposal,
   getProposalReceipts,
   getProposalStatuses,
   CAS_PROPOSAL_SCRIPT,

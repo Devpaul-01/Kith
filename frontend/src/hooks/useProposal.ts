@@ -42,7 +42,10 @@ export function useProposal(workspaceId: string, proposal: Proposal, saved?: Pro
     queryKey: key,
     queryFn: async ({ signal }): Promise<ProposalStatus> => {
       try {
-        return await agentService.proposalStatus(workspaceId, proposal.id, signal);
+        const current = await agentService.proposalStatus(workspaceId, proposal.id, signal);
+        if (current.status !== 'indeterminate') return current;
+        // Let the server check the records before asking the person to.
+        try { return await agentService.checkProposal(workspaceId, proposal.id); } catch { return current; }
       } catch (error) {
         if (parseApiError(error).code === 'AGENT_PROPOSAL_NOT_FOUND') {
           return { proposal_id: proposal.id, status: 'unavailable' };

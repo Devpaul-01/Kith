@@ -77,4 +77,13 @@ async function apply(caller) {
   return { target_id: ids.container_id, confirmed_count: confirmed.length, requested_count: view.entries.length };
 }
 
-module.exports = { load, apply, MAX_ENTRIES };
+/** Proof only when every listed payment is confirmed by this admin. */
+async function reconcile({ workspaceId, callerId, ids, view }) {
+  const confirmed = await read(supabaseAdmin.from('ledger_entries').select('id')
+    .eq('workspace_id', workspaceId).eq('container_id', ids.container_id).eq('status', 'confirmed')
+    .eq('confirmed_by', callerId).in('id', view.entries.map((entry) => entry.id)));
+  if (confirmed.length !== view.entries.length) return null;
+  return { target_id: ids.container_id, confirmed_count: confirmed.length, requested_count: view.entries.length };
+}
+
+module.exports = { reconcile, load, apply, MAX_ENTRIES };

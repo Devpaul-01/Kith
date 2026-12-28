@@ -86,9 +86,19 @@ async function applyProposal({ context, proposal, actorCtx }) {
   return result.data;
 }
 
+/** The result of an action whose service can prove it finished, or null. */
+async function reconcileProposal({ context, proposal }) {
+  const parsed = actionProposalSchema.parse(proposal);
+  const service = byName.get(parsed.tool).service();
+  if (!service.reconcile || !actorMatches(context, parsed.before)) return null;
+  const outcome = await service.reconcile({ ...caller(context), ids: parsed.before.ids, view: parsed.before.view,
+    proposalId: parsed.id });
+  return outcome ? actionResultSchema.parse({ action: parsed.tool, ...outcome }) : null;
+}
+
 const targetId = (proposal) => Object.values(proposal.before.ids).at(-1) ?? proposal.before.workspace_id;
 const getAuditTarget = (proposal) => ({ targetType: byName.get(proposal.tool).targetType, targetId: targetId(proposal) });
 const getStatusTarget = (proposal) => ({ target_id: targetId(proposal) });
 
-module.exports = { definitions, getDefinition, selectAction, createProposalDraft, revalidateProposal, applyProposal,
+module.exports = { definitions, getDefinition, selectAction, createProposalDraft, revalidateProposal, applyProposal, reconcileProposal,
   getAuditTarget, getStatusTarget };

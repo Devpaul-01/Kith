@@ -1,5 +1,6 @@
 const { AppError, ForbiddenError, ValidationError } = require('../../utils/errors');
 const { normalizeSelfLedgerAmount, projectEntryProofs } = require('../../validators/ledger.validator');
+const { findRow } = require('./outcome-evidence');
 const { assertAgentContext } = require('./context.service');
 const { assertCurrentActor } = require('./proposal-actor.service');
 const {
@@ -115,6 +116,10 @@ async function applyProposal({ context, proposal, actorCtx }) {
     },
     reviewedConfirmation: { userId: context.userId, isAdmin: context.member.role === 'admin', expected: parsed.before },
   });
+  return verifiedResult(parsed, entry);
+}
+
+function verifiedResult(parsed, entry) {
   const extended = parsed.before.proofs_digest !== undefined;
   const resultSchema = extended ? ledgerConfirmationExtendedResultSchema : ledgerConfirmationLegacyResultSchema;
   const snapshot = Object.fromEntries(Object.keys(resultSchema.shape)
@@ -136,6 +141,15 @@ async function applyProposal({ context, proposal, actorCtx }) {
   return result.data;
 }
 
+/** The result of a card whose payment this admin has confirmed, or null. */
+async function reconcileProposal({ context, proposal }) {
+  const parsed = parseConfirmation(proposal);
+  const entry = await findRow('ledger_entries', { workspace_id: context.workspace.id,
+    container_id: parsed.parameters.container_id, id: parsed.parameters.entry_id });
+  return entry?.status === 'confirmed' && entry.confirmed_by === context.member.id ? verifiedResult(parsed, entry) : null;
+}
+
+
 function getAuditTarget(proposal) {
   return { targetType: 'ledger_entry', targetId: proposal.parameters.entry_id };
 }
@@ -146,5 +160,5 @@ function getStatusTarget(proposal) {
 
 module.exports = {
   definitions, confirmLedgerEntryDefinition, getDefinition, selectLedgerEntry,
-  createProposalDraft, revalidateProposal, applyProposal, getAuditTarget, getStatusTarget,
+  createProposalDraft, revalidateProposal, applyProposal, reconcileProposal, getAuditTarget, getStatusTarget,
 };

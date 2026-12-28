@@ -1,6 +1,6 @@
 const { success } = require('../../utils/response');
 const audit = require('../../services/audit.service');
-const { decideProposal, confirmProposal, getProposalStatus } = require('../services/proposal.service');
+const { decideProposal, confirmProposal, getProposalStatus, checkProposal } = require('../services/proposal.service');
 const { emptyApprovalSchema, secondaryConfirmationSchema, proposalIdSchema } = require('../validators/proposal.validator');
 
 const decision = (action) => async (req, res, next) => {
@@ -26,6 +26,18 @@ async function status(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function check(req, res, next) {
+  try {
+    emptyApprovalSchema.parse(req.body);
+    const result = await checkProposal({
+      context: { userId: req.user.id, member: req.member, workspace: req.workspace, requestId: req.requestId },
+      proposalId: proposalIdSchema.parse(req.params.proposalId), actorCtx: audit.fromReq(req),
+    });
+    res.set('Cache-Control', 'no-store');
+    success(res, result);
+  } catch (err) { next(err); }
+}
+
 async function confirm(req, res, next) {
   try {
     const result = await confirmProposal({
@@ -38,4 +50,4 @@ async function confirm(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { approve: decision('approve'), reject: decision('reject'), confirm, status };
+module.exports = { approve: decision('approve'), reject: decision('reject'), confirm, status, check };

@@ -19,10 +19,18 @@ async function apply({ workspaceId, parameters, proposalId, actorCtx }) {
   const dedupKey = `announce:${proposalId}`;
   await workspaces.announceToWorkspace({ workspaceId, ...parameters, actorCtx, dedupKey });
   // Notification sending swallows per-recipient failures, so confirm something arrived.
-  const { count, error } = await supabaseAdmin.from('notifications').select('*', { count: 'exact', head: true })
-    .eq('workspace_id', workspaceId).like('dedup_key', `${dedupKey}:%`);
-  if (error || !count) throw unavailable();
+  if (!await delivered(workspaceId, dedupKey)) throw unavailable();
   return { target_id: workspaceId };
 }
 
-module.exports = { load, apply };
+async function delivered(workspaceId, dedupKey) {
+  const { count, error } = await supabaseAdmin.from('notifications').select('*', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId).like('dedup_key', `${dedupKey}:%`);
+  return !error && count > 0;
+}
+
+async function reconcile({ workspaceId, proposalId }) {
+  return await delivered(workspaceId, `announce:${proposalId}`) ? { target_id: workspaceId } : null;
+}
+
+module.exports = { load, apply, reconcile };
