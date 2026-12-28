@@ -6,7 +6,7 @@
   "scripts": {
     "test": "jest",
     "test:unit": "jest --selectProjects unit",
-    "test:integration": "jest --selectProjects integration --runInBand --forceExit",
+    "test:integration": "jest --selectProjects integration --runInBand --forceExit --reporters=default --reporters=github-actions",
     "test:ratelimit": "jest --selectProjects rate-limit --runInBand --forceExit",
     "test:docker:up": "docker compose -f docker-compose.test.yml up -d",
     "test:docker:down": "docker compose -f docker-compose.test.yml down -v",
