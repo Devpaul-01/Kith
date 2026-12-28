@@ -2411,5 +2411,53 @@
    "carry_forward_unpaid": false,
    "name": "Savings"
   }
+ },
+ {
+  "id": "00000000-0000-4000-8000-000000000152",
+  "tool": "confirm_pending_payments",
+  "tier": 4,
+  "summary": "Confirm 2 payments in Wedding",
+  "secondary_confirmation": {
+   "method": "typed",
+   "phrase": "confirm"
+  },
+  "before": {
+   "workspace_id": "00000000-0000-4000-8000-000000000010",
+   "actor_member_id": "00000000-0000-4000-8000-000000000011",
+   "member_role": "admin",
+   "tool": "confirm_pending_payments",
+   "ids": {
+    "container_id": "00000000-0000-4000-8000-000000000012"
+   },
+   "view": {
+    "container_name": "Wedding",
+    "currency": "NGN",
+    "total": "3500.50",
+    "in_dispute": 0,
+    "not_eligible": 0,
+    "not_included": 0,
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000160",
+      "member_id": "00000000-0000-4000-8000-000000000161",
+      "name": "Ada",
+      "amount": "1000",
+      "has_proof": false
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000162",
+      "member_id": "00000000-0000-4000-8000-000000000163",
+      "name": "Bayo",
+      "amount": "2500.5",
+      "has_proof": true
+     }
+    ]
+   }
+  },
+  "after": {
+   "confirming": 2,
+   "total": "3500.50",
+   "currency": "NGN"
+  }
  }
 ]
