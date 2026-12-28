@@ -220,3 +220,31 @@ next commits (`1480a64` onwards) update them. History was not rewritten.
 errors. Playwright 75 of 75 passed. The model is scripted throughout, so
 how a live Gemini model picks these tools has not been tested.
 
+## 20. Addendum (2026-12-28): follow-up items
+
+Built U-05, B-04, V-7, X-01, P-01, P-02, P-03, P-04 and A-03 on `feat/agent-followups`.
+This supersedes the lines above that list them as deferred. Per-item status,
+commits, owner decisions and limitations are in `IMPLEMENTATION_PROGRESS.md`
+section 2c. A-04, A-05 and T-06 are still not built.
+
+**New server surface.** `POST /agent/proposals/:proposalId/check` (same auth,
+scope and rate limit as the other card routes). It can only mark a card done when
+it finds the record the action would have written; it never runs the action.
+
+**Test results.**
+
+| Check | Result |
+|---|---|
+| Backend unit project | 276 suites, 11,795 tests passed |
+| Backend integration (local Postgres 16, PostgREST 12, Redis) | 456 passed, 5 failed |
+| Frontend Vitest | 23 files, 252 tests passed |
+| Frontend `vite build` | Succeeded |
+| Frontend `tsc --noEmit` | 59 errors, the same count as before |
+
+The 5 integration failures are in `agent-conversations.test.js` (3) and
+`cycle-override-atomic.test.js` (2). The same 5 fail on an untouched
+`feat/ai-agent` checkout in this environment.
+
+**Not run:** Playwright, and anything against a live Gemini model. The model was
+scripted, so how a real model uses the new tools and prompts is untested.
+

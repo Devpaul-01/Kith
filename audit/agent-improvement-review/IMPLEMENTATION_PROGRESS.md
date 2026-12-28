@@ -42,14 +42,8 @@ Commands used for evidence (all from the repo root):
 | ID | Why deferred |
 |---|---|
 | T-06 expenses via the agent | **Decision D-8**: admin only. The check the review asked for failed: container and member totals do not filter on `entry_type`, so an expense recorded against a member counts as money that member paid. The ledger needs to separate expenses first. Not built. |
-| A-03 parallel reads | Low impact; touches the tool loop that A-01/A-02 just changed. |
 | A-04 overall turn deadline | Not started. |
 | A-05 refresh an expired card | Not started. |
-| U-05 budget fail-open breaker | Not started. |
-| P-01, P-02, P-03, P-04 | Product features that build on the write tools above. P-04 is experimental. |
-| B-04 reconciliation for indeterminate outcomes | P3, not started. |
-| X-01 consolidate `selected_*` plumbing | Large refactor, low value now. |
-| V-7 stored-history anomaly throws 503 | Deliberately left. `extractProposalReferences` fails closed so a corrupt history cannot lose or forge a proposal receipt; the error already tells the user to start a new conversation. Changing it would weaken that guarantee for a Low-severity case. |
 
 ## 2b. Built 2026-12-27 (branch `feat/agent-write-tools`)
 
@@ -64,6 +58,20 @@ Commands used for evidence (all from the repo root):
 | T-10 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 0483e7d |
 | T-11 | Verified (integration tests over real HTTP, Postgres, Redis; model scripted) | 5637ae1, c86109d |
 | Pre-existing: container targets returned 400 | Fixed | 84b1575 |
+
+## 2c. Built 2026-12-28 (branch `feat/agent-followups`)
+
+| ID | Status | Commit | Tests | Limitations |
+|---|---|---|---|---|
+| V-7 | **Decision: continue without the old context.** Verified | `e50781e` | `followups-history.test.js` | The model forgets the damaged history. Damaged approval references are never trusted; approval records are untouched |
+| A-03 | Verified | `e6f9eab` | `followups-reliability.test.js` | Reads only; results are added in the order requested |
+| U-05 | **Decision: normal limits, per server.** Verified | `0c9a670` | `budget.test.js`, `followups-reliability.test.js` | Counters are per process and reset on restart, so N servers allow up to N times the limit while Redis is down |
+| X-01 | Verified | `dce109b`, `bb49f90` | existing loop and contract tests | Selection schemas and loading are each defined once. The per-selection validity checks in the tool loop were left as they are |
+| P-01 | Verified (unit) | `1fdeaaa` | `attention-tools.test.js` | Admin only. Overdue covers dated event targets, not recurring cycles |
+| P-02 | **Decision: announcements editable in chat.** Implemented (prompt) | `55c7ed9` | prompt text asserted | Reminders keep fixed wording. Draft quality not tested with a live model |
+| P-04 | **Decision: all pending payments, with or without proof.** Verified | `cc5cd13`, `20e347a` | `agent-bulk-confirm.routes.test.js` | Admin only, one event or pool, at most 20, disputed excluded, typed confirmation. A new pending payment makes an open card stale |
+| B-04 | Verified | `f8ddb87` | `agent-outcome-check.routes.test.js` (15), one component test | Covers creating a container, task, own or on-behalf contribution, confirming one or all payments, and announcements. Other tools still ask the user to check. An announcement counts as sent once any recipient has it, as before |
+| P-03 | Implemented | `86a53fd` | component test | Only after creating an event or pool. Each button starts a message; the assistant still looks the name up and the person picks it |
 
 ## 3. Rejected / not built by decision
 
