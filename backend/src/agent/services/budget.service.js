@@ -108,18 +108,26 @@ function createWorkspaceBudget({ context, limit, period, timeoutMs = 3000, membe
     const nowMs = now();
     const window = budgetWindow(config.period, nowMs);
     const day = budgetWindow('day', nowMs);
+    const minuteStartMs = Math.floor(nowMs / 60000) * 60000;
+    // Like the shared minute window, this one is never refunded.
+    const minute = config.globalMinuteLimit
+      ? [`gm:${minuteStartMs}`, config.globalMinuteLimit, minuteStartMs + 60000, 'AGENT_BUDGET_CAPACITY'] : null;
     const scopes = [
       [`w:${workspaceId}:${window.windowStartMs}`, config.limit, window.resetAtMs, 'AGENT_BUDGET_EXHAUSTED'],
       ...(memberLimit ? [[`m:${workspaceId}:${memberId}:${window.windowStartMs}`, memberLimit, window.resetAtMs, 'AGENT_BUDGET_MEMBER_EXHAUSTED']] : []),
       ...(config.globalDayLimit ? [[`g:${day.windowStartMs}`, config.globalDayLimit, day.resetAtMs, 'AGENT_BUDGET_CAPACITY']] : []),
     ];
     if (tokens > (memberLimit || config.limit)) throw providerError('AGENT_BUDGET_REQUEST_TOO_LARGE');
-    const counters = scopes.map(([key, limit, resetAtMs, code]) => {
+    const take = ([key, limit, resetAtMs, code]) => {
       const counter = localCounter(key, resetAtMs, nowMs);
       if (counter.used + tokens > limit) throw providerError(code, undefined, resetAtMs);
       return counter;
-    });
+    };
+    // Every scope is checked before any is charged.
+    const counters = scopes.map(take);
+    const minuteCounter = minute && take(minute);
     for (const counter of counters) counter.used += tokens;
+    if (minuteCounter) minuteCounter.used += tokens;
     const id = randomUUID();
     localHolds.set(id, { tokens, counters });
     return Object.freeze({ id, workspaceId, period: config.period, ...window, reservedTokens: tokens, local: true });

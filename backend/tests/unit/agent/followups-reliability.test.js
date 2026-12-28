@@ -37,3 +37,28 @@ describe('U-05: usage is still bounded while Redis is down', () => {
     await expect(budget.reserve({ tokens: 1 })).rejects.toMatchObject({ code: 'AGENT_BUDGET_MEMBER_EXHAUSTED' });
   });
 });
+
+describe('U-05: the per-minute ceiling also holds while Redis is down', () => {
+  beforeEach(resetLocalBudget);
+  const env = process.env.AGENT_GLOBAL_TOKEN_LIMIT_PER_MINUTE;
+  afterEach(() => {
+    if (env === undefined) delete process.env.AGENT_GLOBAL_TOKEN_LIMIT_PER_MINUTE;
+    else process.env.AGENT_GLOBAL_TOKEN_LIMIT_PER_MINUTE = env;
+  });
+  const limited = (clock) => down({ limit: 1000, memberShare: 1, now: () => clock.ms, globalMinuteLimit: 50 });
+
+  it('refuses a burst, then admits again in the next minute', async () => {
+    const clock = { ms: Date.UTC(2026, 11, 28, 10, 0, 5) };
+    const budget = limited(clock);
+    await budget.reserve({ tokens: 40 });
+    await expect(budget.reserve({ tokens: 20 })).rejects.toMatchObject({ code: 'AGENT_BUDGET_CAPACITY' });
+    clock.ms += 60000;
+    await expect(budget.reserve({ tokens: 20 })).resolves.toMatchObject({ local: true });
+  });
+
+  it('does not refund the minute window, matching the shared counter', async () => {
+    const budget = limited({ ms: Date.UTC(2026, 11, 28, 10, 0, 5) });
+    await budget.release({ reservation: await budget.reserve({ tokens: 40 }) });
+    await expect(budget.reserve({ tokens: 20 })).rejects.toMatchObject({ code: 'AGENT_BUDGET_CAPACITY' });
+  });
+});

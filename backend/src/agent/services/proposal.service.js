@@ -295,7 +295,13 @@ async function reconcileExecuting({ actor, actorCtx, store, stored }) {
     return null;
   }
   if (!result) return null;
-  stored = await store.transition(stored, 'applied', result);
+  try { stored = await store.transition(stored, 'applied', result); } catch (err) {
+    // Another check, or the original request, may have recorded it first.
+    const latest = await store.read(stored.record.proposal.id).catch(() => null);
+    if (latest?.record.state === 'executed') return executedReply(latest.record);
+    logger.warn('Agent proposal outcome not recorded', { proposalId: stored.record.proposal.id, errorCode: err?.code });
+    return null;
+  }
   return finishAppliedProposal({ actor, actorCtx, store, stored });
 }
 
@@ -308,10 +314,10 @@ async function checkProposal({ context, proposalId, actorCtx, redisFactory = get
   const store = storage(actor, redisFactory);
   const stored = await store.read(id.data);
   assertProposalRole(actor, stored.record.proposal.tool);
-  if (stored.record.state === 'executing' && await reconcileExecuting({ actor, actorCtx, store, stored })) {
-    return statusReply((await store.read(id.data)).record);
-  }
-  return statusReply(stored.record);
+  if (stored.record.state !== 'executing') return statusReply(stored.record);
+  await reconcileExecuting({ actor, actorCtx, store, stored });
+  // Read again: the record may have moved on while we were looking.
+  return statusReply((await store.read(id.data)).record);
 }
 
 async function executePreparedProposal({ actor, actorCtx, store, stored }) {

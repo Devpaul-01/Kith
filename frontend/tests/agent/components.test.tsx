@@ -265,6 +265,14 @@ describe('ProposalCard', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('lists every payment on a bulk confirmation card before it is approved', () => {
+    const entries = ['Ada', 'Bola', 'Chi', 'Dayo', 'Efe'].map((name) => ({ name, amount: '500', has_proof: false }));
+    wrap(<ProposalCard proposal={proposal({ tool: 'confirm_pending_payments', tier: 4,
+      before: { view: { container_name: 'Wedding', currency: 'NGN', entries } },
+      after: { confirming: 5, total: '2500.00', currency: 'NGN' } })} saved={pending} />);
+    for (const entry of entries) expect(card()).toHaveTextContent(entry.name);
+  });
+
   it('expires by the clock', () => {
     wrap(<ProposalCard proposal={proposal({ expires_at: new Date(Date.now() - 1000).toISOString() })} saved={pending} />);
     expect(card()).toHaveAttribute('data-status', 'expired');

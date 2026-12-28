@@ -42,7 +42,9 @@ export function ProposalChanges({ proposal, decided = false }: { proposal: Propo
   const { caption, rows } = presentProposal(proposal);
   const [open, setOpen] = useState(false);
   const id = useId();
-  const summary = summaryRows(rows);
+  // Money confirmed in bulk: every payment must be readable before approving.
+  const summary = proposal.tool === 'confirm_pending_payments'
+    ? { shown: rows, more: 0, clamped: false } : summaryRows(rows);
   const visible = open ? rows : decided ? [] : summary.shown;
   const hidden = decided ? rows.length : summary.more;
   const toggle = rows.length > 0 && (decided || summary.more > 0 || summary.clamped);

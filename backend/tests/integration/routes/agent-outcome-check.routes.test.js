@@ -115,4 +115,29 @@ describe('unclear outcomes', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(await count('container_tasks', 'container_id', ctx.container.id)).toBe(1);
   });
+
+  it('reports done when a second check records the same result at the same moment', async () => {
+    const ctx = await setup();
+    const proposal = await card(ctx, 'create_container', { name: 'Reunion' }, {});
+    loseReply('create_container');
+    failNextCheck('create_container'); // the approval itself cannot find out
+    await approve(ctx, proposal);
+
+    const domain = registry.getDomain('create_container');
+    const reconcile = domain.reconcileProposal;
+    let inner;
+    spies.push(jest.spyOn(domain, 'reconcileProposal').mockImplementationOnce(async (input) => {
+      const result = await reconcile(input);
+      // The other check wins the race while this one still holds the old record.
+      spies.push(jest.spyOn(domain, 'reconcileProposal').mockImplementationOnce(reconcile));
+      inner = await check(ctx.tenant, ctx.tenant.admin, proposal.id);
+      return result;
+    }));
+    const outer = await check(ctx.tenant, ctx.tenant.admin, proposal.id);
+
+    expect(inner.body.data.status).toBe('executed');
+    expect(outer.status).toBe(200);
+    expect(outer.body.data.status).toBe('executed');
+    expect(await count('containers', 'name', 'Reunion')).toBe(1);
+  });
 });

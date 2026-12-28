@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require('util');
 const { z } = require('zod');
 const { byName, ACTION_NAMES } = require('../actions');
 
@@ -18,7 +19,9 @@ const actionContextSchema = z.object({
   tool: toolName, ids: z.record(uuid), view,
 }).strict();
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Key order must not matter: saved cards come back from a jsonb column, which reorders keys.
+const json = (value) => JSON.parse(JSON.stringify(value));
+const same = (a, b) => isDeepStrictEqual(json(a), json(b));
 
 // The card is valid only if its parameters, result view and summary are exactly what
 // the action derives from the reviewed context.

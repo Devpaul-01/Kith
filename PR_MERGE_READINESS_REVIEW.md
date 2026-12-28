@@ -1,105 +1,97 @@
 # PR Merge-Readiness Review
 
-**PR:** https://github.com/Devpaul-01/Kith/pull/18
-**Branch:** `feat/agent-improvements`
-**Base:** `feat/ai-agent` (`1667f8d`), as instructed, not `main`
-**Reviewed commit:** `f0e105240b8e685d6875985459514960684b9ae1` (29 commits, 143 files)
-**Review fixes:** `aefaea8`, now on the PR branch
-**Verdict:** **APPROVED WITH CONDITIONS** (the reviewed head `f0e1052` alone required changes).
+**PR:** https://github.com/Devpaul-01/Kith/pull/24
+**Branch:** `feat/agent-followups`
+**Base:** `feat/ai-agent` (`988ef97`), as instructed
+**Reviewed commit:** `ab809dd677828e83889000420c65e7cdfa708927` (12 commits, 51 files)
+**Review fixes:** branch `review/pr-24-fixes`, one commit on top of the reviewed head
+**Verdict:** **CHANGES REQUIRED** for `ab809dd`. With the review commit included it is **safe to merge into `feat/ai-agent`**.
 
 ## 1. Summary
 
-The reviewed head was not safe to merge. Two defects break saved assistant conversations, which is the path the app's chat uses, and both passed the PR's 11,786 unit tests:
-
-- A turn that hits the 16-call read limit is lost with an error.
-- A write request the model had to retry makes the conversation permanently unusable.
-
-A third defect can delete a conversation while a turn is running on it. All are fixed in the review commit, with tests that fail on the PR code and pass with the fix.
+The head is not safe to merge as it stands. Once a bulk payment card is in a conversation, that
+conversation cannot be reloaded (503). The PR's tests did not reload one. This and three smaller
+defects are fixed on the review branch, with tests. Bring that commit into the PR
+branch (it is a fast-forward) before merging.
 
 ## 2. Original findings
 
-IDs come from `audit/agent-improvement-review/`. Status is after the review commit.
+From `audit/agent-improvement-review/`; only the items this PR claims. Status is after the review fixes.
 
 | Finding ID | Status | Notes |
 |---|---|---|
-| B-01 log redaction | Fixed | Results and parameter values are no longer logged. |
-| U-01 release on provider failure | Fixed | See observation 2. |
-| A-01 argument repair | Fixed by review | Broke conversations on the PR head (issue 2). |
-| A-02 wrap-up at limit | Fixed by review | Lost the turn on the PR head (issue 1). |
-| D-7 single-match auto-select | Fixed | Notification path now checked over real HTTP. |
-| F-01 remove `viewed_container_id` | Fixed | The field is rejected. |
-| F-02, F-03 starter prompts | Fixed | Browser tested. |
-| C-01 history compaction | Fixed | Token savings not measured against a live model. |
-| C-02 shorter tool descriptions | Partially fixed | Admin tool size 30.9 KB against a 25 KB target, as the implementation report states. |
-| U-02, U-04 member share, admission | Fixed | Checked against real Redis. |
-| U-03 global ceiling | Fixed | Unit tests only (ioredis-mock). See observation 1. |
-| F-04, D-9 usage view | Fixed | Browser test added. |
-| T-01 `list_my_tasks` | Fixed | Checked against real Postgres. |
-| T-02 contribution report | Fixed | Checked against real Postgres. |
-| B-03 early duplicate check | Fixed | Unit tests. |
-| B-02 retention purge | Fixed by review | Race on the PR head (issue 3). |
-| Deferred: T-03 to T-11, A-03 to A-05, U-05, B-04, X-01, P-01 to P-04, V-7 | Unresolved (deferred by design) | Not claimed by the PR. |
-
-Removing Groq and Mistral (Gemini only) is not an audit finding. It was added to the PR on request, and there is now no fallback provider.
+| U-05 usage during Redis outage | Fixed by review | Per-minute ceiling was not enforced (issue 4). Counters are per server and reset on restart, as the PR states. |
+| B-04 unclear outcomes | Fixed | Covers the tools listed in the progress file; others still ask the user to check. Race fixed (issue 3). |
+| V-7 damaged history | Fixed | The model loses the damaged context, by decision. |
+| X-01 selection plumbing | Partially fixed | Schemas and loading are in one place. Per-selection checks in the tool loop are not, as the PR states. |
+| P-01 needs attention | Fixed | Now also tested against the real schema. Recurring cycles are not counted, as stated. |
+| P-02 drafting | Unverified | Prompt text only. Draft quality needs a live model. |
+| P-03 next steps | Partially fixed | Buttons start a message; they do not preselect the new record as the audit proposed. |
+| P-04 batch confirm | Fixed by review | Issues 1 and 2. |
+| A-03 parallel reads | Fixed | Had no test; one added. |
 
 ## 3. Issues found
 
-Line numbers refer to `f0e1052`. All five are fixed.
+Line numbers refer to `ab809dd`. All four are fixed.
 
-1. **High.** `backend/src/agent/services/read-loop.service.js:846`. The skipped calls were written into the saved turn, which may hold at most 16 call IDs. Every wrap-up caused by the tool limit therefore failed validation, and the user got `AGENT_CONVERSATION_UNAVAILABLE` instead of the answer. Unit tests only exercised the stateless path.
-2. **High.** `read-loop.service.js:757`. A rejected write call was saved in history. Receipt loading expects every saved write call to have produced a card, so every later message in that conversation returned 503 "Please start a new conversation".
-3. **Medium.** `backend/src/agent/services/retention.service.js:50`. The delete re-checked age but not the lease, and a new turn takes a lease without updating `last_message_at`. A conversation resumed between the scan and the delete was deleted with its messages.
-4. **Low.** `backend/src/agent/services/usage.service.js:61`. New error code `AGENT_USAGE_UNAVAILABLE` had no frontend entry, so `npm run check:agent-contract` failed (it passes on the base).
-5. **Low.** `frontend/src/constants/agent.ts:144`. With a monthly budget period, a reset several days away read "tomorrow at …".
+1. **High.** `backend/src/agent/validators/action.validator.js` (`same`). Saved cards are checked by
+   comparing `JSON.stringify` output, but the `jsonb` column reorders object keys. A conversation holding
+   a `confirm_pending_payments` card failed to load, both before and after approval. The comparison line
+   predates this PR: an announcement card fails the same way on `feat/ai-agent` today (reproduced).
+   The one-line fix covers both.
+2. **Medium.** `frontend/src/components/assistant/proposal/ProposalChanges.tsx`. The pending bulk card
+   showed the count, total and first payment; the rest were behind "Show more". The PR says the card
+   lists every payment, and this approves money in bulk. It now lists all of them.
+3. **Low.** `backend/src/agent/services/proposal.service.js` (`reconcileExecuting`). Two outcome checks
+   at once gave one of them a 409 although the record had been saved.
+4. **Low.** `backend/src/agent/services/budget.service.js` (`reserveLocally`). The backup counter
+   ignored `AGENT_GLOBAL_TOKEN_LIMIT_PER_MINUTE`, so a Redis outage lifted that ceiling.
 
-Observations, not fixed and not blockers (from reading the code, not reproduced):
-
-1. `budget.service.js:52`: a reservation settled after UTC midnight adjusts the new day's global counter. This only matters if a global ceiling is configured.
-2. `chat-completions.provider.js:194`: cancelling or timing out before response headers refunds the hold, although the provider may have done the work.
-3. The usage warnings say "today's allowance" even when the period is `month`.
+Not changed (from reading the code, not reproduced): while a card stays unclear, each poll now sends
+a status request and a check, both counted against the 60-per-minute card limit.
 
 ## 4. Test coverage and results
 
-Run on the PR head plus the review commit.
+All on the reviewed head plus the review fixes, except where noted.
 
 | Test category | Result | Notes |
 |---|---|---|
-| Unit | Passed | Backend 11,786 of 11,786; frontend 234 of 234. |
-| Integration | **Failed (pre-existing)** | 418 of 423. The 5 failures also occur on the base (see below). |
-| Rate limit | Passed | 3 of 3. |
-| E2E | Passed | 73 of 73, desktop and phone. Real Postgres and Redis, `@supabase/lite` in place of Supabase, scripted model in place of Gemini. |
-| Type check | **Failed (pre-existing)** | 59 frontend errors, identical to the base. |
-| Lint | Not run | `eslint` could not run: the repo has no config. |
-| Build | Passed | `vite build`. |
-| Agent contract | Passed | Failed on the PR head (issue 4). |
+| Unit (backend) | Passed | 277 suites, 11,798 tests. |
+| Unit (frontend) | Passed | 253 tests. |
+| Integration | **Failed (4 of 466, also fail on the base)** | 462 passed. See below. |
+| Rate limit | Passed | 3 tests. |
+| E2E | Passed, one on rerun | 80 tests: 79 passed; one `containers.spec.ts` test timed out and its file then passed 7 of 7. |
+| Type check | **Failed (pre-existing)** | 59 `tsc` errors, the same count as the base. |
+| Lint | Not run | The repository has no ESLint configuration, so `npm run lint` cannot start. |
+| Build | Passed | Frontend `vite build`. The backend has no build step. |
+| Agent contract check | Passed | |
 
-The 5 integration failures:
+The 4 integration failures:
 
-- 3 in `agent-conversations.test.js`: the test reads `tenant.admin`, which the seed helper does not return.
-- 2 in `cycle-override-atomic.test.js`: it uses `SAVEPOINT` outside a transaction and expects a Postgres role `anon`.
+- `cycle-override-atomic`: the test uses `SAVEPOINT` outside a transaction.
+- `dispute-resolution-atomic`: a permissions test that fails on a plain local Postgres.
+- `cycle_lifecycle` (2): flaky; they pass on some runs and fail on others, on both base and head.
 
-**Added:** `backend/tests/integration/routes/agent-turns.routes.test.js` (9 tests over real HTTP, Postgres and Redis, with only Gemini faked), one Playwright test for the admin usage panel, and one assertion for the reset label.
+Test environment: local Postgres 16, PostgREST 12 and Redis. E2E used `@supabase/lite` as in
+`docs/e2e-local-setup.md` and a scripted model. Nothing was run against a live Gemini model.
 
-**Not verified:** behaviour of the live Gemini model, and a real Supabase/PostgREST deployment (the local run used PostgREST 12.0.2 and plain Postgres 16).
+Tests added: 5 Playwright journeys (`assistant.followups.spec.ts`), real-database tests for the
+attention list and card reload, and tests for each of the four defects and for parallel reads.
+Three tests in `agent-conversations.test.js` had a broken setup and now run.
 
 ## 5. Corrections made
 
-- Skipped and rejected tool calls are sent to the model but not saved.
-- The retention delete re-checks the lease.
-- Added the missing error copy and the dated reset label.
-- Added the tests listed above.
+The four fixes above, the added tests, two rules in the E2E scripted model, the repaired test setup,
+and this report (it replaces the PR #18 review at this path, which stays in git history).
 
 ## 6. Remaining blockers
 
-None in the code. Issues 1 to 3 blocked `f0e1052` and are fixed in `aefaea8`.
+One: `review/pr-24-fixes` is not yet in `feat/agent-followups`.
+
+Worth doing before release, not blocking this merge: try drafting and bulk confirmation with a live
+model and a real admin, as the PR itself suggests.
 
 ## 7. Final verdict
 
-**APPROVED WITH CONDITIONS.** Safe to merge into `feat/ai-agent`. Handle these before deploying:
-
-1. Set `GEMINI_API_KEY` and `GEMINI_MODEL`. Groq and Mistral settings are now ignored.
-2. Run the new `CREATE INDEX IF NOT EXISTS idx_agent_conversations_last_message` statement on its own. The schema file as a whole cannot be re-run (true on the base too).
-3. Retention is on by default: the first daily cleanup deletes conversations idle for more than 90 days. Set `AGENT_RETENTION_DAYS=0` to hold it.
-4. Each member gets 50% of the workspace allowance, including the only member of a one-person workspace. Set `AGENT_MEMBER_SHARE` if that is not intended.
-
-CI does not run for this PR: `.github/workflows/test.yml` only triggers on `main` and `develop`. Before `feat/ai-agent` goes to `main`, fix the 5 failing integration tests, or CI will fail there.
+**CHANGES REQUIRED.** Fast-forward `feat/agent-followups` to `review/pr-24-fixes`; after that, merging
+into `feat/ai-agent` is safe.

@@ -28,7 +28,8 @@ describe('agent conversation persistence', () => {
   let tenant;
   let other;
   beforeEach(async () => {
-    tenant = await seedWorkspaceWithAdmin(supabaseAdmin);
+    const seeded = await seedWorkspaceWithAdmin(supabaseAdmin);
+    tenant = { ...seeded, admin: seeded };
     other = await seedAdditionalMember(supabaseAdmin, tenant.workspace.id);
   });
   afterEach(async () => { await cleanupWorkspace(supabaseAdmin, tenant.workspace.id); });

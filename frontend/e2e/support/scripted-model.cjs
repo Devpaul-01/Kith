@@ -97,10 +97,15 @@ function decide(messages) {
   if (resolvedTool === 'restore_container' || (said === 'That one.' && find(context, 'selected_action')?.tool === 'restore_container')) {
     return call('restore_container');
   }
+  if (resolvedTool === 'confirm_pending_payments' || (said === 'That one.' && find(context, 'selected_action')?.tool === 'confirm_pending_payments')) {
+    return call('confirm_pending_payments');
+  }
   if (resolved) return text(`I couldn't pick that out (${resolved.status}). Which one do you mean?\n`);
 
   const target = (purpose) => call('select_target', { purpose, ...(quoted(intent) ? { query: quoted(intent) } : {}) });
   if (!last) {
+    if (/needs my attention/.test(lower)) return call('get_attention_items');
+    if (/confirm the pending payments/.test(lower)) return target('confirm_pending_payments');
     if (/mark all my notifications/.test(lower)) return call('mark_all_notifications_read');
     if (/announce/.test(lower)) return call('announce_to_workspace', { title: 'Family meeting', body: quoted(intent) ?? 'See you there' });
     if (/restore the event/.test(lower)) return target('restore_container');
@@ -114,6 +119,10 @@ function decide(messages) {
     return text('Hello from the scripted test model.\n');
   }
 
+  if (last.name === 'get_attention_items') {
+    const found = unwrap(last.data) ?? {};
+    return text(`Payments waiting: ${found.payments_awaiting_confirmation?.count}. Overdue tasks: ${found.overdue_tasks?.count}.\n`);
+  }
   if (last.name === 'list_containers') {
     const containers = unwrap(last.data)?.containers ?? [];
     if (containers.length === 0) return text('There are no events or pools yet.\n');

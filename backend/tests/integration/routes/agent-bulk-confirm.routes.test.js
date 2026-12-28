@@ -53,6 +53,26 @@ describe('confirm_pending_payments', () => {
     expect(await statuses(ctx.entries)).toEqual(['confirmed', 'confirmed']);
   });
 
+  it('can reload the conversation before and after the payments are confirmed', async () => {
+    const ctx = await setup();
+    const res = await propose(ctx);
+    const { proposal } = res.body.data;
+    const reload = () => request(app)
+      .get(`/v1/workspaces/${ctx.tenant.workspace.id}/agent/conversations/${res.body.data.conversation_id}`)
+      .set('Authorization', ctx.tenant.admin.authHeader);
+    const card = (page) => page.body.data.messages.find((message) => message.proposal);
+
+    const before = await reload();
+    expect(before.status).toBe(200);
+    expect(card(before).proposal_status.status).toBe('pending');
+
+    const first = await h.decide(ctx.tenant, ctx.tenant.admin, proposal.id);
+    await confirm(ctx.tenant, proposal.id, first.body.data.confirmation_token);
+    const after = await reload();
+    expect(after.status).toBe(200);
+    expect(card(after).proposal_status).toMatchObject({ status: 'executed', result: { confirmed_count: 2, requested_count: 2 } });
+  });
+
   it('changes nothing when a payment changed after the card was made', async () => {
     const ctx = await setup();
     const { proposal } = (await propose(ctx)).body.data;
