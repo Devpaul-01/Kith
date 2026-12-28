@@ -166,6 +166,7 @@ describe('reviewed cycle override transaction boundaries', () => {
   it('rejects invalid argument combinations with an exception and writes nothing', async () => {
     const t = await tenant(); const client = await session();
     try {
+      await client.query('BEGIN'); // SAVEPOINT needs a transaction; release() rolls it back
       for (const bad of [{ type: 'delete_cycle' }, { type: 'pause_pool', member: t.member.member.id }, { type: 'skip_member', member: null },
         { type: 'skip_member', amount: '5.00' }, { amount: null }, { amount: '0' }, { currency: null }, { targetId: null }]) {
         await client.query('SAVEPOINT s');

@@ -189,6 +189,32 @@ describe('cycle_lifecycle.service.js — runCycleLifecycle', () => {
       expect(oldTarget.superseded_by).toBe(nextTarget.id);
     });
 
+    it('closes overdue cycles oldest first, so a balance is not lost when two are due at once', async () => {
+      freezeTime('2026-03-01T00:00:00Z');
+      const { container, member } = await seedContainer({ carry_forward_unpaid: true });
+      const cycle = async (number, start, end) => (await supabaseAdmin.from('container_cycles').insert({
+        container_id: container.id, cycle_number: number, cycle_start: start, cycle_end: end, status: 'open',
+      }).select().single()).data;
+      const earlier = await cycle(1, '2026-01-01', '2026-01-31');
+      const later = await cycle(2, '2026-02-01', '2026-02-28');
+      // Rewriting a row moves it to the end, so an unsorted query now returns the later cycle first.
+      await supabaseAdmin.from('container_cycles').update({ status: 'open' }).eq('id', earlier.id);
+      const { data: participant } = await supabaseAdmin.from('container_participants').insert({
+        container_id: container.id, workspace_member_id: member.id, money_enabled: true,
+      }).select().single();
+      await supabaseAdmin.from('contributor_targets').insert({
+        container_participant_id: participant.id, container_id: container.id, workspace_member_id: member.id,
+        cycle_id: earlier.id, target_amount: 100, target_currency: 'USD', is_current: true, set_by: member.id,
+      });
+
+      await runCycleLifecycle();
+
+      const { data: carryRows } = await supabaseAdmin
+        .from('cycle_carry_forwards').select('*').eq('container_participant_id', participant.id).eq('from_cycle_id', earlier.id);
+      expect(carryRows).toHaveLength(1);
+      expect(carryRows[0].to_cycle_id).toBe(later.id);
+    });
+
     it('carry_forward_unpaid: true, no next cycle -> no target raised, no cycle_carry_forwards row, no error', async () => {
       freezeTime('2026-03-01T00:00:00Z');
       const { container, member } = await seedContainer({ carry_forward_unpaid: true });

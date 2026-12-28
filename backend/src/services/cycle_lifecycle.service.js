@@ -159,7 +159,9 @@ async function closeDueCycles(today) {
     .from('container_cycles')
     .select('*, containers!container_cycles_container_id_fkey(workspace_id, carry_forward_unpaid, created_by)')
     .eq('status', 'open')
-    .lt('cycle_end', today);
+    .lt('cycle_end', today)
+    // Oldest first: a balance carries into the next open cycle, so closing a later one first loses it.
+    .order('cycle_end', { ascending: true });
 
   let closed = 0;
 

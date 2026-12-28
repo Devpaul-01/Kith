@@ -66,11 +66,16 @@ All on the reviewed head plus the review fixes, except where noted.
 | Build | Passed | Frontend `vite build`. The backend has no build step. |
 | Agent contract check | Passed | |
 
-The 4 integration failures:
+**Update after the review.** `review/pr-24-fixes` was fast-forwarded into `feat/ai-agent`. The 4
+failures were then resolved on `fix/integration-tests`; all 467 integration tests pass there, three runs
+in a row, and the 11,798 unit tests pass.
 
-- `cycle-override-atomic`: the test uses `SAVEPOINT` outside a transaction.
-- `dispute-resolution-atomic`: a permissions test that fails on a plain local Postgres.
-- `cycle_lifecycle` (2): flaky; they pass on some runs and fail on others, on both base and head.
+- `cycle-override-atomic`: the test used `SAVEPOINT` outside a transaction.
+- `dispute-resolution-atomic`: caused by the reviewer's test database, which had lost the default
+  permission on the `public` schema. No code change. The earlier "fails on a plain local Postgres"
+  explanation was wrong.
+- `cycle_lifecycle` (2): a real defect, older than PR #24. Overdue cycles were closed in no set order, so
+  closing a later one first silently dropped the unpaid balance. They are now closed oldest first.
 
 Test environment: local Postgres 16, PostgREST 12 and Redis. E2E used `@supabase/lite` as in
 `docs/e2e-local-setup.md` and a scripted model. Nothing was run against a live Gemini model.
@@ -86,12 +91,12 @@ and this report (it replaces the PR #18 review at this path, which stays in git 
 
 ## 6. Remaining blockers
 
-One: `review/pr-24-fixes` is not yet in `feat/agent-followups`.
+None. The review commit is in `feat/ai-agent`.
 
 Worth doing before release, not blocking this merge: try drafting and bulk confirmation with a live
 model and a real admin, as the PR itself suggests.
 
 ## 7. Final verdict
 
-**CHANGES REQUIRED.** Fast-forward `feat/agent-followups` to `review/pr-24-fixes`; after that, merging
-into `feat/ai-agent` is safe.
+**CHANGES REQUIRED** was the verdict on `ab809dd`. The required commit (`06e26be`) has since been
+merged into `feat/ai-agent` with it.
