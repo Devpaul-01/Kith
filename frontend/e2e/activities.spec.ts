@@ -258,7 +258,7 @@ test.describe('Activities', () => {
     await expect(items(page)).toHaveCount(1);
   });
 
-  test('only admins get the Activities page, export and people lookup', async ({ page, request }) => {
+  test('members get a limited log, without export or the person filter', async ({ page, request }) => {
     const admin = await createAccount(request, 'Role Admin');
     const ws = await createWorkspace(request, admin, `Roles ${stamp()}`);
     const plain = await join(request, admin, ws, 'Plain Ngozi');
@@ -270,9 +270,12 @@ test.describe('Activities', () => {
 
     await logInViaUi(page, plain.account);
     await page.waitForURL(/\/app\//);
-    await page.goto('/app/activities');
-    await expect(page.getByText('Only admins can view activity logs.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Activities' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Activities' }).first().click();
+    await expect(page.getByText('Recent happenings in your workspace')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Filters' }).click();
+    await expect(page.getByLabel('Action', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Actor', { exact: true })).toHaveCount(0);
   });
 
   test('each workspace shows only its own activity, with filters reset on switching', async ({ page, request }) => {
