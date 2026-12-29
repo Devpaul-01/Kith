@@ -138,6 +138,16 @@ const agentLimiter = createLimiter(
   { keyGenerator: perUserKey, fallbackOnError: true }
 );
 
+// Voice transcription: 10 / min per user. A model call, but separate so a
+// recording does not use up the chat allowance.
+const agentVoiceLimiter = createLimiter(
+  'rl:agent-voice:',
+  60 * 1000,
+  10,
+  'Too many recordings. Try again in a minute.',
+  { keyGenerator: perUserKey, fallbackOnError: true }
+);
+
 // Proposal status/approve/reject/confirm: 60 / min per user. These never call
 // the model, so they must not consume the chat allowance (a card's status
 // poll would otherwise block the next message).
@@ -166,6 +176,7 @@ module.exports = {
   generalLimiter,
   userGeneralLimiter,
   agentLimiter,
+  agentVoiceLimiter,
   agentActionLimiter,
   agentHistoryLimiter,
 };
