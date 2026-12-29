@@ -3,6 +3,7 @@ import { Fragment, useEffect } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SELECTION_MESSAGE } from '@/constants/agent';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { draftInComposer } from '@/lib/composerDraft';
 import { conversationKey, useAgentTurnStore } from '@/store/agentTurnStore';
 import type { DisplayMessage, LocalTurn, SelectionCandidate } from '@/types/agent';
 import { AssistantMessage } from './AssistantMessage';
@@ -67,6 +68,9 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
     });
   };
 
+  // Sending again could make a second card for an action, so turns that made one only offer Edit.
+  const madeCard = new Set(rows.filter((row) => row.proposal).map((row) => row.turn_id));
+
   let day = '';
   const separator = (date: Date) => {
     const next = date.toDateString();
@@ -97,7 +101,10 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
               {message.role === 'user' ? (
                 <MessageTime at={message.created_at}>
                   {(describedBy) => (
-                    <UserMessage text={message.text} selection={message.selection} describedBy={describedBy} />
+                    <UserMessage text={message.text} selection={message.selection} describedBy={describedBy}
+                      onEdit={() => draftInComposer(key, message.text)}
+                      onRetry={streaming || busy || madeCard.has(message.turn_id) ? undefined
+                        : () => void useAgentTurnStore.getState().send({ workspaceId, conversationId, message: message.text })} />
                   )}
                 </MessageTime>
               ) : (
