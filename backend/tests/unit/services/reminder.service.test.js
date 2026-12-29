@@ -205,4 +205,40 @@ describe('services/reminder.service — runReminderScan', () => {
       expect(notification.send).not.toHaveBeenCalled();
     });
   });
+
+  describe('workspace timezones', () => {
+    const target = (id, due_date, timezone) => ({
+      id, target_amount: 10, target_currency: 'USD', due_date, workspace_member_id: id,
+      container: { id: `c-${id}`, name: 'Rent', workspace_id: 'ws-1', status: 'active', workspaces: { timezone } },
+    });
+
+    // 2026-07-21T00:00Z is still the 20th in New York and already the 21st in Lagos.
+    it('a target due on the 20th is overdue in Lagos but not yet in New York', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({
+        data: [target('ny', '2026-07-20', 'America/New_York'), target('lagos', '2026-07-20', 'Africa/Lagos')],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await runReminderScan();
+
+      const overdue = notification.send.mock.calls.map(([c]) => c).filter((c) => c.type === 'overdue_reminder');
+      expect(overdue.map((c) => c.dedupKey)).toEqual(['overdue_reminder:lagos:2026-07-21']);
+    });
+
+    it('the seven-day window starts from the local date', async () => {
+      mockSupabaseInstance.mockNextResponse({
+        data: [target('ny', '2026-07-28', 'America/New_York'), target('lagos', '2026-07-28', 'Africa/Lagos')],
+        error: null,
+      });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      await runReminderScan();
+
+      expect(notification.send.mock.calls.map(([c]) => c.dedupKey)).toEqual(['payment_reminder:lagos:2026-07-21']);
+    });
+  });
 });

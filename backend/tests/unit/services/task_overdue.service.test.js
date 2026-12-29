@@ -41,6 +41,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('notifies BOTH the assignee and active admins, deduplicated when assignee is also an admin', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: 'admin-1' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
@@ -52,6 +53,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('points the notification at the task\'s container (a task id alone cannot be turned into a page URL)', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: 'member-1' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
@@ -64,6 +66,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('notifies assignee AND a distinct admin separately when they differ', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: 'member-1' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
@@ -75,6 +78,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('unassigned task: only admins are notified', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: null }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
@@ -84,19 +88,28 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
     expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ recipientIds: ['admin-1'] }));
   });
 
-  it('due_date falls back to "N/A" when absent', async () => {
-    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: null, due_date: null }], error: null });
+  it('judges each task by its workspace\'s local date, not the UTC date', async () => {
+    // 2026-07-21T00:00Z is still the 20th in New York and already the 21st in Lagos.
+    const zone = (timezone) => ({ workspaces: { timezone } });
+    mockSupabaseInstance.mockNextResponse({
+      data: [
+        { id: 'ny', due_date: '2026-07-20', containers: zone('America/New_York') },
+        { id: 'lagos', due_date: '2026-07-20', containers: zone('Africa/Lagos') },
+      ],
+      error: null,
+    });
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'lagos', container_id: 'c1', title: 'X', assigned_to: null, due_date: '2026-07-20' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
-    mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 'admin-1' }], error: null });
 
     await runTaskOverdueCheck();
 
-    expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({
-      variables: expect.objectContaining({ due_date: 'N/A' }),
-    }));
+    expect(notification.send).toHaveBeenCalledTimes(1);
+    expect(notification.send).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: 'task-overdue:lagos:2026-07-21' }));
   });
 
   it('deleted/missing container -> task skipped, no notification sent', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'missing', title: 'X', assigned_to: null }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: null, error: null });
 
@@ -106,6 +119,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('uses a stable dedupKey format to prevent duplicate daily notifications', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', container_id: 'c1', title: 'X', assigned_to: null }], error: null });
     mockSupabaseInstance.mockNextResponse({ data: { workspace_id: 'ws-1' }, error: null });
     mockSupabaseInstance.mockNextResponse({ data: [], error: null });
@@ -116,6 +130,7 @@ describe('services/task_overdue.service — runTaskOverdueCheck', () => {
   });
 
   it('notification failure for one task does not stop processing of others', async () => {
+    mockSupabaseInstance.mockNextResponse({ data: [{ id: 't1', due_date: '2026-07-01' }, { id: 't2', due_date: '2026-07-01' }], error: null });
     mockSupabaseInstance.mockNextResponse({
       data: [
         { id: 't1', container_id: 'c1', title: 'X', assigned_to: null },

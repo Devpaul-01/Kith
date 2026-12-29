@@ -193,10 +193,10 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | **Trigger** | Cron: `0 7 * * *` (daily 07:00 UTC), job name `reminder-scan` |
 | **Worker** | `background.workers.js#createReminderWorker` → `runReminderScan()` in `reminder.service.js` |
 | **Concurrency** | 1 |
-| **Inputs** | None (job data is `{}`) — queries `contributor_targets`, `container_cycles` directly |
+| **Inputs** | None (job data is `{}`). "Today" is each workspace's local date — queries `contributor_targets`, `container_cycles` directly |
 | **Outputs** | Calls `notification.service.js#send()` for each recipient (which itself fans out into `notification-queue` jobs) |
 | **Retry** | Not explicitly configured on this job's `queue.add()` call (uses BullMQ defaults). Per-recipient failures inside the scan are individually caught and logged so one bad target doesn't fail the whole scan/retry the entire batch. |
-| **Idempotency** | Each `notification.service.js#send()` call includes a `dedupKey` scoped to `scanDate` (e.g. `payment_reminder:${target.id}:${scanDate}`, `overdue_reminder:...`, `overdue_summary_admin:...`, `cycle_closing_soon:...`), enforced via a Postgres `upsert(..., { onConflict: 'dedup_key', ignoreDuplicates: true })` in `notification.service.js`. This is what actually prevents duplicate reminders, not BullMQ retry semantics. |
+| **Idempotency** | Each `notification.service.js#send()` call includes a `dedupKey` scoped to the workspace's local date (e.g. `payment_reminder:${target.id}:${scanDate}`, `overdue_reminder:...`, `overdue_summary_admin:...`, `cycle_closing_soon:...`), enforced via a Postgres `upsert(..., { onConflict: 'dedup_key', ignoreDuplicates: true })` in `notification.service.js`. This is what actually prevents duplicate reminders, not BullMQ retry semantics. |
 | **Frequency** | Daily |
 
 ### 5.3 `cycle-generation-queue`
@@ -245,7 +245,7 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | **Inputs** | None |
 | **Outputs** | Updates `container_tasks.status = 'overdue'`; sends `task_overdue` notifications |
 | **Retry** | BullMQ defaults on the cron enqueue |
-| **Idempotency** | Update query filters `WHERE status = 'pending' AND due_date < today`, so tasks already marked `overdue` are excluded from subsequent runs automatically. Notification-level dedup via `dedupKey: 'task-overdue:${task.id}:${today}'`. |
+| **Idempotency** | Only `pending` tasks whose `due_date` is before today in their workspace's timezone are updated, so tasks already marked `overdue` are excluded from subsequent runs automatically. Notification-level dedup via `dedupKey: 'task-overdue:${task.id}:${localDate}'`. |
 | **Frequency** | Daily |
 
 ### 5.6 `invite-cleanup-queue`

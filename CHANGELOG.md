@@ -10,6 +10,14 @@ does not follow a dated release cadence.
 
 ---
 
+## Reminders and overdue tasks use the workspace's date
+
+Payment reminders and the overdue-task check judged due dates by the UTC date.
+They now use each workspace's timezone, as cycle open and close already did.
+Both jobs still run once a day at the same UTC times.
+
+---
+
 ## Disputes audit remediation
 
 Fixes the twelve findings of the Disputes feature audit.

@@ -5,23 +5,32 @@ const logger            = require('../utils/logger');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { subtractMoney } = require('../utils/money');
 const { sumCredits } = require('../utils/ledger-math');
+const { todayInZone, addDays } = require('../utils/workspace-time');
 
-async function sendUpcomingPaymentReminders(scanDate, soonStr) {
+// Due dates and cycle ends are calendar dates in the WORKSPACE's timezone. Each
+// query below fetches a day more than needed on either side (no timezone is more
+// than a day away from UTC), then each row is compared with its own local today.
+const localToday = (container, now) => todayInZone(container?.workspaces?.timezone, now);
+
+async function sendUpcomingPaymentReminders(utcToday, now) {
   const { data: upcomingTargets } = await supabaseAdmin
     .from('contributor_targets')
     .select(`
       id, target_amount, target_currency, due_date,
       workspace_member_id,
-      container:containers!container_id(id, name, workspace_id, status),
+      container:containers!container_id(id, name, workspace_id, status, workspaces(timezone)),
       cycle_id
     `)
     .eq('is_current', true)
-    .gte('due_date', scanDate)
-    .lte('due_date', soonStr)
+    .gte('due_date', addDays(utcToday, -1))
+    .lte('due_date', addDays(utcToday, 8))
     .is('cycle_id', null);
 
   for (const target of (upcomingTargets || [])) {
     if (!target.container || target.container.status !== 'active') continue;
+
+    const today = localToday(target.container, now);
+    if (target.due_date < today || target.due_date > addDays(today, 7)) continue;
 
     try {
       await notification.send({
@@ -35,7 +44,7 @@ async function sendUpcomingPaymentReminders(scanDate, soonStr) {
           container: target.container.name,
           due_date:  target.due_date,
         },
-        dedupKey: `payment_reminder:${target.id}:${scanDate}`,
+        dedupKey: `payment_reminder:${target.id}:${today}`,
       });
     } catch (err) {
       // Isolate per-item failures so one bad target doesn't fail the
@@ -46,20 +55,24 @@ async function sendUpcomingPaymentReminders(scanDate, soonStr) {
   }
 }
 
-async function sendOverdueReminders(scanDate) {
+async function sendOverdueReminders(utcToday, now) {
   const { data: overdueTargets } = await supabaseAdmin
     .from('contributor_targets')
     .select(`
       id, target_amount, target_currency, due_date,
       workspace_member_id,
-      container:containers!container_id(id, name, workspace_id, status)
+      container:containers!container_id(id, name, workspace_id, status, workspaces(timezone))
     `)
     .eq('is_current', true)
-    .lt('due_date', scanDate)
+    .lt('due_date', addDays(utcToday, 1))
     .is('cycle_id', null);
 
-  for (const target of (overdueTargets || [])) {
-    if (!target.container || target.container.status !== 'active') continue;
+  const overdue = (overdueTargets || []).filter(
+    (t) => t.container && t.due_date < localToday(t.container, now),
+  );
+
+  for (const target of overdue) {
+    if (target.container.status !== 'active') continue;
 
     try {
       await notification.send({
@@ -69,20 +82,20 @@ async function sendOverdueReminders(scanDate) {
         referenceType: 'container',
         referenceId:   target.container.id,
         variables:     { container: target.container.name },
-        dedupKey:      `overdue_reminder:${target.id}:${scanDate}`,
+        dedupKey:      `overdue_reminder:${target.id}:${localToday(target.container, now)}`,
       });
     } catch (err) {
       logger.error('Reminder scan: failed to send overdue_reminder', { targetId: target.id, error: err.message });
     }
   }
 
-  return overdueTargets || [];
+  return overdue;
 }
 
 // Reuses the overdueTargets already fetched by sendOverdueReminders (no
 // extra query), grouped by container, one summary per container per day
 // to that container's workspace admins.
-async function sendAdminOverdueSummaries(overdueTargets, scanDate) {
+async function sendAdminOverdueSummaries(overdueTargets, now) {
   const overdueByContainer = new Map();
   for (const target of overdueTargets) {
     if (!target.container || target.container.status !== 'active') continue;
@@ -110,7 +123,7 @@ async function sendAdminOverdueSummaries(overdueTargets, scanDate) {
         referenceType: 'container',
         referenceId:   container.id,
         variables:     { count, container: container.name },
-        dedupKey:      `overdue_summary_admin:${container.id}:${scanDate}`,
+        dedupKey:      `overdue_summary_admin:${container.id}:${localToday(container, now)}`,
       });
     } catch (err) {
       logger.error('Reminder scan: failed to send overdue_summary_admin', { containerId: container.id, error: err.message });
@@ -120,16 +133,19 @@ async function sendAdminOverdueSummaries(overdueTargets, scanDate) {
 
 // Notifies participants of open recurring-pool cycles ending within the
 // next 3 days who still have an outstanding balance for that cycle.
-async function sendCycleClosingSoonReminders(scanDate, closingSoonStr) {
+async function sendCycleClosingSoonReminders(utcToday, now) {
   const { data: closingSoonCycles } = await supabaseAdmin
     .from('container_cycles')
-    .select('id, cycle_end, container_id, containers!container_cycles_container_id_fkey(id, name, workspace_id, status)')
+    .select('id, cycle_end, container_id, containers!container_cycles_container_id_fkey(id, name, workspace_id, status, workspaces(timezone))')
     .eq('status', 'open')
-    .gte('cycle_end', scanDate)
-    .lte('cycle_end', closingSoonStr);
+    .gte('cycle_end', addDays(utcToday, -1))
+    .lte('cycle_end', addDays(utcToday, 4));
 
   for (const cycle of (closingSoonCycles || [])) {
     if (!cycle.containers || cycle.containers.status !== 'active') continue;
+
+    const today = localToday(cycle.containers, now);
+    if (cycle.cycle_end < today || cycle.cycle_end > addDays(today, 3)) continue;
 
     try {
       const [{ data: participants }, { data: cycleLedger }] = await Promise.all([
@@ -171,7 +187,7 @@ async function sendCycleClosingSoonReminders(scanDate, closingSoonStr) {
             due_date:    cycle.cycle_end,
             outstanding: `${outstanding.toFixed(2)} ${cycleTarget.target_currency}`,
           },
-          dedupKey: `cycle_closing_soon:${cycle.id}:${p.workspace_member_id}:${scanDate}`,
+          dedupKey: `cycle_closing_soon:${cycle.id}:${p.workspace_member_id}:${today}`,
         });
       }
     } catch (err) {
@@ -181,24 +197,18 @@ async function sendCycleClosingSoonReminders(scanDate, closingSoonStr) {
 }
 
 async function runReminderScan() {
-  const scanDate = new Date().toISOString().split('T')[0];
-  logger.info('Running reminder scan', { scanDate });
+  const now = new Date();
+  const utcToday = now.toISOString().split('T')[0];
+  logger.info('Running reminder scan', { utcToday });
 
-  const soon = new Date();
-  soon.setDate(soon.getDate() + 7);
-  const soonStr = soon.toISOString().split('T')[0];
+  await sendUpcomingPaymentReminders(utcToday, now);
 
-  await sendUpcomingPaymentReminders(scanDate, soonStr);
+  const overdueTargets = await sendOverdueReminders(utcToday, now);
+  await sendAdminOverdueSummaries(overdueTargets, now);
 
-  const overdueTargets = await sendOverdueReminders(scanDate);
-  await sendAdminOverdueSummaries(overdueTargets, scanDate);
+  await sendCycleClosingSoonReminders(utcToday, now);
 
-  const closingSoonDate = new Date();
-  closingSoonDate.setDate(closingSoonDate.getDate() + 3);
-  const closingSoonStr = closingSoonDate.toISOString().split('T')[0];
-  await sendCycleClosingSoonReminders(scanDate, closingSoonStr);
-
-  logger.info('Reminder scan complete', { scanDate });
+  logger.info('Reminder scan complete', { utcToday });
 }
 
 module.exports = { runReminderScan };
