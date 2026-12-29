@@ -5,7 +5,7 @@
 // There is no product or compliance retention requirement in this repository, so no period
 // is baked in. The job is OFF unless NOTIFICATION_RETENTION_DAYS is set to an integer >= 30
 // (the floor stops a typo like "3" from wiping a user's recent inbox). Operators choose the
-// period; see audit/feature-audits/notifications/NOTIFICATIONS_REMEDIATION_REPORT.md.
+// period.
 //
 // Safety rules:
 //   - only notifications OLDER than the cutoff are considered;
