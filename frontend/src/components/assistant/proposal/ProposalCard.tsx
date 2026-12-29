@@ -1,12 +1,14 @@
 import { format } from 'date-fns';
-import { AlertCircle, AlertTriangle, Check, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, Check, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Spinner } from '@/components/ui/Spinner';
 import { useCountdown } from '@/hooks/useCountdown';
 import { useProposal } from '@/hooks/useProposal';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { resourceLink } from '@/lib/resourceLink';
 import type { Proposal, ProposalStatus, ProposalStatusName } from '@/types/agent';
 import { cn } from '@/utils/cn';
 import { NextSteps } from './NextSteps';
@@ -50,6 +52,7 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
   const status = open && left === 0 && Date.now() >= expiresAt ? 'expired' : card.status;
   const actionable = status === 'pending' || status === 'awaiting_confirmation';
   const tier = TIERS[proposal.tier];
+  const link = status === 'executed' ? resourceLink(proposal, card.result) : null;
   const soon = actionable && left > 0 && left <= 120;
   const touch = 'min-h-[44px] lg:min-h-[36px]';
 
@@ -117,6 +120,11 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
         {status && !actionable && (
           <ProposalOutcome proposal={proposal} status={status} result={card.result} notice={card.notice}
             pending={card.pending === 'approve'} onFinish={() => void card.approve()} />
+        )}
+        {link && (
+          <Link to={link.to} className="inline-flex min-h-[44px] items-center gap-1 rounded text-[13px] font-medium text-primary underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-[32px]">
+            {link.label}<ArrowRight size={14} aria-hidden="true" />
+          </Link>
         )}
         {status === 'executed' && <NextSteps proposal={proposal} />}
         {card.oneTime && (
