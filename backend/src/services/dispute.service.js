@@ -5,7 +5,6 @@
 // resolve_dispute_with_outcome_atomic. The database also enforces that a
 // dispute's history cannot be rewritten (trg_disputes_integrity_*).
 
-const crypto = require('crypto');
 const { supabaseAdmin } = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ForbiddenError, ConflictError } = require('../utils/errors');
 const notification = require('./notification.service');
@@ -220,30 +219,6 @@ async function raiseDispute({ workspaceId, containerId, entryId, reason, callerI
   return { dispute, entry: { ...entry, status: 'disputed' } };
 }
 
-// DEPLOY SHIM: delete once migrations/009 is applied everywhere.
-// Pushes to main deploy at once, while migrations are applied by hand. Until 009
-// is in, add_dispute_note_atomic does not exist, so notes are written the previous
-// way (which can drop one of two simultaneous notes) instead of failing.
-async function appendNoteWithoutMigration009({ workspaceId, disputeId, note, callerId }) {
-  logger.error('add_dispute_note_atomic is missing: apply migrations/009_disputes_remediation.sql', { dispute_id: disputeId });
-  const { data: current, error } = await supabaseAdmin
-    .from('disputes').select('notes, status').eq('id', disputeId).eq('workspace_id', workspaceId).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!current) throw new NotFoundError('Dispute not found');
-  if (current.status !== 'open') throw new BusinessRuleError(RESOLVED_NOTE_MESSAGE);
-  const notes = Array.isArray(current.notes) ? current.notes : [];
-  if (notes.length >= MAX_NOTES) throw new BusinessRuleError(NOTE_LIMIT_MESSAGE);
-
-  const added = { id: crypto.randomUUID(), author_id: callerId, note, added_at: new Date().toISOString() };
-  const { data: updated, error: updateErr } = await supabaseAdmin
-    .from('disputes').update({ notes: [...notes, added] })
-    .eq('id', disputeId).eq('workspace_id', workspaceId).eq('status', 'open')
-    .select().maybeSingle();
-  if (updateErr) throw new Error(updateErr.message);
-  if (!updated) throw new BusinessRuleError(RESOLVED_NOTE_MESSAGE);
-  return updated;
-}
-
 async function addDisputeNote({ workspaceId, disputeId, note, isAdmin, callerId }) {
   const { data: dispute } = await supabaseAdmin
     .from('disputes').select('raised_by').eq('id', disputeId).eq('workspace_id', workspaceId).maybeSingle();
@@ -258,10 +233,6 @@ async function addDisputeNote({ workspaceId, disputeId, note, isAdmin, callerId 
     p_author_id:    callerId,
     p_note:         note,
   });
-  // PGRST202: PostgREST knows no such function.
-  if (error?.code === 'PGRST202') {
-    return withPresentedNotes(workspaceId, await appendNoteWithoutMigration009({ workspaceId, disputeId, note, callerId }));
-  }
   if (error) {
     const m = error.message || '';
     if (m.includes('DISPUTE_NOT_OPEN')) throw new BusinessRuleError(RESOLVED_NOTE_MESSAGE);

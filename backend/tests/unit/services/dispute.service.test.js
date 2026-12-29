@@ -173,32 +173,6 @@ describe('services/dispute.service', () => {
         .rejects.toThrow(message);
     });
 
-    describe('before migration 009 is applied (function missing, PGRST202)', () => {
-      const missing = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
-      const add = () => disputeService.addDisputeNote({ workspaceId: WORKSPACE_ID, disputeId: 'd1', note: 'x', isAdmin: false, callerId: 'caller-1' });
-
-      it('still saves the note, only onto an open dispute', async () => {
-        mockSupabaseInstance.mockNextResponse({ data: { raised_by: 'caller-1' }, error: null });
-        mockSupabaseInstance.mockNextRpcResponse(missing);
-        mockSupabaseInstance.mockNextResponse({ data: { status: 'open', notes: [{ note: 'earlier' }] }, error: null });
-        mockSupabaseInstance.mockNextResponse({ data: { id: 'd1', notes: [{ note: 'earlier' }, { note: 'x' }] }, error: null });
-
-        await expect(add()).resolves.toMatchObject({ notes: [{ note: 'earlier' }, { note: 'x' }] });
-
-        const update = mockSupabaseInstance.getCalls().find((c) => c.method === 'update');
-        expect(update.args[0].notes.map((n) => n.note)).toEqual(['earlier', 'x']);
-        expect(mockSupabaseInstance.getCalls().some((c) => c.method === 'eq' && c.args[0] === 'status' && c.args[1] === 'open')).toBe(true);
-      });
-
-      it('still refuses a resolved dispute', async () => {
-        mockSupabaseInstance.mockNextResponse({ data: { raised_by: 'caller-1' }, error: null });
-        mockSupabaseInstance.mockNextRpcResponse(missing);
-        mockSupabaseInstance.mockNextResponse({ data: { status: 'resolved', notes: [] }, error: null });
-        await expect(add()).rejects.toThrow(/resolved/);
-        expect(mockSupabaseInstance.getCalls().find((c) => c.method === 'update')).toBeUndefined();
-      });
-    });
-
     it('an unexpected database error is not disguised as a business error', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { raised_by: 'caller-1' }, error: null });
       mockSupabaseInstance.mockNextRpcResponse({ data: null, error: { message: 'connection reset' } });
