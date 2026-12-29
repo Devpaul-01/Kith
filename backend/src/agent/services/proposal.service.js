@@ -345,7 +345,8 @@ async function executePreparedProposal({ actor, actorCtx, store, stored }) {
     // The write may have landed even though the reply did not.
     const proven = await reconcileExecuting({ actor, actorCtx, store, stored });
     if (proven) return proven;
-    throw uncertain();
+    // Keep what actually went wrong for the failure log; the user sees only the safe message.
+    throw Object.assign(uncertain(), { cause: err, agentTool: stored.record.proposal.tool });
   }
   // An uncertain save must never permit another mutation. Saved results can
   // finish their stable final audit through either appropriate retry endpoint.

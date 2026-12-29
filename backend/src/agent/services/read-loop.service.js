@@ -1176,7 +1176,11 @@ async function runReadTurnWithHistory({ data, context, provider, history = [], o
         if (outcome.status === 'rejected') break;
         append(toolResultMessage(calls[index], outcome.value));
       }
-      if (failedRead) throw failedRead.reason;
+      if (failedRead) {
+        const reason = failedRead.reason;
+        if (reason && typeof reason === 'object' && !reason.agentTool) reason.agentTool = calls[settled.indexOf(failedRead)].name;
+        throw reason;
+      }
       assertNotCancelled(signal);
     }
   } catch (err) {

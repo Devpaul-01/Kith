@@ -2481,3 +2481,50 @@ BEGIN
     END LOOP;
 END;
 $$;
+
+-- =====================================================================
+-- AGENT FAILURES: what went wrong in the assistant, for the operator.
+-- Written only by the backend. No message text, tool arguments or audio is
+-- stored. To review:
+--   SELECT created_at, source, error_code, tool, message, request_id
+--     FROM public.agent_failures WHERE resolved_at IS NULL
+--    ORDER BY created_at DESC LIMIT 100;
+-- To mark as handled:
+--   UPDATE public.agent_failures SET resolved_at = now() WHERE error_code = '...';
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.agent_failures (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    source text NOT NULL,
+    error_code text NOT NULL,
+    http_status integer,
+    message text,
+    tool text,
+    workspace_id uuid,
+    member_id uuid,
+    user_id uuid,
+    request_id text,
+    conversation_id uuid,
+    proposal_id uuid,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    resolved_at timestamp with time zone,
+    CONSTRAINT agent_failures_pkey PRIMARY KEY (id),
+    CONSTRAINT agent_failures_source_check CHECK ((source = ANY (ARRAY['chat'::text, 'card'::text, 'transcription'::text])))
+);
+CREATE INDEX IF NOT EXISTS idx_agent_failures_created ON public.agent_failures USING btree (created_at DESC);
+ALTER TABLE public.agent_failures ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.agent_failures FROM PUBLIC;
+DO $$
+DECLARE
+    v_role text;
+BEGIN
+    FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_role) THEN
+            EXECUTE format('REVOKE ALL ON TABLE public.agent_failures FROM %I', v_role);
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agent_failures TO service_role;
+    END IF;
+END;
+$$;

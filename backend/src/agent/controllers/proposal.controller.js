@@ -1,7 +1,14 @@
 const { success } = require('../../utils/response');
 const audit = require('../../services/audit.service');
 const { decideProposal, confirmProposal, getProposalStatus, checkProposal } = require('../services/proposal.service');
+const { recordAgentFailure } = require('../services/failure-log.service');
 const { emptyApprovalSchema, secondaryConfirmationSchema, proposalIdSchema } = require('../validators/proposal.validator');
+
+async function failed(err, req, next) {
+  const id = proposalIdSchema.safeParse(req.params.proposalId);
+  await recordAgentFailure({ source: 'card', err, req, proposalId: id.success ? id.data : null });
+  next(err);
+}
 
 const decision = (action) => async (req, res, next) => {
   try {
@@ -12,7 +19,7 @@ const decision = (action) => async (req, res, next) => {
     });
     res.set('Cache-Control', 'no-store');
     success(res, result);
-  } catch (err) { next(err); }
+  } catch (err) { await failed(err, req, next); }
 };
 
 async function status(req, res, next) {
@@ -23,7 +30,7 @@ async function status(req, res, next) {
     });
     res.set('Cache-Control', 'no-store');
     success(res, result);
-  } catch (err) { next(err); }
+  } catch (err) { await failed(err, req, next); }
 }
 
 async function check(req, res, next) {
@@ -35,7 +42,7 @@ async function check(req, res, next) {
     });
     res.set('Cache-Control', 'no-store');
     success(res, result);
-  } catch (err) { next(err); }
+  } catch (err) { await failed(err, req, next); }
 }
 
 async function confirm(req, res, next) {
@@ -47,7 +54,7 @@ async function confirm(req, res, next) {
     });
     res.set('Cache-Control', 'no-store');
     success(res, result);
-  } catch (err) { next(err); }
+  } catch (err) { await failed(err, req, next); }
 }
 
 module.exports = { approve: decision('approve'), reject: decision('reject'), confirm, status, check };

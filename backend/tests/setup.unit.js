@@ -63,3 +63,11 @@ jest.mock('../src/agent/services/conversation-store', () => {
 afterEach(() => {
   jest.clearAllMocks();
 });
+
+// The assistant's failure log writes to the database after a failed request. Route
+// tests assert that their mocked database saw no writes from the *action*, so the log
+// is replaced here; failure-log.test.js covers the real one.
+jest.mock('../src/agent/services/failure-log.service', () => ({
+  recordAgentFailure: jest.fn(async () => {}),
+  purgeExpiredFailures: jest.fn(async () => ({ skipped: true })),
+}));

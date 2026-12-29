@@ -5,6 +5,7 @@ const { AppError } = require('../../utils/errors');
 const { writeEvent } = require('../utils/event-stream');
 const logger = require('../../utils/logger');
 const audit = require('../../services/audit.service');
+const { recordAgentFailure } = require('../services/failure-log.service');
 
 const DEFAULT_HEARTBEAT_MS = 15000;
 function heartbeatInterval() {
@@ -50,9 +51,10 @@ async function chat(req, res, next) {
     queue = written.catch(() => {});
     return written;
   }
+  let data;
   try {
     res.vary('Accept');
-    const data = chatInputSchema.parse(req.body);
+    data = chatInputSchema.parse(req.body);
     const result = await runChatTurn({
       data,
       context: { userId: req.user.id, member: req.member, workspace: req.workspace, requestId: req.requestId },
@@ -74,6 +76,7 @@ async function chat(req, res, next) {
       return;
     }
     const retry = retryAfter(err);
+    await recordAgentFailure({ source: 'chat', err, req, conversationId: data?.conversation_id ?? null });
     if (streaming && res.headersSent) {
       // Headers are already committed. Send a terminal, sanitized error and
       // never fall through to the JSON error middleware or publish a done event.

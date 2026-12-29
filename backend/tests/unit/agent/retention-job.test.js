@@ -10,6 +10,7 @@ jest.mock('../../../src/services/task_overdue.service', () => ({ runTaskOverdueC
 jest.mock('../../../src/services/engagement_check.service', () => ({ runEngagementCheck: jest.fn() }));
 jest.mock('../../../src/services/notification_outbox.service', () => ({ runNotificationOutboxScan: jest.fn() }));
 jest.mock('../../../src/services/invite_cleanup.service', () => ({ runInviteCleanup: (...args) => mockInvite(...args) }));
+jest.mock('../../../src/agent/services/failure-log.service', () => ({ purgeExpiredFailures: async () => ({}) }));
 jest.mock('../../../src/agent/services/retention.service', () => ({ purgeExpiredConversations: (...args) => mockPurge(...args) }));
 
 const { Worker } = require('bullmq');
