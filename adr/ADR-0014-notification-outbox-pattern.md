@@ -138,3 +138,7 @@ the template definition at all.
 - `src/services/reminder.service.js` (heaviest real-world consumer of
   `dedupKey`)
 - `src/workers/notification.worker.js`
+
+## Update (2026-12-28)
+
+Duplicate protection has since been tightened: each delivery has a stable BullMQ `jobId`, a Redis lock allows one outbox scan at a time and one send per delivery, retries stop after 9 attempts, and failed jobs are kept for 7 days rather than indefinitely. See `notification_outbox.service.js`.

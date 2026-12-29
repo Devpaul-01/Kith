@@ -183,6 +183,35 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
       x-rate-limit: "5 requests / minute / IP"
 
+  /auth/session:
+    post:
+      tags: [Auth]
+      summary: Set the refresh cookie for an email-link or Google sign-in
+      security: []
+      description: Rotates the supplied refresh token and stores the new one in an httpOnly cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [refresh_token], properties: { refresh_token: { type: string } } }
+      responses:
+        '200':
+          description: OK
+
+  /auth/push-test:
+    post:
+      tags: [Auth]
+      summary: Send a test push notification to the caller's device
+      description: Always 200; a failed test is reported as ok=false with stage, code and message. Limited to 5 per minute.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { delay_seconds: { type: integer, minimum: 0, maximum: 30 } } }
+      responses:
+        '200':
+          description: OK
+
   /auth/forgot-password:
     post:
       tags: [Auth]
@@ -1688,6 +1717,19 @@ paths:
           content:
             application/json: { schema: { $ref: '#/components/schemas/Error' } }
 
+  /workspaces/{workspaceId}/containers/{containerId}/public-link:
+    delete:
+      tags: [Containers]
+      summary: Revoke the public sharing link
+      description: "Requires role=admin."
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/containerId'
+      responses:
+        '200':
+          description: OK
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /workspaces/{workspaceId}/containers/{containerId}/generate-public-link:
     post:
       tags: [Containers]
@@ -2245,6 +2287,28 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleError' }
+
+  /workspaces/{workspaceId}/containers/{containerId}/ledger/{entryId}/reject:
+    post:
+      tags: [Ledger]
+      summary: Reject a pending or proof-uploaded entry
+      description: "Requires role=admin. The entry becomes reversed. An admin cannot reject their own payment if there is another admin."
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/containerId'
+        - $ref: '#/components/parameters/entryId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, maxLength: 300 } } }
+      responses:
+        '200':
+          description: OK
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The entry was changed by someone else }
         '422': { $ref: '#/components/responses/BusinessRuleError' }
 
   /workspaces/{workspaceId}/containers/{containerId}/ledger/{entryId}/add-correction:

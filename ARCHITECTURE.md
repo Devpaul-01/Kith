@@ -431,11 +431,12 @@ BullMQ stores all queue/job state in Redis under its own internal key scheme (`m
 | `notification-queue` | `deliver-push`, `deliver-email` | `notification.worker.js` | Actual push/email delivery (concurrency 10, rate-limited to 50/sec) |
 | `reminder-queue` | `reminder-scan` (daily 07:00 UTC) | `background.workers.js` | Upcoming/overdue payment reminders, admin overdue summaries, cycle-closing-soon notices |
 | `cycle-generation-queue` | `generate-cycles` | `background.workers.js` | Generates future billing cycles for recurring pools |
-| `cycle-lifecycle-queue` | `cycle-lifecycle` (daily 00:01 UTC) | `background.workers.js` | Opens due cycles, closes expired ones, carries forward unpaid balances |
+| `cycle-lifecycle-queue` | `cycle-lifecycle` (hourly at :01) | `background.workers.js` | Opens due cycles, closes expired ones, carries forward unpaid balances |
 | `task-overdue-queue` | `task-overdue-check` (daily 06:00 UTC) | `background.workers.js` | Marks pending tasks past due date as `overdue`, notifies assignee + admins |
 | `invite-cleanup-queue` | `invite-cleanup` (daily 02:00 UTC) | `background.workers.js` | Deletes expired, never-used invite links |
 | `engagement-check-queue` | `engagement-check` (weekly, Sun 06:00 UTC) | `background.workers.js` | Recomputes `last_active_at` from ledger/task activity |
 | `notification-outbox-queue` | `notification-outbox-scan` (every 5 min) | `background.workers.js` | Re-enqueues stuck notification deliveries (see §14.3) |
+| `notification-outbox-queue` | `notification-retention` (daily 03:30 UTC, off unless configured) | `background.workers.js` | Deletes notifications older than `NOTIFICATION_RETENTION_DAYS` |
 | `data-export-queue` | `export-user-data` | `data_export.worker.js` | GDPR data export generation + email delivery |
 
 ### 11.2 Scheduler mechanics
@@ -901,6 +902,8 @@ Environment variables read via `process.env.*` across the codebase:
 | `EMAIL_FROM` | | `notification_delivery.service.js`, `data_export.service.js` | From-address for outbound email (defaults to `Kith <noreply@kith.app>`) |
 | `STORAGE_BUCKET_NAME` | | `storage.service.js` | Supabase Storage bucket (default `kith-files`) |
 | `FILE_VERIFICATION_ENABLED` | | `storage.service.js` | Toggle for magic-byte upload verification (default: on) |
+| `TRUST_PROXY_HOPS` | | `app.js` | Reverse proxies in front of the API (default `1`); affects `req.ip` and per-IP rate limits |
+| `NOTIFICATION_RETENTION_DAYS` | | `notification_retention.service.js` | Notification retention period, 30 or more; job is off when unset |
 | `IDEMPOTENCY_ENABLED` | | `ledger.service.js` | Toggle for the idempotency-key check on ledger entry creation (default: on) |
 | `ADMIN_IP_WHITELIST` | | `app.js` | CIDR/IP allow-list for Bull Board (default `127.0.0.1,::1`) |
 | `BULL_BOARD_USERNAME` / `BULL_BOARD_PASSWORD` | | `app.js` | Bull Board Basic Auth; dashboard not mounted at all if either is unset |

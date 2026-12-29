@@ -4,12 +4,15 @@ This changelog summarizes the notable engineering work behind the Kith
 backend, organized by category rather than by release, since the project
 does not follow a dated release cadence.
 
+> **About migration files named below:** 002–008 have since been folded into
+> `migrations/001_schema.sql` and removed. A new database needs only that file.
+> For an older database, recover them from git history.
+
 ---
 
 ## Disputes audit remediation
 
-Fixes the twelve findings of the Disputes feature audit; details in
-`audit/feature-audits/disputes/DISPUTES_REMEDIATION_REPORT.md`.
+Fixes the twelve findings of the Disputes feature audit.
 
 - **Action needed:** apply `migrations/009_disputes_remediation.sql`.
   Until then a temporary fallback keeps notes working, but concurrent

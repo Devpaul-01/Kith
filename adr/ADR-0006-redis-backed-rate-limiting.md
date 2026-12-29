@@ -116,3 +116,7 @@ every threat model.
 - `src/routes/workspace.routes.js` (`userGeneralLimiter` mount point)
 - `src/routes/invite.routes.js`, `src/routes/public.routes.js`
   (`publicLookupLimiter` usage)
+
+## Update (2026-12-28)
+
+`middleware/rateLimiter.js` now defines twelve limiters. Added since this record: session refresh, per-email login, forgot-password and resend limits, password change and test push. The general/per-user split described above is unchanged.

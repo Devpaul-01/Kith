@@ -31,7 +31,7 @@ flowchart LR
     end
 
     subgraph SCHED["Scheduler (queues/scheduler.js)"]
-        CRON["7 cron-registered\nrepeatable jobs"]
+        CRON["8 cron-registered\nrepeatable jobs"]
     end
 
     subgraph REDIS["Redis (config/redis.js)"]
@@ -101,7 +101,7 @@ Each worker registers `completed`, `failed`, and `error` listeners (plus `stalle
 
 `setupScheduler()` (`queues/scheduler.js`):
 
-1. Iterates `SCHEDULED_JOBS` (7 entries).
+1. Iterates `SCHEDULED_JOBS` (8 entries).
 2. For each, opens a `Queue` instance on the **target** queue name.
 3. Removes any existing repeatable job with the same `jobName` in that queue (`queue.getRepeatableJobs()` → `removeRepeatableByKey()`), so restarting the process doesn't accumulate duplicate cron registrations.
 4. Adds the repeatable job with `{ repeat: { cron }, jobId: 'scheduled:<jobName>' }`. The stable `jobId` is a second layer of duplicate protection.
@@ -119,6 +119,7 @@ Queue instances are cached in a module-level `Map` and reused for the life of th
 There is **no BullMQ-level distributed lock primitive** (no `Mutex`/`Lock` abstraction) in this codebase. Concurrency safety is instead achieved through:
 
 - **BullMQ's own job-claim semantics** — a job can only be picked up by one worker at a time; this is BullMQ's built-in guarantee, not custom code.
+- **A small Redis lock** (`utils/redisLock.js`) around the outbox scan and each notification delivery.
 - **Redis `SET ... NX EX`** for the `last_seen_at` debounce (`middleware/auth.js#shouldUpdateLastSeen`) — a true cross-instance single-writer claim, described in detail in §7.
 - **Stable `jobId`s** for repeatable scheduler jobs, preventing duplicate cron registrations across restarts.
 - **Postgres atomic RPCs** (not Redis) for multi-step business transactions that must not race — e.g. `raise_dispute_atomic`, `resolve_dispute_atomic`, `set_contributor_target_atomic`, `convert_event_to_recurring_atomic`, `upsert_primary_contact`, `replace_user_contacts_atomic`. These aren't background-job concerns per se, but are the mechanism this codebase uses wherever a lock might otherwise be reached for.
@@ -133,7 +134,7 @@ There is no BullMQ dead-letter queue configured. Instead:
 
 - `notification.service.js#_sendToRecipient`: if `queue.add()` itself throws (Redis unavailable, etc.) when enqueuing an external-channel delivery, the `notification_deliveries` row is marked `'failed'` in Postgres rather than left silently unenqueued. The **notification outbox scan** (§5.8) is the recovery mechanism — it scans for `pending`/`failed` deliveries older than 5 minutes and re-enqueues them.
 - `container.service.js#createContainer` / `#convertToRecurring`: if the initial cycle-generation enqueue fails, it's logged and recovery falls to the daily `cycle-gen-maintenance` cron job rather than a retry queue.
-- Failed BullMQ jobs (all queues) are retained via `removeOnFail: false` where explicitly set (notification queue) and are visible/inspectable via **Bull Board** (see §10).
+- Failed BullMQ jobs (all queues) are retained via `removeOnFail: false` for a bounded window where configured (notification deliveries: 7 days, at most 1,000 jobs) and are visible/inspectable via **Bull Board** (see §10).
 
 ---
 
@@ -174,14 +175,14 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | | |
 |---|---|
 | **Purpose** | Deliver a single notification to a single recipient over a single external channel (push or email). In-app notifications are **not** queued — they're written directly to Postgres as `'delivered'` inside `notification.service.js#_sendToRecipient`. |
-| **Trigger** | Any call to `notification.service.js#send()` from anywhere in the app (ledger confirmations, disputes, task assignments, invites, announcements, etc. — see the `TEMPLATES` registry in `notification.service.js` for the full list of 16 notification *types*, each mapped to one or more channels). |
+| **Trigger** | Any call to `notification.service.js#send()` from anywhere in the app (ledger confirmations, disputes, task assignments, invites, announcements, etc. — see the `TEMPLATES` registry in `notification.service.js` for the full list of 20 notification *types*, each mapped to one or more channels). |
 | **Job name pattern** | `deliver-${channel}` (e.g. `deliver-push`, `deliver-email`) |
 | **Worker** | `notification.worker.js` → `deliverNotification()` in `notification_delivery.service.js` |
 | **Concurrency** | 10, rate-limited to 50 jobs/second (`limiter: { max: 50, duration: 1000 }`) |
 | **Inputs** | `notification_id`, `delivery_id`, `channel`, recipient push token/email/prefs, `title`, `body`, `reference_type`, `reference_id`, `workspace_id` |
 | **Outputs** | FCM push send (via `config/firebase.js`) or Resend email send (via `config/resend.js`); updates `notification_deliveries.status` to `delivered`/`skipped`/`failed` |
-| **Retry** | `attempts: 3`, exponential backoff, `delay: 5000`; `removeOnComplete: { age: 86400 }`, `removeOnFail: false` (failed jobs retained for inspection) |
-| **Idempotency** | Checks `notification_deliveries.status === 'delivered'` at the top of the handler and short-circuits — safe against duplicate/re-run job execution. Push jobs also re-verify the recipient's current `push_token` against the token captured at enqueue time, skipping delivery if it has rotated. |
+| **Retry** | `attempts: 3`, exponential backoff, `delay: 5000`; `removeOnComplete: { age: 86400 }`, `removeOnFail: { age: 604800, count: 1000 }` (failed jobs retained 7 days for inspection); stable `jobId` `delivery-<id>` |
+| **Idempotency** | Checks `notification_deliveries.status === 'delivered'` at the top of the handler and short-circuits — safe against duplicate/re-run job execution. A per-delivery Redis lock stops two workers sending the same delivery at once (if Redis errors, the job proceeds without it). Push jobs also re-verify the recipient's current `push_token` against the token captured at enqueue time, skipping delivery if it has rotated. |
 | **Frequency** | Continuous, event-driven |
 
 ### 5.2 `reminder-queue`
@@ -217,17 +218,17 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 | | |
 |---|---|
 | **Purpose** | Opens cycles whose start date has arrived (`upcoming` → `open`), closes cycles whose end date has passed (`open` → `closed`), and — for containers with `carry_forward_unpaid` enabled — raises each participant's outstanding balance onto their target for the next cycle (a debt, not a payment — see §21.2 of ARCHITECTURE.md). |
-| **Trigger** | Cron: `1 0 * * *` (daily 00:01 UTC), job name `cycle-lifecycle` |
+| **Trigger** | Cron: `1 * * * *` (hourly at :01), job name `cycle-lifecycle`. Each cycle opens or closes according to the local date in its workspace's timezone |
 | **Worker** | `background.workers.js#createCycleLifecycleWorker` → `runCycleLifecycle()` in `cycle_lifecycle.service.js` |
 | **Concurrency** | 1 |
-| **Inputs** | None — computes `today` internally |
+| **Inputs** | None — computes "today" per workspace timezone (`utils/workspace-time.js`) |
 | **Outputs** | Updates `container_cycles.status`; calls `apply_cycle_carry_forward_atomic` per outstanding participant, which supersedes their current `contributor_targets` row for the next cycle with one whose `target_amount` includes the carried-forward amount, and inserts an audit row into `cycle_carry_forwards` — **no `ledger_entries` row is created**; sends `cycle_started` notifications (each participant's own target, resolved individually) and, when a carry-forward was applied, a `carry_forward_applied` notification; enqueues `cycle-generation-queue` jobs for each closed cycle's container so the next cycle is generated. |
 | **Retry** | Not explicitly set on the cron `queue.add()` call (BullMQ defaults). A single participant's carry-forward failure (e.g. a currency mismatch) is caught, logged, and skipped — it does not reopen the cycle or block other participants. |
-| **Idempotency** | Cycle status transitions are naturally idempotent (querying `WHERE status = 'upcoming' AND cycle_start <= today` — already-opened cycles won't match again). Carry-forward application is idempotent at the database level: `cycle_carry_forwards` has a unique constraint on `(container_participant_id, from_cycle_id)`, so `apply_cycle_carry_forward_atomic` is a guaranteed no-op (`{applied: false}`) on a second call for the same participant and closed cycle — this replaced an earlier application-layer check (matching on ledger entry note text) that was itself a non-atomic check-then-act. |
-| **Frequency** | Daily |
+| **Idempotency** | Cycle status transitions are naturally idempotent (only `upcoming` cycles are opened and only `open` cycles closed — already-processed cycles won't match again). Carry-forward application is idempotent at the database level: `cycle_carry_forwards` has a unique constraint on `(container_participant_id, from_cycle_id)`, so `apply_cycle_carry_forward_atomic` is a guaranteed no-op (`{applied: false}`) on a second call for the same participant and closed cycle — this replaced an earlier application-layer check (matching on ledger entry note text) that was itself a non-atomic check-then-act. |
+| **Frequency** | Hourly |
 
-![Recurring pool lifecycle: creation, rolling 3-month cycle generation with a nightly-maintenance fallback, the nightly open/close sweep with carry-forward, and the three admin override types with their differing timing](./media/kith-architecture-recurring-pool-lifecycle-diagram.png)
-*Cycle generation (§5.3) and cycle lifecycle (§5.4) drawn as one continuous process, since they cooperate to keep a pool's cycle horizon perpetually populated with no manual step: on-demand generation at container creation, a nightly maintenance job as a fallback if that enqueue silently fails, and the nightly open/close sweep that both applies carry-forward and re-triggers generation to extend the horizon. The bottom section shows why `pause_pool` takes effect immediately while `skip_member`/`adjust_target` are deferred to the next generation pass — pausing corrects the cycle record directly, while the other two only have something to modify once per-participant targets actually exist for that cycle.*
+![Recurring pool lifecycle: creation, rolling 3-month cycle generation with a nightly-maintenance fallback, the open/close sweep with carry-forward, and the three admin override types with their differing timing](./media/kith-architecture-recurring-pool-lifecycle-diagram.png)
+*Cycle generation (§5.3) and cycle lifecycle (§5.4) drawn as one continuous process, since they cooperate to keep a pool's cycle horizon perpetually populated with no manual step: on-demand generation at container creation, a nightly maintenance job as a fallback if that enqueue silently fails, and the hourly open/close sweep that both applies carry-forward and re-triggers generation to extend the horizon. The bottom section shows why `pause_pool` takes effect immediately while `skip_member`/`adjust_target` are deferred to the next generation pass — pausing corrects the cycle record directly, while the other two only have something to modify once per-participant targets actually exist for that cycle.*
 
 **A running system, not just a diagram.** The screenshot below shows the exact state this lifecycle produces in a real workspace: a closed cycle at 95% funded, an open cycle with a live per-participant paid/pending/overdue breakdown (including a balance carried forward from the prior cycle, shown inline against the member who owes it), and an upcoming cycle sitting at zero — the rolling 3-month horizon described above, observed rather than described. A matching admin override screenshot is in [PRODUCT_OVERVIEW.md §13](PRODUCT_OVERVIEW.md#13-participants--contribution-targets).
 
@@ -279,15 +280,17 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 
 | | |
 |---|---|
-| **Purpose** | Safety net for the notification pipeline. Finds `notification_deliveries` rows stuck in `pending` or `failed` (external channels only — `in_app` is excluded, since those are written synchronously and never queued) for more than 5 minutes, and re-enqueues them onto `notification-queue`. |
+| **Purpose** | Safety net for the notification pipeline. Finds `notification_deliveries` rows stuck in `pending` or `failed` (external channels only — `in_app` is excluded, since those are written synchronously and never queued) for more than 5 minutes, and re-enqueues them onto `notification-queue`. Deliveries stop being retried after 9 attempts. The same queue also carries the retention job below. |
 | **Trigger** | Cron: `*/5 * * * *` (every 5 minutes), job name `notification-outbox-scan` |
 | **Worker** | `background.workers.js#createNotificationOutboxWorker` → `runNotificationOutboxScan()` in `notification_outbox.service.js` |
 | **Concurrency** | 1 |
 | **Inputs** | None |
 | **Outputs** | Re-adds jobs to `notification-queue` (`deliver-${channel}`, `attempts: 3`, exponential backoff `delay: 5000`); resets the delivery's status back to `pending` |
 | **Retry** | BullMQ defaults on the cron job itself; per-delivery re-enqueue failures are caught and logged individually so one bad row doesn't block the rest of the batch (`limit(50)` per scan) |
-| **Idempotency** | Proxy-member recipients are explicitly skipped (proxies never receive external-channel notifications by design). Re-enqueuing a delivery that later succeeds via the original path is guarded by `notification_delivery.service.js`'s own idempotency check (`status === 'delivered'` short-circuit — see §5.1). |
+| **Idempotency** | A Redis lock allows one scan at a time fleet-wide, and each delivery has a stable `jobId`, so a job that is still queued or running is left alone. Proxy-member recipients are explicitly skipped (proxies never receive external-channel notifications by design). Re-enqueuing a delivery that later succeeds via the original path is guarded by `notification_delivery.service.js`'s own idempotency check (`status === 'delivered'` short-circuit — see §5.1). |
 | **Frequency** | Every 5 minutes |
+
+**Notification retention** (job name `notification-retention`, cron `30 3 * * *`, same queue and worker) deletes notifications older than `NOTIFICATION_RETENTION_DAYS`. It does nothing unless that variable is an integer of 30 or more, and keeps any notification that still has a delivery the outbox could retry (`notification_retention.service.js`).
 
 ### 5.9 `data-export-queue`
 
@@ -310,17 +313,18 @@ All 9 queues, in the order declared in `queues/index.js`, along with their worke
 
 ### 6.1 Registered cron schedules
 
-All seven live in `queues/scheduler.js#SCHEDULED_JOBS`:
+All eight live in `queues/scheduler.js#SCHEDULED_JOBS`:
 
 | Job name | Target queue | Cron | Meaning |
 |---|---|---|---|
 | `reminder-scan` | `reminder-queue` | `0 7 * * *` | Daily 07:00 UTC |
-| `cycle-lifecycle` | `cycle-lifecycle-queue` | `1 0 * * *` | Daily 00:01 UTC |
+| `cycle-lifecycle` | `cycle-lifecycle-queue` | `1 * * * *` | Hourly at :01 |
 | `task-overdue-check` | `task-overdue-queue` | `0 6 * * *` | Daily 06:00 UTC |
 | `invite-cleanup` | `invite-cleanup-queue` | `0 2 * * *` | Daily 02:00 UTC |
 | `engagement-check` | `engagement-check-queue` | `0 6 * * 0` | Weekly, Sunday 06:00 UTC |
 | `cycle-gen-maintenance` | `cycle-generation-queue` | `0 3 * * *` | Daily 03:00 UTC, `{ generate_months_ahead: 3 }` |
 | `notification-outbox-scan` | `notification-outbox-queue` | `*/5 * * * *` | Every 5 minutes |
+| `notification-retention` | `notification-outbox-queue` | `30 3 * * *` | Daily 03:30 UTC (off unless configured) |
 
 (`data-export-queue` and `notification-queue` have no cron entry — both are purely request-triggered, as documented in §5.1 and §5.9.)
 
@@ -342,7 +346,7 @@ Running `node src/queues/scheduler.js` directly registers the schedules and then
 
 ## 7. Redis Usage
 
-Redis (`config/redis.js`, `ioredis` client, `maxRetriesPerRequest: null` and `enableReadyCheck: false` — both required by BullMQ) backs four distinct concerns in this codebase. Nothing else in the app touches Redis directly outside these four.
+Redis (`config/redis.js`, `ioredis` client, `maxRetriesPerRequest: null` and `enableReadyCheck: false` — both required by BullMQ) backs the concerns below.
 
 ### 7.1 Queue coordination (BullMQ)
 
@@ -350,7 +354,7 @@ The primary use. Every `Queue` and `Worker` instance shares the single Redis con
 
 ### 7.2 Rate limiting
 
-`middleware/rateLimiter.js` uses `rate-limit-redis` (`RedisStore`) so rate-limit counters are shared across every API instance behind a load balancer, rather than each instance keeping an independent in-memory counter. Six distinct limiters are defined, each with its own Redis key prefix (`rl:auth:`, `rl:invite:`, `rl:upload:`, `rl:public-lookup:`, `rl:general-ip:`, `rl:general-user:`) — see ADR-0006 for the full IP-vs-user-keying rationale. This falls back to an in-memory store (with a warning logged) if the Redis client is unavailable at startup.
+`middleware/rateLimiter.js` uses `rate-limit-redis` (`RedisStore`) so rate-limit counters are shared across every API instance behind a load balancer, rather than each instance keeping an independent in-memory counter. Twelve limiters are defined, using the Redis key prefixes `rl:auth:`, `rl:refresh:`, `rl:account:` (login, forgot-password and resend, keyed by email), `rl:change-password:`, `rl:invite:`, `rl:upload:`, `rl:public-lookup:`, `rl:general-ip:`, `rl:general-user:` and `rl:push-test:` — see ADR-0006 for the full IP-vs-user-keying rationale. This falls back to an in-memory store (with a warning logged) if the Redis client is unavailable at startup.
 
 ### 7.3 Membership cache
 
@@ -363,7 +367,8 @@ The primary use. Every `Queue` and `Worker` instance shares the single Redis con
 ### 7.5 What Redis is **not** used for
 
 - No pub/sub.
-- No Redis-backed distributed lock library (no Redlock, no `SET NX` used for anything beyond the single debounce case above).
+- No Redis-backed distributed lock library (no Redlock). `utils/redisLock.js` is a small single-instance `SET NX PX` lock used by the outbox scan and notification delivery.
+- Besides the above, Redis also holds the dashboard and overdue-summary caches (`dashboard-cache.service.js`, TTL 30s and 60s).
 - No Redis Streams.
 - No dedicated dead-letter storage in Redis (BullMQ's own failed-job retention is used instead — see §3.7 and §10).
 
@@ -378,7 +383,7 @@ The primary use. Every `Queue` and `Worker` instance shares the single Redis con
 | `notification-queue` deliveries (`notification.service.js`, `notification_outbox.service.js`) | 3 | Exponential, 5000ms base |
 | `data-export-queue` (`auth.service.js#requestDataExport`) | 2 | Exponential, 10000ms base |
 | `cycle-generation-queue` (request-triggered, `container.service.js`) | 3 | BullMQ default (none specified beyond attempts) |
-| All 7 scheduler-registered cron jobs | BullMQ default | BullMQ default |
+| All 8 scheduler-registered cron jobs | BullMQ default | BullMQ default |
 
 Where no `attempts`/`backoff` is explicitly set, BullMQ's defaults apply (a single attempt, no automatic retry) — this is the case for the daily/weekly cron jobs themselves (the *job that runs the scan*, not the notifications the scan sends, which do have explicit retry via `notification.service.js`).
 
@@ -476,7 +481,7 @@ Each of the 9 workers is its own independent BullMQ `Worker` instance listening 
 - **Retry conditions**: governed entirely by each `queue.add()` call's `attempts`/`backoff` config (§8.1) — a thrown error inside a job handler causes BullMQ to retry up to the configured attempt count, then mark the job `failed`.
 - **Permanent failures**: once retries are exhausted, the job is marked `failed` in BullMQ (inspectable via Bull Board) and, for notification deliveries specifically, the corresponding `notification_deliveries.status` is also set to `'failed'` in Postgres — this is what makes the row visible to the outbox scan for later recovery.
 - **Logging**: every `catch` block in the job-handling services logs via the shared Winston logger with enough context to trace back to the originating entity (e.g. `{ containerId, error: err.message }`, `{ deliveryId, channel, error: err.message }`) — never a bare `console.log` in the service layer (the one deliberate exception being `auth.service.js#login`'s verbose `[LOGIN]` trace logging, intentional diagnostic tracing for a historically flaky flow, not a background-job concern).
-- **Cleanup**: `removeOnComplete: { age: 86400 }` on notification jobs prunes completed jobs after 24 hours to bound Redis memory growth; `removeOnFail: false` deliberately retains failed jobs indefinitely for inspection (no automated pruning of failed jobs exists — an operator using Bull Board is the implied cleanup mechanism).
+- **Cleanup**: `removeOnComplete: { age: 86400 }` on notification jobs prunes completed jobs after 24 hours to bound Redis memory growth; failed delivery jobs are kept for 7 days (at most 1,000) for inspection, then pruned.
 - **Recovery**: see §8.3 — the outbox scan is the only automated cross-job recovery mechanism; everything else recovers either via BullMQ's own retry or via the job's next scheduled cron run.
 
 ---
@@ -494,6 +499,7 @@ Variables that affect background processing, background-job-adjacent infrastruct
 | `FIREBASE_SERVICE_ACCOUNT` | No | JSON service account credentials for FCM; if unset, push delivery is disabled and push jobs are marked `'skipped'` (not failed) — see `config/firebase.js` and `notification_delivery.service.js` |
 | `RESEND_API_KEY` | No | API key for Resend; if unset, email delivery (notifications **and** data export) is disabled and logs a warning rather than throwing — see `config/resend.js` |
 | `EMAIL_FROM` | No | From-address for outbound email; defaults to `Kith <noreply@kith.app>` if unset |
+| `NOTIFICATION_RETENTION_DAYS` | No | Enables the daily notification retention job; integer of 30 or more, otherwise the job does nothing |
 | `IDEMPOTENCY_ENABLED` | No | Not job-queue related, but affects `ledger.service.js`'s idempotency-key checking (defaults to enabled; `false` disables it with a startup warning logged) |
 | `FILE_VERIFICATION_ENABLED` | No | Not job-queue related, but affects `storage.service.js#verifyUploadedFile`'s magic-byte verification step (defaults to enabled) |
 | `SENTRY_DSN` | No | If set, initializes Sentry error tracking in both the API and worker processes |

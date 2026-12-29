@@ -73,7 +73,7 @@ I used this project to go deep on problems that don't show up in typical CRUD ap
 
 **Notification delivery recovery.** If enqueueing a push or email delivery fails, the delivery is marked `failed` rather than silently dropped, and a background sweep every five minutes re-enqueues anything stuck `pending`/`failed` — a transactional-outbox pattern applied to notification delivery specifically so a failed send leaves a trace instead of just vanishing.
 
-**Automated recurring workflows.** Recurring pools generate roughly three months of upcoming cycles ahead of time, open and close them on a nightly schedule, apply admin overrides, and optionally carry an unpaid balance forward — with a daily maintenance job as a fallback if the on-demand generation triggered at creation-time silently failed.
+**Automated recurring workflows.** Recurring pools generate roughly three months of upcoming cycles ahead of time, open and close them at each workspace's local midnight, apply admin overrides, and optionally carry an unpaid balance forward — with a daily maintenance job as a fallback if the on-demand generation triggered at creation-time silently failed.
 
 **Layered authorization.** Authentication (`requireAuth`, verifying a Supabase JWT), tenancy (`requireMembership`, verifying active workspace membership), and role-based authorization (`requireAdmin`) are three separate, composable middleware checks — with field-level authorization layered underneath (e.g. a member can edit their own display name but not their own role).
 
@@ -158,21 +158,22 @@ Full request-lifecycle diagrams, the database schema, and the reasoning behind e
 
 ## Automation & Background Jobs
 
-![Recurring pool lifecycle: on-demand cycle generation at pool creation, the nightly cycle-generation-maintenance job as a fallback, and the daily cycle-lifecycle job that opens, closes, and carries forward balances between cycles](media/kith-architecture-recurring-pool-lifecycle-diagram.png)
+![Recurring pool lifecycle: on-demand cycle generation at pool creation, the nightly cycle-generation-maintenance job as a fallback, and the hourly cycle-lifecycle job that opens, closes, and carries forward balances between cycles](media/kith-architecture-recurring-pool-lifecycle-diagram.png)
 
 A recurring pool always has roughly three months of upcoming cycles ready to go — generated on-demand the moment the pool is created, with a nightly maintenance job as a safety net that catches and extends the horizon if that first attempt silently failed for infrastructure reasons. Nine BullMQ queues, each with a dedicated worker, handle everything that doesn't need to finish before the HTTP response is sent:
 
 | Job | Queue | Schedule | Purpose |
 |---|---|---|---|
 | `reminder-scan` | `reminder-queue` | Daily 07:00 UTC | Upcoming-payment, overdue, admin-summary, and cycle-closing-soon reminders |
-| `cycle-lifecycle` | `cycle-lifecycle-queue` | Daily 00:01 UTC | Opens due cycles, closes ended ones, carries forward unpaid balances |
+| `cycle-lifecycle` | `cycle-lifecycle-queue` | Hourly at :01 (each workspace rolls over at its local midnight) | Opens due cycles, closes ended ones, carries forward unpaid balances |
 | `task-overdue-check` | `task-overdue-queue` | Daily 06:00 UTC | Flags pending tasks past their due date and notifies assignee + admins |
 | `invite-cleanup` | `invite-cleanup-queue` | Daily 02:00 UTC | Deletes expired, unused invite links |
 | `engagement-check` | `engagement-check-queue` | Weekly, Sunday 06:00 UTC | Recomputes each member's `last_active_at` from ledger/task activity |
 | `cycle-gen-maintenance` | `cycle-generation-queue` | Daily 03:00 UTC | Ensures recurring pools always have cycles generated 3 months ahead |
 | `notification-outbox-scan` | `notification-outbox-queue` | Every 5 minutes | Re-enqueues push/email deliveries stuck `pending`/`failed` for 5+ minutes |
+| `notification-retention` | `notification-outbox-queue` | Daily 03:30 UTC | Deletes old notifications; off unless `NOTIFICATION_RETENTION_DAYS` is set |
 
-There are seven scheduled jobs and nine queues in total. `data-export-queue` and `notification-queue` are consumed on-demand (triggered by user action) rather than on a schedule. An admin-only **Bull Board** dashboard (`/admin/queues`, IP-allowlisted + Basic Auth, only mounted if credentials are configured) makes every queue's live job count observable — not just described in a README, but running and inspectable.
+There are eight scheduled jobs and nine queues in total. `data-export-queue` and `notification-queue` are consumed on-demand (triggered by user action) rather than on a schedule. An admin-only **Bull Board** dashboard (`/admin/queues`, IP-allowlisted + Basic Auth, only mounted if credentials are configured) makes every queue's live job count observable — not just described in a README, but running and inspectable.
 
 ![The Bull Board dashboard showing all nine BullMQ queues with their live active, waiting, completed, and failed job counts](media/kith-bull-board-nine-queues-live.png)
 
@@ -408,6 +409,8 @@ Optional, feature-gating integrations — the app boots without these, but the c
 - `FIREBASE_SERVICE_ACCOUNT` — push notifications
 - `RESEND_API_KEY` — email notifications and data-export emails
 - `SENTRY_DSN` — error tracking
+- `TRUST_PROXY_HOPS` — number of reverse proxies in front of the API (default `1`, `0` if exposed directly); a wrong value lets per-IP rate limits be bypassed
+- `NOTIFICATION_RETENTION_DAYS` — deletes notifications older than this many days (30 or more); off when unset
 - `BULL_BOARD_USERNAME` / `BULL_BOARD_PASSWORD` — the `/admin/queues` dashboard, unmounted unless both are set
 
 See the [full environment variable reference](ARCHITECTURE.md#25-configuration--environment-variables) in ARCHITECTURE.md for the complete list, including defaults and every feature-gated toggle (`IDEMPOTENCY_ENABLED`, `FILE_VERIFICATION_ENABLED`, `ALLOWED_DEEPLINK_SCHEMES`, `ADMIN_IP_WHITELIST`, and more).

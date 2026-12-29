@@ -163,7 +163,13 @@ returns a different, non-standard validation error shape
 
 | Limiter | Scope | Limit | Applies to |
 |---|---|---|---|
-| `authLimiter` | per IP | 5 / minute | signup, login, refresh, forgot-password, resend-verification, google/callback, verify-email |
+| `authLimiter` | per IP | 5 / minute | signup, login, forgot-password, resend-verification, google/callback, verify-email |
+| `refreshLimiter` | per IP | 60 / minute | refresh, session |
+| `accountLimiter` | per email | 10 / 15 minutes | login |
+| `forgotPasswordAccountLimiter` | per email | 5 / 15 minutes | forgot-password |
+| `resendAccountLimiter` | per email | 5 / 15 minutes | resend-verification |
+| `changePasswordLimiter` | per user | 5 / 15 minutes | change-password |
+| `pushTestLimiter` | per user | 5 / minute | push-test |
 | `inviteLimiter` | per user | 10 / hour | invite acceptance (both current and legacy paths) |
 | `uploadLimiter` | per user | 20 / hour | every `.../upload-url` endpoint |
 | `publicLookupLimiter` | per IP | 30 / minute | invite preview, public container view |
@@ -216,6 +222,7 @@ account.
 | POST | `/auth/signup` | Public | Create an account (email + password) |
 | POST | `/auth/login` | Public | Log in |
 | POST | `/auth/refresh` | Cookie | Rotate access token via refresh cookie |
+| POST | `/auth/session` | Refresh token in body | Set the refresh cookie after an email-link or Google sign-in; rotates the token |
 | POST | `/auth/forgot-password` | Public | Send password-reset email |
 | POST | `/auth/resend-verification` | Public | Re-send the signup verification email |
 | GET | `/auth/google/url` | Public | Get Google OAuth redirect URL |
@@ -235,6 +242,7 @@ account.
 | DELETE | `/auth/contacts/{contactId}` | Auth | Delete a contact method |
 | POST | `/auth/push-token` | Auth | Register FCM push token (also releases it from any other account holding it) |
 | DELETE | `/auth/push-token` | Auth | Detach this device's token (`{ token }`); no-op unless it still matches. Leaves `push_enabled` unchanged |
+| POST | `/auth/push-test` | Auth | Send a test push to your device (optional `delay_seconds`, max 30). Always `200`; check `ok`, `stage`, `code` |
 | PATCH | `/auth/notification-preferences` | Auth | Toggle push/email digest |
 | POST | `/auth/data-export` | Auth | Request a GDPR data export (async, emailed) |
 
@@ -482,6 +490,7 @@ standing savings pot).
 | POST | `/containers/{id}/convert-to-recurring` | Admin | Convert an event into a recurring pool |
 | POST | `/containers/{id}/archive` | Admin | Archive |
 | POST | `/containers/{id}/generate-public-link` | Admin | Generate a public share link |
+| DELETE | `/containers/{id}/public-link` | Admin | Revoke the public share link |
 | GET | `/containers/{id}/summary` | Member | Financial summary + per-participant status |
 | GET | `/containers/{id}/cycles` | Admin | List cycles (recurring containers) |
 | POST | `/containers/{id}/cycles/{cycleId}/override` | Admin | Pause/skip/adjust a cycle |
@@ -596,6 +605,7 @@ This is where money movement is recorded.
 | POST | `/ledger/{id}/upload-proof` | Member* | Get upload URL for a proof file |
 | POST | `/ledger/{id}/confirm-proof` | Member* | Attach an uploaded proof |
 | POST | `/ledger/{id}/confirm` | Admin | Confirm a pending/proof_uploaded entry |
+| POST | `/ledger/{id}/reject` | Admin | Reject a pending/proof_uploaded entry (optional `reason`, max 300); it becomes `reversed`. Admins can't reject their own payment if there is another admin |
 | POST | `/ledger/{id}/add-correction` | Admin | Add a correction to a confirmed entry |
 | GET | `/ledger/{id}/proof-url` | Member* | Get a signed download URL for a proof |
 | DELETE | `/ledger/{id}/proof/{idx}` | Member* | Delete a proof file |

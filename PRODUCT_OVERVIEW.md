@@ -941,7 +941,7 @@ Nine BullMQ queues, each with a dedicated worker, backed by the shared Redis ins
 | Job | Schedule | What it does |
 |---|---|---|
 | **Reminder scan** | Daily, 07:00 UTC | Sends upcoming-payment reminders (due within 7 days), overdue reminders, admin overdue summaries per container, and cycle-closing-soon reminders (within 3 days, only to members with an outstanding balance) |
-| **Cycle lifecycle** | Daily, 00:01 UTC | Opens any `upcoming` cycle whose start date has arrived (notifying each participant of *their own* target amount for that cycle); closes any `open` cycle past its end date, optionally carrying forward unpaid balances onto the next cycle's target |
+| **Cycle lifecycle** | Hourly at :01 | Opens any `upcoming` cycle whose start date has arrived (notifying each participant of *their own* target amount for that cycle); closes any `open` cycle past its end date, optionally carrying forward unpaid balances onto the next cycle's target |
 | **Task overdue check** | Daily, 06:00 UTC | Flips pending tasks past due date to `overdue`, notifies the assignee and all admins |
 | **Invite cleanup** | Daily, 02:00 UTC | Deletes expired, never-used invite links |
 | **Engagement check** | Weekly, Sunday 06:00 UTC | Recomputes each non-proxy member's `last_active_at` from their most recent login, confirmed contribution, or completed task |
@@ -1168,7 +1168,7 @@ Kith is deliberately built so that almost nothing is an island — most features
 
 **Container completion → Timeline.** Completing an event makes it part of the family’s history: the Timeline reads completed (and later archived) events alongside milestones, so no duplicate manual entry is needed.
 
-**Container type/cadence → Cycle generation → Cycle lifecycle → Target carry-forward.** A recurring container's cadence setting determines how cycle-generation computes cycle boundaries; cycle-lifecycle's nightly open/close sweep is what actually makes those cycles "live" (accepting contributions) or "closed" (potentially carrying forward unpaid balances onto the next cycle's target) — three separate systems chained by one container-level setting.
+**Container type/cadence → Cycle generation → Cycle lifecycle → Target carry-forward.** A recurring container's cadence setting determines how cycle-generation computes cycle boundaries; cycle-lifecycle's hourly open/close sweep is what actually makes those cycles "live" (accepting contributions) or "closed" (potentially carrying forward unpaid balances onto the next cycle's target) — three separate systems chained by one container-level setting.
 
 **Ledger status transitions → Notifications → Dashboard → Member engagement scoring.** Every ledger status change (submitted, proof-uploaded, confirmed, disputed) ripples into at least one notification and is reflected on the dashboard's live aggregates; a confirmed entry's timestamp also feeds directly into that contributor's engagement score.
 
@@ -1188,7 +1188,7 @@ Kith is deliberately built so that almost nothing is an island — most features
 
 To make the automation layer concrete, here's what happens on a single ordinary day with zero user-initiated requests at all — purely the scheduled background system running:
 
-- **00:01 UTC — Cycle Lifecycle job runs.** Any recurring pool cycle starting today is opened, and every participant in it is notified of their specific target for the new cycle. Any cycle that ended yesterday is closed; if its container carries forward unpaid balances, new ledger entries are created for anyone still owing money, and a fresh cycle-generation job is queued to keep that container's horizon extended.
+- **Every hour at :01 — Cycle Lifecycle job runs** (each workspace rolls over at its own local midnight). Any recurring pool cycle starting today is opened, and every participant in it is notified of their specific target for the new cycle. Any cycle that ended yesterday is closed; if its container carries forward unpaid balances, new ledger entries are created for anyone still owing money, and a fresh cycle-generation job is queued to keep that container's horizon extended.
 - **02:00 UTC — Invite Cleanup job runs.** Any invite link that expired and was never used is deleted.
 - **03:00 UTC — Cycle Generation Maintenance job runs.** Every active recurring container gets its cycle horizon checked and extended if it's fallen under the 3-month-ahead target — this is the safety net that guarantees a pool container is never caught without upcoming cycles even if an earlier on-demand generation call silently failed.
 - **06:00 UTC — Task Overdue Check runs.** Any task still `pending` past its due date is flipped to `overdue`; the assignee and all admins of that workspace are notified.
