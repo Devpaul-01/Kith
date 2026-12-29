@@ -156,6 +156,7 @@ async function getSummary(req, res, next) {
       workspaceId, containerId,
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
+      timezone: req.workspace?.timezone,
     });
     success(res, result);
   } catch (err) { next(err); }

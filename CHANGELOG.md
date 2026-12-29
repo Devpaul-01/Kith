@@ -16,6 +16,9 @@ Payment reminders and the overdue-task check judged due dates by the UTC date.
 They now use each workspace's timezone, as cycle open and close already did.
 Both jobs still run once a day at the same UTC times.
 
+The pool and event summary uses the same rule: a participant shows as overdue
+from the day after the due date, no longer on the due date itself.
+
 ---
 
 ## Disputes audit remediation

@@ -20,6 +20,7 @@ const { resolveCurrency } = require('../utils/workspace-currency');
 const { sumCredits, sumSpend } = require('../utils/ledger-math');
 const { withCycleTotals } = require('./cycle_totals.service');
 const { selectAll } = require('../utils/select-all');
+const { todayInZone } = require('../utils/workspace-time');
 
 async function listContainers({ workspaceId, typeFilter, statusFilter, sortQuery, includeDeleted }) {
   let query = supabaseAdmin
@@ -433,7 +434,9 @@ async function restoreContainer({ workspaceId, containerId, actorCtx }) {
   return data;
 }
 
-async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
+async function getSummary({ workspaceId, containerId, isAdmin, callerId, timezone }) {
+  // Due dates are calendar dates: overdue starts the day AFTER, in the workspace's timezone.
+  const today = todayInZone(timezone);
   const { data: container, error: cErr } = await supabaseAdmin
     .from('containers')
     .select('id, name, status, budget_target, budget_currency, enable_money, recurrence_cadence')
@@ -501,7 +504,7 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     // paid 0.70 + 0.10 against a 0.80 target read as 'partial' instead of 'paid'.
     const pending       = sumCredits(entries.filter((le) => ['pending', 'proof_uploaded'].includes(le.status)));
 
-    let confirmed, target, dueSoon = false;
+    let confirmed, target, pastDue = false;
     if (isPool) {
       // Expected = per-cycle targets of every cycle that has started. A closed cycle's
       // shortfall was carried into the next cycle's target, so it is not counted twice.
@@ -510,12 +513,12 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
       // Paid = confirmed credits against those same cycles (plus any legacy entry that
       // carries no cycle). Payments recorded on upcoming/skipped cycles are not "due" yet.
       confirmed = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status) && (!le.cycle_id || dueCycleIds.has(le.cycle_id))));
-      dueSoon   = dueTargets.some((t) => t.due_date && new Date(t.due_date) < new Date());
+      pastDue   = dueTargets.some((t) => t.due_date && t.due_date < today);
       poolMath.set(p.id, { expected: target, confirmed });
     } else {
       confirmed = sumCredits(entries.filter((le) => PAID_STATUSES.includes(le.status)));
       target    = toMoney(currentTarget?.target_amount);
-      dueSoon   = Boolean(currentTarget?.due_date && new Date(currentTarget.due_date) < new Date());
+      pastDue   = Boolean(currentTarget?.due_date && currentTarget.due_date < today);
     }
     const outstanding   = Math.max(0, subtractMoney(target, confirmed));
 
@@ -523,7 +526,7 @@ async function getSummary({ workspaceId, containerId, isAdmin, callerId }) {
     if (target > 0) {
       if (confirmed >= target) status = 'paid';
       else if (confirmed > 0)  status = 'partial';
-      else if (dueSoon)        status = 'overdue';
+      else if (pastDue)        status = 'overdue';
       else status = 'pending';
     }
 

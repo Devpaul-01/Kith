@@ -677,6 +677,22 @@ describe('services/container.service', () => {
       mockSupabaseInstance.mockNextResponse({ data: ledgerEntries, error: null });
     }
 
+    describe('overdue follows the workspace date, not the UTC instant', () => {
+      afterEach(() => jest.useRealTimers());
+
+      // 2026-07-21T12:00Z is the 21st in Lagos and already the 22nd in Kiritimati (UTC+14).
+      it.each([
+        ['on the due date itself', '2026-07-21', 'Africa/Lagos', 'pending'],
+        ['the day after', '2026-07-20', 'Africa/Lagos', 'overdue'],
+        ['once the local date has moved on', '2026-07-21', 'Pacific/Kiritimati', 'overdue'],
+      ])('%s', async (_label, due_date, timezone, expected) => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-07-21T12:00:00Z'));
+        mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date }, []);
+        const result = await containerService.getSummary({ workspaceId: WORKSPACE_ID, containerId: CONTAINER_ID, isAdmin: true, callerId: 'admin-1', timezone });
+        expect(result.participants[0].status).toBe(expected);
+      });
+    });
+
     it('expenses are spend, not money paid in: collected/spent/balance are kept apart (BUG-004)', async () => {
       mockParticipantScenario({ target_amount: 100, target_currency: 'USD', due_date: null }, [
         { contributor_id: 'member-1', base_amount: 100, status: 'confirmed', entry_type: 'contribution' },
