@@ -1,13 +1,15 @@
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowUp, Mic, Square, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { AGENT_LIMITS, allowanceMessage, formatResetTime, formatWait } from '@/constants/agent';
 import { useAgentUsage } from '@/hooks/useAgentUsage';
 import { useCountdown } from '@/hooks/useCountdown';
+import { MAX_RECORDING_SECONDS, useVoiceInput, voiceSupported } from '@/hooks/useVoiceInput';
 import { conversationKey, useAgentTurnStore } from '@/store/agentTurnStore';
 import { cn } from '@/utils/cn';
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const MAX_LINES = 8;
 const USAGE_WARN_PCT = 80;
 const media = (query: string) => window.matchMedia?.(query).matches ?? false;
@@ -24,6 +26,7 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
   const wait = useCountdown(cooldown?.until);
   const field = useRef<HTMLTextAreaElement>(null);
   const usage = useAgentUsage(workspaceId);
+  const voice = useVoiceInput(workspaceId, key);
 
   const liveHere = live !== null && conversationKey(live.requestedConversationId) === key;
   const liveElsewhere = live !== null && !liveHere;
@@ -106,6 +109,22 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
           placeholder="Ask about your workspace" data-testid="assistant-input"
           onChange={(event) => useAgentTurnStore.getState().setDraft(key, event.target.value)} onKeyDown={onKeyDown}
           className="max-h-[220px] min-h-[44px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base leading-6 text-text-primary placeholder:text-slate-500 focus:outline-none lg:min-h-[40px] lg:py-2 lg:text-[15px] lg:leading-6" />
+        {voice.state === 'recording' && (
+          <button type="button" aria-label="Discard recording" onClick={voice.cancel}
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] text-text-secondary hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:h-10 lg:w-10">
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
+        {voiceSupported() && (
+          <button type="button" data-testid="assistant-voice"
+            aria-label={voice.state === 'recording' ? 'Stop recording and transcribe' : 'Record a message'}
+            disabled={voice.state === 'starting' || voice.state === 'transcribing'}
+            onClick={() => (voice.state === 'recording' ? voice.stop() : void voice.start())}
+            className={cn('flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:h-10 lg:w-10 disabled:cursor-wait disabled:opacity-50',
+              voice.state === 'recording' ? 'bg-red-600 text-white hover:bg-red-700' : 'text-text-secondary hover:bg-slate-100')}>
+            {voice.state === 'recording' ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+          </button>
+        )}
         {liveHere ? (
           <button type="button" aria-label="Stop reply" onClick={() => useAgentTurnStore.getState().stop()}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] bg-primary text-white transition-colors hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 lg:h-10 lg:w-10">
@@ -118,6 +137,13 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
           </button>
         )}
       </form>
+      {voice.state !== 'idle' && voice.state !== 'starting' && (
+        <p role="status" className="px-2 pt-1 text-xs tabular-nums text-text-secondary">
+          {voice.state === 'recording'
+            ? `Recording ${clock(voice.seconds)} of ${clock(MAX_RECORDING_SECONDS)}. Tap stop to transcribe.`
+            : 'Transcribing…'}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3 px-2 pt-1 text-xs text-text-secondary empty:hidden sm:min-h-[20px]">
         <p className="hidden truncate sm:[@media(pointer:fine)]:block">
           {liveHere ? 'Esc stops the reply' : 'Enter to send, Shift + Enter for a new line'}

@@ -7,6 +7,10 @@ import type {
 const base = (workspaceId: string) => `/v1/workspaces/${workspaceId}/agent`;
 
 export const agentService = {
+  transcribe: (w: string, audio: Blob) =>
+    api.post(`${base(w)}/transcribe`, audio, { headers: { 'Content-Type': audio.type }, timeout: 45_000 })
+      .then((r) => r.data as { text: string }),
+
   listConversations: (w: string, cursor?: string, signal?: AbortSignal) =>
     api
       .get(`${base(w)}/conversations`, { params: { limit: AGENT_LIMITS.listPageSize, cursor }, signal })
