@@ -4,7 +4,7 @@ This changelog summarizes the notable engineering work behind the Kith
 backend, organized by category rather than by release, since the project
 does not follow a dated release cadence.
 
-> **About migration files named below:** 002–008 have since been folded into
+> **About migration files named below:** 002–009 have since been folded into
 > `migrations/001_schema.sql` and removed. A new database needs only that file.
 > For an older database, recover them from git history.
 
@@ -14,9 +14,8 @@ does not follow a dated release cadence.
 
 Fixes the twelve findings of the Disputes feature audit.
 
-- **Action needed:** apply `migrations/009_disputes_remediation.sql`.
-  Until then a temporary fallback keeps notes working, but concurrent
-  notes, stored outcomes and locked records need the migration.
+- **Older databases:** this needs the changes from
+  `migrations/009_disputes_remediation.sql`, now part of `001_schema.sql`.
 - Members can open the disputes they raised (from the notification or
   the ledger row); the workspace-wide list stays admin-only.
 - Notes are appended atomically, attributed and timestamped; resolved
