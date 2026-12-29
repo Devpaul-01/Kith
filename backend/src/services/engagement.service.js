@@ -7,6 +7,7 @@
 // exactly 2 queries, regardless of member count, and returns lookup Maps
 // keyed by member id.
 
+const { todayInZone } = require('../utils/workspace-time');
 const { supabaseAdmin } = require('../config/supabase');
 const { PAID_STATUSES } = require('../constants/ledger-status');
 const { selectAll } = require('../utils/select-all');
@@ -50,7 +51,7 @@ async function fetchEngagementData(memberIds) {
  * endpoint. `members` entries must include at least { id, display_name,
  * last_active_at }.
  */
-async function computeEngagement(members) {
+async function computeEngagement(members, { timezone } = {}) {
   const memberIds = members.map((m) => m.id);
   const { ledgerByMember, tasksByMember } = await fetchEngagementData(memberIds);
   const now = new Date();
@@ -83,7 +84,7 @@ async function computeEngagement(members) {
     return {
       member_id:                     m.id,
       display_name:                  m.display_name,
-      last_activity:                 lastActivity ? lastActivity.toISOString().split('T')[0] : null,
+      last_activity:                 lastActivity ? todayInZone(timezone, lastActivity) : null,
       confirmed_contributions_count: confirmedLedger.length,
       pending_contributions_count:   pendingLedger.length,
       overdue_count:                 0,

@@ -20,6 +20,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Users,UsersRound, MoreVertical } from 'lucide-react';
 import showToast from '@/lib/toast';
 import type { Participant, WorkspaceMember } from '@/types/models';
+import { formatDate } from '@/utils/date';
 
 export default function ContainerParticipantsPage() {
   const { id } = useParams<{ id: string }>();
@@ -157,7 +158,7 @@ export default function ContainerParticipantsPage() {
                 {p.target_amount && (
                   <p className="text-xs text-text-secondary mt-0.5">
                     Target: <CurrencyAmount amount={p.target_amount} currency={p.target_currency || 'USD'} />
-                    {p.due_date && ` · Due ${new Date(p.due_date).toLocaleDateString()}`}
+                    {p.due_date && ` · Due ${formatDate(p.due_date)}`}
                   </p>
                 )}
               </div>

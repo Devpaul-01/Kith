@@ -66,3 +66,12 @@ describe('<ContainerParticipantsPage /> removal', () => {
     });
   });
 });
+
+describe('<ContainerParticipantsPage /> due date', () => {
+  it('shows a date-only due date as that day west of UTC', async () => {
+    const { participantService } = await import('@/services/participant.service');
+    vi.mocked(participantService.list).mockResolvedValueOnce({ participants: [{ id: 'p1', display_name: 'Ada Obi', money_enabled: true, role: null, target_amount: 5, due_date: '2026-07-21' }] } as never);
+    setup();
+    expect(await screen.findByText(/Due Jul 21, 2026/)).toBeInTheDocument();
+  });
+});

@@ -40,6 +40,11 @@ function addDays(dateStr, days) {
   return fromDate(d);
 }
 
+/** Whole calendar days from `fromStr` to `toStr`; negative when `toStr` is earlier. */
+function daysBetween(fromStr, toStr) {
+  return Math.round((toDate(toStr) - toDate(fromStr)) / 86400000);
+}
+
 /** Calendar month arithmetic with the same overflow behaviour as Date#setUTCMonth. */
 function addMonths(dateStr, months) {
   const d = toDate(dateStr);
@@ -80,4 +85,4 @@ async function getWorkspaceTimezone(workspaceId) {
   return isValidTimeZone(data?.timezone) ? data.timezone : DEFAULT_TIMEZONE;
 }
 
-module.exports = { DEFAULT_TIMEZONE, isValidTimeZone, todayInZone, addDays, addMonths, addMonthsAnchored, addYears, getWorkspaceTimezone };
+module.exports = { DEFAULT_TIMEZONE, isValidTimeZone, todayInZone, addDays, daysBetween, addMonths, addMonthsAnchored, addYears, getWorkspaceTimezone };

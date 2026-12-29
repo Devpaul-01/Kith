@@ -93,6 +93,24 @@ describe('services/dashboard.service', () => {
   });
 
   describe('getDashboardData', () => {
+    describe('days_until is counted from the workspace\'s date', () => {
+      afterEach(() => jest.useRealTimers());
+
+      // 2026-07-20T23:30Z: still the 20th in UTC, already the 21st in Lagos.
+      it.each([['Africa/Lagos', 0], ['UTC', 1]])('in %s', async (timezone, days) => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-07-20T23:30:00Z'));
+        queueDashboardResponses({
+          events: { data: [{ id: 'c1', name: 'Party', event_date: '2026-07-21' }], error: null },
+          targets: { data: [{ container_id: 'c1', container_participant_id: 'p1', target_amount: 5, target_currency: 'USD', due_date: '2026-07-21' }], error: null },
+        });
+
+        const result = await dashboardService.getDashboardData({ workspaceId: WORKSPACE_ID, isAdmin: true, memberId: 'm1', timezone });
+
+        expect(result.active_events[0].days_until).toBe(days);
+        expect(result.upcoming_deadlines[0].days_until).toBe(days);
+      });
+    });
+
     it('cache hit: uses the cached shared payload, still fetches unread count fresh', async () => {
       dashboardCache.getCachedDashboard.mockResolvedValueOnce({
         workspace_summary: { member_count: 5 }, active_events: [], recurring_pools: [],

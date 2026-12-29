@@ -9,6 +9,11 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+// Run west of UTC on every machine: a date-only value parsed as UTC midnight then
+// shows the day before, so tests catch that instead of passing on a UTC server.
+// Set here because a test file cannot change the timezone of its worker.
+process.env.TZ = 'America/Los_Angeles';
+
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },

@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 // utils/date.test.ts
 //
 // formatDate/timeAgo are used throughout the ledger and task UIs and
@@ -85,21 +86,21 @@ describe('timeAgo', () => {
 
 describe('daysUntil', () => {
   it('returns 0 for today (same calendar day, time-of-day ignored)', () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = format(new Date(), 'yyyy-MM-dd');
     expect(daysUntil(today)).toBe(0);
   });
 
   it('returns a positive count for a future date', () => {
     const future = new Date();
     future.setDate(future.getDate() + 10);
-    const futureStr = future.toISOString().split('T')[0];
+    const futureStr = format(future, 'yyyy-MM-dd');
     expect(daysUntil(futureStr)).toBe(10);
   });
 
   it('returns a negative count for a past date (overdue)', () => {
     const past = new Date();
     past.setDate(past.getDate() - 3);
-    const pastStr = past.toISOString().split('T')[0];
+    const pastStr = format(past, 'yyyy-MM-dd');
     expect(daysUntil(pastStr)).toBe(-3);
   });
 });

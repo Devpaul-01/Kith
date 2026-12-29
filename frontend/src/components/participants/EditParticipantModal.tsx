@@ -8,6 +8,7 @@ import showToast from '@/lib/toast';
 import type { Participant } from '@/types/models';
 import { X } from 'lucide-react';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { formatDate } from '@/utils/date';
 
 interface Props {
   open: boolean;
@@ -202,7 +203,7 @@ export function EditParticipantModal({
                 {participant.target_amount && !targetChanged && (
                   <p className="text-xs text-text-secondary">
                     Current: {participant.target_amount} {baseCurrency}
-                    {participant.due_date && ` · Due ${new Date(participant.due_date).toLocaleDateString()}`}
+                    {participant.due_date && ` · Due ${formatDate(participant.due_date)}`}
                   </p>
                 )}
                 <div className="flex gap-2">

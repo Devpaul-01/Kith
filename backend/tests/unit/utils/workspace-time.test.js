@@ -1,4 +1,4 @@
-const { isValidTimeZone, todayInZone, addDays, addMonths, addYears } = require('../../../src/utils/workspace-time');
+const { isValidTimeZone, todayInZone, addDays, daysBetween, addMonths, addYears } = require('../../../src/utils/workspace-time');
 
 describe('utils/workspace-time', () => {
   it('validates IANA timezones', () => {
@@ -15,6 +15,13 @@ describe('utils/workspace-time', () => {
     expect(todayInZone('Africa/Lagos', now)).toBe('2026-02-01');
     expect(todayInZone('America/Los_Angeles', now)).toBe('2026-01-31');
     expect(todayInZone('Pacific/Auckland', now)).toBe('2026-02-01');
+  });
+
+  it('daysBetween counts whole calendar days, across month ends and DST changes', () => {
+    expect(daysBetween('2026-07-21', '2026-07-21')).toBe(0);
+    expect(daysBetween('2026-02-28', '2026-03-01')).toBe(1);
+    expect(daysBetween('2026-03-07', '2026-03-09')).toBe(2);
+    expect(daysBetween('2026-07-21', '2026-07-18')).toBe(-3);
   });
 
   it('todayInZone falls back to UTC for a bad timezone', () => {

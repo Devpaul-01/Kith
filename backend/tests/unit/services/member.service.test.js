@@ -457,6 +457,19 @@ describe('services/member.service', () => {
     });
   });
 
+  describe('getContributionSummary — last contribution date', () => {
+    it('is the workspace\'s calendar date of the confirmation, not the UTC date', async () => {
+      mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null });
+      // 23:30 UTC on the 1st is already the 2nd in Lagos.
+      mockSupabaseInstance.mockNextResponse({ data: [{ container_id: 'c1', base_amount: 1, status: 'confirmed', confirmed_at: '2026-07-01T23:30:00+00:00' }], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      const result = await memberService.getContributionSummary({ workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, timezone: 'Africa/Lagos' });
+
+      expect(result.last_contribution_date).toBe('2026-07-02');
+    });
+  });
+
   describe('getContributionSummary — exact cents', () => {
     it('REGRESSION (float drift): totals and per-container status use exact cents', async () => {
       mockSupabaseInstance.mockNextResponse({ data: { id: MEMBER_ID }, error: null }); // member-in-workspace lookup
@@ -510,7 +523,7 @@ describe('services/member.service', () => {
 
       const proxyEqCall = mockSupabaseInstance.getCalls().find((c) => c.method === 'eq' && c.args[0] === 'is_proxy');
       expect(proxyEqCall.args[1]).toBe(false);
-      expect(engagement.computeEngagement).toHaveBeenCalledWith([{ id: 'm1', display_name: 'Bob', last_active_at: null }]);
+      expect(engagement.computeEngagement).toHaveBeenCalledWith([{ id: 'm1', display_name: 'Bob', last_active_at: null }], { timezone: undefined });
       expect(result).toEqual([{ member_id: 'm1', engagement_level: 'active' }]);
     });
   });

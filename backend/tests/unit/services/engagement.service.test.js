@@ -41,6 +41,21 @@ describe('services/engagement.service', () => {
     });
   });
 
+  describe('computeEngagement — last_activity date', () => {
+    it.each([
+      ['Africa/Lagos', '2026-07-11'],
+      ['America/New_York', '2026-07-10'],
+      [undefined, '2026-07-10'],
+    ])('is the calendar date in %s', async (timezone, expected) => {
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+      mockSupabaseInstance.mockNextResponse({ data: [], error: null });
+
+      const [result] = await computeEngagement([{ id: 'm1', display_name: 'Bob', last_active_at: '2026-07-10T23:30:00Z' }], { timezone });
+
+      expect(result.last_activity).toBe(expected);
+    });
+  });
+
   describe('computeEngagement', () => {
     beforeEach(() => {
       jest.useFakeTimers();

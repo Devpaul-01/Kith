@@ -84,7 +84,7 @@ async function getProfileHistory(req, res, next) {
 async function getContributionSummary(req, res, next) {
   try {
     const { workspaceId, memberId } = req.params;
-    const result = await memberService.getContributionSummary({ workspaceId, memberId });
+    const result = await memberService.getContributionSummary({ workspaceId, memberId, timezone: req.workspace?.timezone });
     success(res, result);
   } catch (err) { next(err); }
 }
@@ -92,7 +92,7 @@ async function getContributionSummary(req, res, next) {
 async function getMemberEngagement(req, res, next) {
   try {
     const { workspaceId } = req.params;
-    const members = await memberService.getMemberEngagement({ workspaceId });
+    const members = await memberService.getMemberEngagement({ workspaceId, timezone: req.workspace?.timezone });
     success(res, { members });
   } catch (err) { next(err); }
 }

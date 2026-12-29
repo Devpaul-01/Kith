@@ -19,6 +19,13 @@ Both jobs still run once a day at the same UTC times.
 The pool and event summary uses the same rule: a participant shows as overdue
 from the day after the due date, no longer on the due date itself.
 
+Also now on the calendar date rather than the UTC instant:
+
+- "Days until" for events and payment deadlines on the dashboard.
+- A member's last contribution and last activity dates.
+- Due dates and cycle ranges on the participant screens, which showed the day
+  before for anyone west of UTC.
+
 ---
 
 ## Disputes audit remediation

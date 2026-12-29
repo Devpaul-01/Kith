@@ -9,6 +9,7 @@ import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import showToast from '@/lib/toast';
 import type { Participant, CycleTargetEntry } from '@/types/models';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
+import { formatDate } from '@/utils/date';
 
 interface Props {
   open: boolean;
@@ -151,8 +152,8 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
                           Cycle {entry.cycle.cycle_number}
                         </p>
                         <p className="text-xs text-text-secondary">
-                          {new Date(entry.cycle.cycle_start).toLocaleDateString()} –{' '}
-                          {new Date(entry.cycle.cycle_end).toLocaleDateString()}
+                          {formatDate(entry.cycle.cycle_start)} –{' '}
+                          {formatDate(entry.cycle.cycle_end)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

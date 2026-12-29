@@ -4,6 +4,7 @@
 // auth-relevant-field cache invalidation, and the batched profile-audit
 // insert.
 
+const { todayInZone } = require('../utils/workspace-time');
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ForbiddenError, ConflictError } = require('../utils/errors');
 const audit = require('./audit.service');
@@ -407,7 +408,7 @@ async function getProfileHistory({ workspaceId, memberId }) {
   }));
 }
 
-async function getContributionSummary({ workspaceId, memberId }) {
+async function getContributionSummary({ workspaceId, memberId, timezone }) {
   await findMember({ workspaceId, memberId, select: 'id' });
 
   // Paged: PostgREST cuts a response off at 1,000 rows without saying so.
@@ -420,7 +421,9 @@ async function getContributionSummary({ workspaceId, memberId }) {
 
   const confirmed       = (ledger || []).filter((le) => PAID_STATUSES.includes(le.status));
   const containerIds    = [...new Set((ledger || []).map((le) => le.container_id))];
-  const lastContribDate = confirmed.length ? confirmed.map((le) => le.confirmed_at).sort().pop()?.split('T')[0] : null;
+  // The day the latest payment was confirmed, as the workspace's calendar shows it.
+  const lastConfirmedAt = confirmed.map((le) => le.confirmed_at).filter(Boolean).sort().pop();
+  const lastContribDate = lastConfirmedAt ? todayInZone(timezone, new Date(lastConfirmedAt)) : null;
 
   // !inner: without it the workspace filter only blanks the embedded container
   // and still returns the participation row (and its target) to the caller.
@@ -450,7 +453,7 @@ async function getContributionSummary({ workspaceId, memberId }) {
 // Delegates to services/engagement.service.js so this endpoint and
 // background.workers.js's engagement-check worker share one batched
 // (2-query, not O(2N)) implementation.
-async function getMemberEngagement({ workspaceId }) {
+async function getMemberEngagement({ workspaceId, timezone }) {
   const { data: members, error } = await supabaseAdmin
     .from('workspace_members')
     .select('id, display_name, last_active_at')
@@ -460,7 +463,7 @@ async function getMemberEngagement({ workspaceId }) {
 
   if (error) throw new Error(error.message);
 
-  return computeEngagement(members || []);
+  return computeEngagement(members || [], { timezone });
 }
 
 module.exports = {

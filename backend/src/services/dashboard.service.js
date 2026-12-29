@@ -24,7 +24,7 @@ const {
   getCachedDashboard, setCachedDashboard,
   getCachedOverdueSummary, setCachedOverdueSummary,
 } = require('./dashboard-cache.service');
-const { todayInZone, addDays } = require('../utils/workspace-time');
+const { todayInZone, addDays, daysBetween } = require('../utils/workspace-time');
 
 async function getUnreadNotificationCount(memberId) {
   if (!memberId) return 0;
@@ -195,7 +195,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
     const confirmedEntries   = (c.ledger_entries || []).filter((le) => PAID_STATUSES.includes(le.status));
     const totalConfirmedBase = sumCredits(confirmedEntries);
     const participantCount   = (c.container_participants || []).length;
-    const daysUntil          = c.event_date ? Math.ceil((new Date(c.event_date) - new Date()) / 86400000) : null;
+    const daysUntil          = c.event_date ? daysBetween(todayStr, c.event_date) : null;
     const progressPct        = c.budget_target && totalConfirmedBase ? Math.round((totalConfirmedBase / c.budget_target) * 100) : null;
     return {
       id: c.id,
@@ -228,7 +228,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
         title:          `${t.target_amount} ${t.target_currency}`,
         container_name: containerNamesMap[t.container_id] || null,
         due_date:       t.due_date,
-        days_until:     t.due_date ? Math.ceil((new Date(t.due_date) - new Date()) / 86400000) : null,
+        days_until:     t.due_date ? daysBetween(todayStr, t.due_date) : null,
       };
     });
 

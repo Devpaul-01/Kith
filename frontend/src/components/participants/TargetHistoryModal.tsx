@@ -5,6 +5,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import type { Participant, ContributorTarget } from '@/types/models';
 import { X, CheckCircle } from 'lucide-react';
+import { formatDate } from '@/utils/date';
 
 interface Props {
   open: boolean;
@@ -76,7 +77,7 @@ export function TargetHistoryModal({ open, onClose, participant, workspaceId, co
                     </div>
                     {t.due_date && (
                       <p className="text-xs text-text-secondary">
-                        Due {new Date(t.due_date).toLocaleDateString()}
+                        Due {formatDate(t.due_date)}
                       </p>
                     )}
                     <p className="text-xs text-text-secondary">
