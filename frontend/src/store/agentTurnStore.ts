@@ -33,6 +33,8 @@ interface SendInput {
   conversationId: string | null;
   message: string;
   selection?: TurnSelection;
+  /** The message did not come from the composer, so leave what is typed there. */
+  keepDraft?: boolean;
 }
 
 interface AgentTurnState {
@@ -322,12 +324,12 @@ export const useAgentTurnStore = create<AgentTurnState>()((set, get) => {
   return {
     ...initial,
 
-    async send({ workspaceId, conversationId, message, selection }) {
+    async send({ workspaceId, conversationId, message, selection, keepDraft }) {
       const text = message.trim();
       if (get().live || !text || text.length > AGENT_LIMITS.messageChars) return;
       const draftKey = conversationKey(conversationId);
-      // A tapped candidate leaves whatever is typed in the composer alone.
-      if (!selection) get().setDraft(draftKey, '');
+      // A tapped candidate, or an earlier message sent again, leaves the composer alone.
+      if (!selection && !keepDraft) get().setDraft(draftKey, '');
       await run({
         clientTurnId: crypto.randomUUID(), workspaceId, requestedConversationId: conversationId,
         conversationId, turnId: null, message: text, selection,

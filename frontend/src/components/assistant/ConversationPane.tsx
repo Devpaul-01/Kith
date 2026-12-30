@@ -99,7 +99,7 @@ export function ConversationPane({ conversationId, onOpenHistory, onNewChat }: {
       {!loading && !failed && !empty && (
         <MessageList key={key} workspaceId={workspaceId} conversationId={conversationId} rows={rows}
           hasOlder={Boolean(conversationId && query.hasNextPage)} loadingOlder={query.isFetchingNextPage}
-          onLoadOlder={() => void query.fetchNextPage()} busy={busy}
+          onLoadOlder={() => void query.fetchNextPage()} busy={busy} full={full}
           onReload={() => { useAgentTurnStore.getState().discard(key); void query.refetch(); }} />
       )}
       <LiveAnnouncer conversationKey={key} />

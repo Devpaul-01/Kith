@@ -2,6 +2,7 @@ import { format, isToday, isYesterday } from 'date-fns';
 import { Fragment, useEffect } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SELECTION_MESSAGE } from '@/constants/agent';
+import { useCountdown } from '@/hooks/useCountdown';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
 import { draftInComposer } from '@/lib/composerDraft';
 import { conversationKey, useAgentTurnStore } from '@/store/agentTurnStore';
@@ -30,15 +31,16 @@ function DaySeparator({ date }: { date: Date }) {
   );
 }
 
-export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadingOlder, onLoadOlder, busy, onReload }: {
+export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadingOlder, onLoadOlder, busy, onReload, full = false }: {
   workspaceId: string; conversationId: string | null; rows: DisplayMessage[];
-  hasOlder: boolean; loadingOlder: boolean; onLoadOlder: () => void; busy: boolean; onReload: () => void;
+  hasOlder: boolean; loadingOlder: boolean; onLoadOlder: () => void; busy: boolean; onReload: () => void; full?: boolean;
 }) {
   const key = conversationKey(conversationId);
   const live = useAgentTurnStore((s) => (s.live && conversationKey(s.live.requestedConversationId) === key ? s.live : null));
   const streaming = useAgentTurnStore((s) => s.live !== null);
   const problem = useAgentTurnStore((s) => s.problems[key]);
   const stepHistory = useAgentTurnStore((s) => s.stepHistory);
+  const wait = useCountdown(useAgentTurnStore((s) => s.cooldown?.until));
   const local: LocalTurn | null = unsavedTurn(rows, live ?? problem);
 
   // The saved reply arrived (an interrupted turn had in fact committed).
@@ -70,6 +72,8 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
 
   // Sending again could make a second card for an action, so turns that made one only offer Edit.
   const madeCard = new Set(rows.filter((row) => row.proposal).map((row) => row.turn_id));
+  // The same limits the composer applies.
+  const canSend = !streaming && !busy && !full && wait === 0;
 
   let day = '';
   const separator = (date: Date) => {
@@ -103,8 +107,8 @@ export function MessageList({ workspaceId, conversationId, rows, hasOlder, loadi
                   {(describedBy) => (
                     <UserMessage text={message.text} selection={message.selection} describedBy={describedBy}
                       onEdit={() => draftInComposer(key, message.text)}
-                      onRetry={streaming || busy || madeCard.has(message.turn_id) ? undefined
-                        : () => void useAgentTurnStore.getState().send({ workspaceId, conversationId, message: message.text })} />
+                      onRetry={!canSend || madeCard.has(message.turn_id) ? undefined
+                        : () => void useAgentTurnStore.getState().send({ workspaceId, conversationId, message: message.text, keepDraft: true })} />
                   )}
                 </MessageTime>
               ) : (
