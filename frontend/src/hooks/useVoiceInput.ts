@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { draftInComposer } from '@/lib/composerDraft';
 import showToast from '@/lib/toast';
 import { agentService } from '@/services/agent.service';
+import { NEW_CONVERSATION, useAgentTurnStore } from '@/store/agentTurnStore';
 import { parseApiError } from '@/utils/errors';
 
 export const MAX_RECORDING_SECONDS = 90;
@@ -17,6 +18,9 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
   const recorder = useRef<MediaRecorder | null>(null);
   // Bumped to abandon whatever is in progress.
   const attempt = useRef(0);
+  // Where the transcript goes, and the last finished reply when recording began.
+  const current = useRef({ workspaceId, draftKey });
+  const since = useRef(0);
 
   const release = (active: MediaRecorder | null) => active?.stream.getTracks().forEach((track) => track.stop());
 
@@ -34,6 +38,7 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
   const start = async () => {
     if (state !== 'idle') return;
     const own = ++attempt.current;
+    since.current = useAgentTurnStore.getState().settled?.sequence ?? 0;
     setState('starting');
     let stream: MediaStream;
     try {
@@ -47,8 +52,20 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
     if (own !== attempt.current) { stream.getTracks().forEach((track) => track.stop()); return; }
 
     const chunks: Blob[] = [];
-    // A low bitrate is plenty for speech and keeps the upload small.
-    const active = new MediaRecorder(stream, { audioBitsPerSecond: 32_000 });
+    const unsupported = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      recorder.current = null;
+      setState('idle');
+      showToast.error("This browser couldn't record audio.");
+    };
+    let active: MediaRecorder;
+    try {
+      // A low bitrate is plenty for speech and keeps the upload small.
+      active = new MediaRecorder(stream, { audioBitsPerSecond: 32_000 });
+    } catch {
+      unsupported();
+      return;
+    }
     active.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
     active.onstop = async () => {
       release(active);
@@ -59,7 +76,7 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
       try {
         const { text } = await agentService.transcribe(workspaceId, audio);
         if (own !== attempt.current) return;
-        if (text) draftInComposer(draftKey, text);
+        if (text) draftInComposer(current.current.draftKey, text);
         else showToast.error("No speech was heard. Try again.");
       } catch (error) {
         if (own !== attempt.current) return;
@@ -69,7 +86,12 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
       setState('idle');
     };
     recorder.current = active;
-    active.start();
+    try {
+      active.start();
+    } catch {
+      unsupported();
+      return;
+    }
     setSeconds(0);
     setState('recording');
   };
@@ -81,8 +103,19 @@ export function useVoiceInput(workspaceId: string, draftKey: string) {
   }, [state]);
   useEffect(() => { if (seconds >= MAX_RECORDING_SECONDS) stop(); }, [seconds]);
 
-  // Leaving the conversation drops the recording and turns the microphone off.
-  useEffect(() => cancel, [workspaceId, draftKey]);
+  // Leaving the conversation drops the recording and turns the microphone off. A new chat
+  // getting its address once its first reply is saved is not leaving it.
+  useEffect(() => {
+    const was = current.current;
+    current.current = { workspaceId, draftKey };
+    if (was.workspaceId === workspaceId && was.draftKey === draftKey) return;
+    const { settled } = useAgentTurnStore.getState();
+    const named = was.workspaceId === workspaceId && was.draftKey === NEW_CONVERSATION
+      && settled?.requestedConversationId === null && settled.conversationId === draftKey
+      && settled.sequence !== since.current;
+    if (!named) cancel();
+  }, [workspaceId, draftKey]);
+  useEffect(() => cancel, []);
 
   return { state, seconds, start, stop, cancel };
 }

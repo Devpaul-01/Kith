@@ -27,6 +27,8 @@ export function Composer({ workspaceId, conversationId, busy, full, loading, liv
   const field = useRef<HTMLTextAreaElement>(null);
   const usage = useAgentUsage(workspaceId);
   const voice = useVoiceInput(workspaceId, key);
+  // A full conversation has no composer, so the microphone must not stay on behind it.
+  useEffect(() => { if (full) voice.cancel(); }, [full]);
 
   const liveHere = live !== null && conversationKey(live.requestedConversationId) === key;
   const liveElsewhere = live !== null && !liveHere;
