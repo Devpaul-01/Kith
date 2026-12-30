@@ -16,10 +16,17 @@ describe('agent failure log', () => {
     const { message } = build(new Error('Key (email)=(ada@example.com) "Wedding fund" Bearer abc.def 08031234567'));
     for (const secret of ['ada@', 'Wedding', 'abc.def', '08031234567']) expect(message).not.toContain(secret);
   });
+  it('removes a quoted value however long it is', () => {
+    const { message } = build(new Error(`invalid input syntax for type uuid: "Wedding fund ${'x'.repeat(300)}"`));
+    expect(message).not.toContain('Wedding');
+  });
   it.each([
     new AppError('bad', 400, 'VALIDATION_FAILED'), new AppError('no', 403, 'FORBIDDEN'),
     new AppError('limit', 429, 'AGENT_BUDGET_EXHAUSTED'), new AppError('stop', 499, 'AGENT_REQUEST_CANCELLED'),
     Object.assign(new Error('x'), { name: 'ZodError' }),
+    // Answering a card too late, twice or out of order is the person, not a fault.
+    new AppError('late', 410, 'AGENT_PROPOSAL_EXPIRED'), new AppError('done', 409, 'AGENT_PROPOSAL_DECIDED'),
+    new AppError('order', 409, 'AGENT_PROPOSAL_CONFIRMATION_REQUIRED'),
   ])('skips expected refusals', (err) => { expect(build(err)).toBeNull(); });
   it('never throws, even when it cannot write', async () => {
     await expect(recordAgentFailure({ source: 'chat', err: new Error('x'), req })).resolves.toBeUndefined();

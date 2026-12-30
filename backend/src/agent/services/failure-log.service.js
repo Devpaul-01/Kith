@@ -13,6 +13,7 @@ const IGNORED_STATUS = new Set([400, 401, 403, 404, 429]);
 const IGNORED_CODES = new Set([
   'AGENT_REQUEST_CANCELLED', 'AGENT_CONVERSATION_BUSY', 'AGENT_CONVERSATION_FULL', 'AGENT_PROPOSAL_BUSY',
   'AGENT_BUDGET_EXHAUSTED', 'AGENT_BUDGET_MEMBER_EXHAUSTED', 'AGENT_BUDGET_CAPACITY',
+  'AGENT_PROPOSAL_EXPIRED', 'AGENT_PROPOSAL_DECIDED', 'AGENT_PROPOSAL_CONFIRMATION_REQUIRED',
 ]);
 
 // Library and database messages can quote stored values.
@@ -21,7 +22,7 @@ const redact = (text) => String(text ?? '')
   .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, '$1 [secret]')
   .replace(/\b(AIza|sk-|eyJ)[\w.-]{12,}/g, '[secret]')
   .replace(/=\([^)]*\)/g, '=([value])')
-  .replace(/"[^"]{0,200}"/g, '"[value]"')
+  .replace(/"[^"]*"/g, '"[value]"')
   .replace(/\+?\d[\d\s-]{7,}\d/g, '[number]')
   .slice(0, MAX_TEXT);
 
