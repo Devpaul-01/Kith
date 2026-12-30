@@ -4,14 +4,17 @@
 // Load it into the backend with:
 //   NODE_OPTIONS="--require <repo>/frontend/e2e/support/scripted-model.cjs"
 //
-// Only requests to Gemini's chat endpoint are answered here, from fixed rules on
-// the conversation. It chooses tools; every tool then runs for real. It says
-// nothing about how the live model behaves.
+// Only requests to Gemini are answered here: chat from fixed rules on the
+// conversation, and transcription with a fixed sentence. It chooses tools; every
+// tool then runs for real. It says nothing about how the live model behaves.
 if (process.env.NODE_ENV === 'production') {
   throw new Error('The scripted model must never be loaded in production');
 }
 
 const GEMINI_CHAT_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const GEMINI_TRANSCRIBE_URL = /generativelanguage\.googleapis\.com\/v1beta\/models\/[\w.-]+:generateContent$/;
+/** What every recording "says". The audio itself is only checked to have arrived. */
+const TRANSCRIPT = 'Who has not paid yet?';
 const realFetch = globalThis.fetch;
 const usage = { prompt_tokens: 50, completion_tokens: 8, total_tokens: 58 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -109,6 +112,7 @@ function decide(messages) {
     if (/mark all my notifications/.test(lower)) return call('mark_all_notifications_read');
     if (/announce/.test(lower)) return call('announce_to_workspace', { title: 'Family meeting', body: quoted(intent) ?? 'See you there' });
     if (/restore the event/.test(lower)) return target('restore_container');
+    if (/add a milestone/.test(lower)) return call('create_milestone', { title: quoted(intent) ?? 'Milestone', milestone_date: '2026-03-01' });
     if (/create an event/.test(lower)) return call('create_container', { name: quoted(intent) ?? 'Assistant event' });
     if (/complete the task/.test(lower)) return target('update_task');
     if (/resolve the dispute/.test(lower)) return target('resolve_dispute');
@@ -194,7 +198,20 @@ function respond(decision, streaming, signal) {
   }), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+function transcription(init) {
+  const audio = JSON.parse(init.body).contents[0].parts[1].inline_data;
+  if (!audio.data) return new Response('{}', { status: 400 });
+  return new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text: TRANSCRIPT }] } }],
+    usageMetadata: { promptTokenCount: 90, totalTokenCount: 98 },
+  }), { headers: { 'Content-Type': 'application/json' } });
+}
+
 globalThis.fetch = async function fetchWithScriptedModel(input, init) {
+  if (GEMINI_TRANSCRIBE_URL.test(String(input?.url ?? input))) {
+    await sleep(300);
+    return transcription(init);
+  }
   if (String(input?.url ?? input) !== GEMINI_CHAT_URL) return realFetch(input, init);
   const body = JSON.parse(init.body);
   // A short think, so the working state is visible in the browser.
