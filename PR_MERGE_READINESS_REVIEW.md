@@ -1,97 +1,93 @@
 # PR Merge-Readiness Review
 
-**PR:** https://github.com/Devpaul-01/Kith/pull/24
-**Branch:** `feat/agent-followups`
-**Base:** `feat/ai-agent` (`988ef97`), as instructed
-**Reviewed commit:** `ab809dd677828e83889000420c65e7cdfa708927` (12 commits, 51 files)
-**Review fixes:** branch `review/pr-24-fixes`, one commit on top of the reviewed head
-**Verdict:** **CHANGES REQUIRED** for `ab809dd`. With the review commit included it is **safe to merge into `feat/ai-agent`**.
+**PR:** https://github.com/Devpaul-01/Kith/pull/27
+**Branch:** `feat/voice-input-and-failure-log`
+**Base:** `feat/ai-agent` (`06e26be`), as instructed
+**Reviewed commit:** `e410f0e5b8c0c4373d688d45d23bad10978c0124` (5 commits)
+**Review fixes:** branch `review/pr-27-fixes`, on top of the reviewed head
+**Verdict:** **CHANGES REQUIRED** for `e410f0e`. With the review commits included it is **APPROVED WITH CONDITIONS** (section 7).
 
 ## 1. Summary
 
-The head is not safe to merge as it stands. Once a bulk payment card is in a conversation, that
-conversation cannot be reloaded (503). The PR's tests did not reload one. This and three smaller
-defects are fixed on the review branch, with tests. Bring that commit into the PR
-branch (it is a fast-forward) before merging.
+The head should not be merged as it stands. It fails the repo's frontend/backend contract check,
+"Send again" erases whatever is typed in the composer, a recording can be silently thrown away, and
+some "open it" links are missing or lead to a redirect. These and the smaller defects below are
+fixed on the review branch, with tests. The review branch is a fast-forward of the PR branch.
+
+No CI tests ran on this PR: `.github/workflows/test.yml` only triggers for `main` and `develop`.
 
 ## 2. Original findings
 
-From `audit/agent-improvement-review/`; only the items this PR claims. Status is after the review fixes.
+No audit or remediation report was supplied for this PR, so there are no finding IDs to check. It
+was reviewed against its own description: voice input, failure log, message actions, card links.
 
-| Finding ID | Status | Notes |
-|---|---|---|
-| U-05 usage during Redis outage | Fixed by review | Per-minute ceiling was not enforced (issue 4). Counters are per server and reset on restart, as the PR states. |
-| B-04 unclear outcomes | Fixed | Covers the tools listed in the progress file; others still ask the user to check. Race fixed (issue 3). |
-| V-7 damaged history | Fixed | The model loses the damaged context, by decision. |
-| X-01 selection plumbing | Partially fixed | Schemas and loading are in one place. Per-selection checks in the tool loop are not, as the PR states. |
-| P-01 needs attention | Fixed | Now also tested against the real schema. Recurring cycles are not counted, as stated. |
-| P-02 drafting | Unverified | Prompt text only. Draft quality needs a live model. |
-| P-03 next steps | Partially fixed | Buttons start a message; they do not preselect the new record as the audit proposed. |
-| P-04 batch confirm | Fixed by review | Issues 1 and 2. |
-| A-03 parallel reads | Fixed | Had no test; one added. |
+## 3. Issues found (all fixed on the review branch)
 
-## 3. Issues found
+Line numbers are from the reviewed commit.
 
-Line numbers refer to `ab809dd`. All four are fixed.
-
-1. **High.** `backend/src/agent/validators/action.validator.js` (`same`). Saved cards are checked by
-   comparing `JSON.stringify` output, but the `jsonb` column reorders object keys. A conversation holding
-   a `confirm_pending_payments` card failed to load, both before and after approval. The comparison line
-   predates this PR: an announcement card fails the same way on `feat/ai-agent` today (reproduced).
-   The one-line fix covers both.
-2. **Medium.** `frontend/src/components/assistant/proposal/ProposalChanges.tsx`. The pending bulk card
-   showed the count, total and first payment; the rest were behind "Show more". The PR says the card
-   lists every payment, and this approves money in bulk. It now lists all of them.
-3. **Low.** `backend/src/agent/services/proposal.service.js` (`reconcileExecuting`). Two outcome checks
-   at once gave one of them a 409 although the record had been saved.
-4. **Low.** `backend/src/agent/services/budget.service.js` (`reserveLocally`). The backup counter
-   ignored `AGENT_GLOBAL_TOKEN_LIMIT_PER_MINUTE`, so a Redis outage lifted that ceiling.
-
-Not changed (from reading the code, not reproduced): while a card stays unclear, each poll now sends
-a status request and a check, both counted against the 60-per-minute card limit.
+| Severity | Where | What was wrong | Impact |
+|---|---|---|---|
+| Medium | `store/agentTurnStore.ts:330` | "Send again" cleared the composer. | Unsent typed (or transcribed) text is lost. |
+| Medium | `hooks/useVoiceInput.ts:85` | A new chat getting its ID after the first reply counted as leaving it. | A recording or transcript in progress is silently dropped. |
+| Medium | `lib/resourceLink.ts:33` | "View settings" pointed to `/app/settings`, which has no route. | The user is redirected away instead of seeing their profile. |
+| Medium | `lib/resourceLink.ts:50` | Members who raised or annotated a dispute were linked to an admin-only page. | "View dispute" bounces them to the dashboard. |
+| Medium | `lib/resourceLink.ts:15` | Milestone cards looked for a container ID; milestones have none. | The promised link never appears. |
+| Medium | `constants/agent.ts` | Three new `AGENT_TRANSCRIPTION_*` codes were not added. | `npm run check:agent-contract` fails (it passes on the base). |
+| Low | `components/assistant/MessageList.tsx:106` | "Send again" ignored a full conversation and the rate-limit cooldown. | It sends messages the composer itself would block. |
+| Low | `components/assistant/Composer.tsx:29` | The recorder kept running when the conversation became full. | Microphone stays on with no visible control, up to 90 s. |
+| Low | `hooks/useVoiceInput.ts:51,72` | A recorder that failed to start was not handled. | Microphone button stays disabled and the mic stays on. |
+| Low | `agent/services/failure-log.service.js:15` | Expired, already-decided and out-of-order card answers were logged as failures. | Noise in a log meant to skip expected refusals. |
+| Low | `agent/services/failure-log.service.js:24` | Quoted values over 200 characters were not redacted. | Long stored or model-supplied text could reach `agent_failures`. |
 
 ## 4. Test coverage and results
 
-All on the reviewed head plus the review fixes, except where noted.
+On the review branch.
 
 | Test category | Result | Notes |
 |---|---|---|
-| Unit (backend) | Passed | 277 suites, 11,798 tests. |
-| Unit (frontend) | Passed | 253 tests. |
-| Integration | **Failed (4 of 466, also fail on the base)** | 462 passed. See below. |
-| Rate limit | Passed | 3 tests. |
-| E2E | Passed, one on rerun | 80 tests: 79 passed; one `containers.spec.ts` test timed out and its file then passed 7 of 7. |
-| Type check | **Failed (pre-existing)** | 59 `tsc` errors, the same count as the base. |
-| Lint | Not run | The repository has no ESLint configuration, so `npm run lint` cannot start. |
-| Build | Passed | Frontend `vite build`. The backend has no build step. |
-| Agent contract check | Passed | |
+| Unit, backend | Passed | 11,819 of 11,819 |
+| Unit, frontend | Passed | 270 of 270 |
+| Integration | **3 failures, not from this PR** | 470 of 473. See below. |
+| Rate limiting | Passed | 4 of 4 |
+| E2E | Passed | 90 of 90 (desktop and phone). Local stand-in stack and scripted model. Run before the three-entry constants addition. |
+| Type check | **59 errors, not from this PR** | Same per-file counts as the base. |
+| Lint | Not run | The repo has no ESLint configuration. |
+| Build | Passed | `vite build` |
+| Agent contract | Passed | Failed on the reviewed head. |
+| Migration | Passed | The new section runs twice on the base schema; only `service_role` can read or write, RLS on. |
 
-The 4 integration failures:
+The three integration failures also occur on `feat/ai-agent`:
 
-- `cycle-override-atomic`: the test uses `SAVEPOINT` outside a transaction.
-- `dispute-resolution-atomic`: a permissions test that fails on a plain local Postgres.
-- `cycle_lifecycle` (2): flaky; they pass on some runs and fail on others, on both base and head.
+- `reviewed cycle override transaction boundaries › rejects invalid argument combinations`: fails every time.
+- Two `cycle_lifecycle` carry-forward tests: intermittent.
 
-Test environment: local Postgres 16, PostgREST 12 and Redis. E2E used `@supabase/lite` as in
-`docs/e2e-local-setup.md` and a scripted model. Nothing was run against a live Gemini model.
+**Tests added**
 
-Tests added: 5 Playwright journeys (`assistant.followups.spec.ts`), real-database tests for the
-attention list and card reload, and tests for each of the four defects and for parallel reads.
-Three tests in `agent-conversations.test.js` had a broken setup and now run.
+- Frontend: send again, voice input lifecycle and card links. 10 of them failed before the fixes.
+- Backend: card and chat failures written to the real table, retention purge, upload size limit, voice rate limit, redaction and skipped refusals.
+- E2E (10, the PR had none for these features): copy, edit and send again; recording to editable text; upload failure and retry; denied microphone; card links; phone layout. Four of them fail on the reviewed head.
+
+The E2E model stand-in now also answers transcription requests with a fixed sentence.
 
 ## 5. Corrections made
 
-The four fixes above, the added tests, two rules in the E2E scripted model, the repaired test setup,
-and this report (it replaces the PR #18 review at this path, which stays in git history).
+Eight commits on `review/pr-27-fixes`: five fixes and three test commits. This report is committed after them.
 
 ## 6. Remaining blockers
 
-One: `review/pr-24-fixes` is not yet in `feat/agent-followups`.
+None on the review branch. Not verified here:
 
-Worth doing before release, not blocking this merge: try drafting and bulk confirmation with a live
-model and a real admin, as the PR itself suggests.
+- Transcription has never run against the real Gemini API. The browser tests stop at a stand-in.
+- Recording was tested with Chromium's fake microphone only, not on a real phone or in Safari.
+- Nothing was run against a real Supabase project.
 
 ## 7. Final verdict
 
-**CHANGES REQUIRED.** Fast-forward `feat/agent-followups` to `review/pr-24-fixes`; after that, merging
-into `feat/ai-agent` is safe.
+**CHANGES REQUIRED** for `e410f0e`.
+
+With the review commits in the PR branch: **APPROVED WITH CONDITIONS**. It is safe to merge into
+`feat/ai-agent` provided that:
+
+1. The `AGENT FAILURES` section at the end of `migrations/001_schema.sql` is run before the code is
+   deployed. Without the table, failures are not recorded and the daily cleanup job fails.
+2. One real recording is transcribed after deploying, ideally on an iPhone as well as Android.
