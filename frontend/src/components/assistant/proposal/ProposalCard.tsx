@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Spinner } from '@/components/ui/Spinner';
 import { useCountdown } from '@/hooks/useCountdown';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useProposal } from '@/hooks/useProposal';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { resourceLink } from '@/lib/resourceLink';
@@ -45,6 +46,7 @@ function StatusIcon({ status, tier }: { status: ProposalStatusName | null; tier:
  */
 export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: ProposalStatus | null }) {
   const { workspaceId } = useWorkspace();
+  const isAdmin = useIsAdmin();
   const card = useProposal(workspaceId, proposal, saved);
   const expiresAt = Date.parse(proposal.expires_at);
   const left = useCountdown(expiresAt);
@@ -52,7 +54,7 @@ export function ProposalCard({ proposal, saved }: { proposal: Proposal; saved?: 
   const status = open && left === 0 && Date.now() >= expiresAt ? 'expired' : card.status;
   const actionable = status === 'pending' || status === 'awaiting_confirmation';
   const tier = TIERS[proposal.tier];
-  const link = status === 'executed' ? resourceLink(proposal, card.result) : null;
+  const link = status === 'executed' ? resourceLink(proposal, card.result, isAdmin) : null;
   const soon = actionable && left > 0 && left <= 120;
   const touch = 'min-h-[44px] lg:min-h-[36px]';
 
