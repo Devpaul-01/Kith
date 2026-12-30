@@ -119,6 +119,10 @@ export const TURN_ERROR_COPY: Record<string, Copy> = {
   },
   AGENT_PROPOSAL_UNAVAILABLE: { message: 'Approval cards are unavailable right now. Try again shortly.', action: 'retry' },
   AGENT_PROPOSAL_CONFIRMATION_REQUIRED: { message: 'Approve the card before confirming it.', action: 'none' },
+  // Voice input shows the server's message; these keep the list of codes complete.
+  AGENT_TRANSCRIPTION_UNAVAILABLE: { message: 'Voice input is not set up.', action: 'none' },
+  AGENT_TRANSCRIPTION_BUSY: { message: 'Voice input is busy. Try again shortly, or type your message.', action: 'retry' },
+  AGENT_TRANSCRIPTION_FAILED: { message: "The recording couldn't be transcribed. Try again.", action: 'retry' },
   // Never reaches the client: the server closes the stream after a disconnect.
   AGENT_REQUEST_CANCELLED: generic,
   AGENT_STREAM_MALFORMED: { message: 'Something went wrong showing this reply. Retry to try again.', action: 'retry' },
