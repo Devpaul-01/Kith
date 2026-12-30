@@ -1,6 +1,7 @@
 const request = require('supertest');
 const { getTestApp } = require('../../helpers/testApp');
 const { agentHarness } = require('../../helpers/agentActions');
+const { purgeExpiredFailures } = require('../../../src/agent/services/failure-log.service');
 
 describe('voice input and the failure log', () => {
   const app = getTestApp();
@@ -50,5 +51,57 @@ describe('voice input and the failure log', () => {
     const res = await request(app).post(`/v1/workspaces/${tenant.workspace.id}/agent/transcribe`)
       .set('Authorization', other.admin.authHeader).set('Content-Type', 'audio/webm').send(Buffer.from('x'));
     expect([403, 404]).toContain(res.status);
+  });
+
+  it('refuses a recording over the size limit before calling the model', async () => {
+    const tenant = await h.seedTenant();
+    provider(200, {});
+    const res = await request(app).post(`/v1/workspaces/${tenant.workspace.id}/agent/transcribe`)
+      .set('Authorization', tenant.admin.authHeader).set('Content-Type', 'audio/webm')
+      .send(Buffer.alloc(3 * 1024 * 1024 + 1));
+    expect(res.status).toBe(413);
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes(':generateContent'))).toEqual([]);
+  });
+
+  it('records a failed chat turn without the message', async () => {
+    const tenant = await h.seedTenant();
+    h.queue(); // The model stand-in answers 500 when it has nothing queued.
+    const res = await h.chat(tenant, tenant.admin, 'Remind Ada about the wedding fund');
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    const rows = await failures(tenant.workspace.id);
+    expect(rows).toEqual([expect.objectContaining({ source: 'chat', http_status: res.status, error_code: res.body.error.code,
+      member_id: tenant.admin.member.id })]);
+    expect(JSON.stringify(rows)).not.toContain('wedding');
+  });
+
+  it('records why an approved card could not be confirmed, and not an expected refusal', async () => {
+    const tenant = await h.seedTenant();
+    const card = async (title) => (await h.propose(tenant,
+      { tool: 'create_milestone', args: { title, milestone_date: '2026-03-01' } })).body.data.proposal;
+
+    const declined = await card('Reunion');
+    await h.decide(tenant, tenant.admin, declined.id, 'reject').expect(200);
+    await h.decide(tenant, tenant.admin, declined.id, 'approve').expect(409);
+    expect(await failures(tenant.workspace.id)).toEqual([]);
+
+    const { create } = require('../../../src/services/reviewed/milestones');
+    const broken = jest.spyOn(create, 'apply').mockRejectedValue(new Error('connection reset'));
+    const open = await card('Anniversary');
+    await h.decide(tenant, tenant.admin, open.id).expect(409);
+    broken.mockRestore();
+
+    expect(await failures(tenant.workspace.id)).toEqual([expect.objectContaining({
+      source: 'card', tool: 'create_milestone', error_code: 'AGENT_PROPOSAL_INDETERMINATE', proposal_id: open.id,
+      details: expect.objectContaining({ cause: { code: 'Error', message: 'Error: connection reset' } }),
+    })]);
+  });
+
+  it('purges failures past retention and keeps newer ones', async () => {
+    const tenant = await h.seedTenant();
+    const row = (days) => ({ source: 'chat', error_code: `AGE_${days}`, workspace_id: tenant.workspace.id,
+      created_at: new Date(Date.now() - days * 86400000).toISOString() });
+    expect((await supabaseAdmin.from('agent_failures').insert([row(91), row(89)])).error).toBeNull();
+    await purgeExpiredFailures({ days: 90 });
+    expect((await failures(tenant.workspace.id)).map((f) => f.error_code)).toEqual(['AGE_89']);
   });
 });

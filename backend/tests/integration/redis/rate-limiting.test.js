@@ -78,6 +78,20 @@ describe('Rate limiting (real Redis, NODE_ENV=production so limiters actually en
     expect(user2Results.every((r) => r.status !== 429)).toBe(true);
   });
 
+  it('agentVoiceLimiter: the 11th recording in a minute is 429, per user', async () => {
+    const { workspace, user } = await seedWorkspaceWithAdmin(supabaseAdmin);
+    seededWorkspaceIds.push(workspace.id);
+    const { authHeader } = mockAuthenticatedRequest({ supabaseAdmin, userId: user.id, email: user.email });
+    // An unsupported type is refused after the limiter, so no model call is made.
+    const send = () => request(app).post(`/v1/workspaces/${workspace.id}/agent/transcribe`)
+      .set('Authorization', authHeader).set('Content-Type', 'audio/flac').send(Buffer.from('x'));
+
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((await send()).status);
+    expect(statuses.slice(0, 10)).toEqual(Array(10).fill(400));
+    expect(statuses[10]).toBe(429);
+  });
+
   it('publicLookupLimiter: the 31st rapid request from one IP to GET /v1/public/invites/:token is 429, regardless of token validity', async () => {
     const sharedIp = '203.0.113.20';
     const attempts = [];
