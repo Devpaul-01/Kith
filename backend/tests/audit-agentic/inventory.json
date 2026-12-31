@@ -1,0 +1,632 @@
+[
+ {
+  "name": "get_my_context",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "find_member",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?"
+ },
+ {
+  "name": "find_container",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?"
+ },
+ {
+  "name": "find_tasks",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?, container_id?"
+ },
+ {
+  "name": "find_ledger_entries",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?, container_id?"
+ },
+ {
+  "name": "find_disputes",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?"
+ },
+ {
+  "name": "find_group",
+  "kind": "read",
+  "tier": 0,
+  "role": "member",
+  "args": "query, limit?"
+ },
+ {
+  "name": "get_dashboard",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "list_containers",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "type?, status?, sort?, page?, per_page?"
+ },
+ {
+  "name": "get_container",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id"
+ },
+ {
+  "name": "list_members",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "role?, is_proxy?, is_active?, search?, sort?, page?, per_page?"
+ },
+ {
+  "name": "get_member",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "member_id"
+ },
+ {
+  "name": "get_container_summary",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id"
+ },
+ {
+  "name": "get_ledger_summary",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id"
+ },
+ {
+  "name": "get_contribution_report",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "scope, container_id?, member_id?, period?, from?, to?"
+ },
+ {
+  "name": "get_member_contribution_summary",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "member_id"
+ },
+ {
+  "name": "list_tasks",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id, assigned_to?, status?, page?, per_page?"
+ },
+ {
+  "name": "list_my_tasks",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "status?, due_before?, assigned_to?, page?, per_page?"
+ },
+ {
+  "name": "get_task",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id, task_id"
+ },
+ {
+  "name": "list_ledger_entries",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id, contributor_id?, status?, from?, to?, page?, per_page?"
+ },
+ {
+  "name": "get_ledger_entry",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "container_id, entry_id"
+ },
+ {
+  "name": "list_notifications",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "is_read?, page?, per_page?"
+ },
+ {
+  "name": "get_unread_count",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "list_groups",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "search?, page?, per_page?"
+ },
+ {
+  "name": "get_dispute",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "dispute_id, page?, per_page?"
+ },
+ {
+  "name": "get_timeline",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "limit?, cursor?"
+ },
+ {
+  "name": "get_milestone",
+  "kind": "read",
+  "tier": 1,
+  "role": "member",
+  "args": "milestone_id"
+ },
+ {
+  "name": "get_attention_items",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "get_overdue_summary",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "get_member_engagement",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "list_cycles",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "container_id, status?, page?, per_page?"
+ },
+ {
+  "name": "get_group",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "group_id, page?, per_page?"
+ },
+ {
+  "name": "list_disputes",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "status?, page?, per_page?"
+ },
+ {
+  "name": "list_invites",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "status?, page?, per_page?"
+ },
+ {
+  "name": "get_audit_log",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "action?, actor_member_id?, from?, to?, page?, per_page?"
+ },
+ {
+  "name": "list_participants",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "container_id, page?, per_page?"
+ },
+ {
+  "name": "get_target_history",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "container_id, participant_id, page?, per_page?"
+ },
+ {
+  "name": "get_cycle_targets",
+  "kind": "read",
+  "tier": 1,
+  "role": "admin",
+  "args": "container_id, participant_id, page?, per_page?"
+ },
+ {
+  "name": "mark_notification_read",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "mark_all_notifications_read",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "update_my_profile",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": "full_name?, bio?, country_of_residence?, timezone?, preferred_language?, push_enabled?, email_digest_enabled?"
+ },
+ {
+  "name": "delete_contact",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "update_task",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": "status, completion_note?"
+ },
+ {
+  "name": "admin_confirm_task",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "create_task",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "title, description?, due_date?"
+ },
+ {
+  "name": "raise_dispute",
+  "kind": "write",
+  "tier": 4,
+  "role": "member",
+  "args": "reason"
+ },
+ {
+  "name": "resolve_dispute",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "resolution_note"
+ },
+ {
+  "name": "add_dispute_note",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": "note"
+ },
+ {
+  "name": "archive_container",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "update_container",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "name?, subtitle?, description?, event_date?, event_type?, event_type_category?, recurrence_end?, carry_forward_unpaid?, budget_target?, public_show_names?, enable_money?, enable_tasks?"
+ },
+ {
+  "name": "reassign_task",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "bulk_create_tasks",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "tasks"
+ },
+ {
+  "name": "create_ledger_entry",
+  "kind": "write",
+  "tier": 2,
+  "role": "member",
+  "args": "amount, currency, payment_method?, note?"
+ },
+ {
+  "name": "confirm_ledger_entry",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "add_correction",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "amount, note"
+ },
+ {
+  "name": "delete_ledger_entry",
+  "kind": "write",
+  "tier": 4,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "delete_proof",
+  "kind": "write",
+  "tier": 4,
+  "role": "member",
+  "args": ""
+ },
+ {
+  "name": "create_group",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "name, description?"
+ },
+ {
+  "name": "update_group",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "name?, description?"
+ },
+ {
+  "name": "add_group_members",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "revoke_invite",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "delete_group",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "record_contribution_for_member",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "amount, currency, payment_method?, note?"
+ },
+ {
+  "name": "create_invite",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "create_container",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "name, subtitle?, description?, enable_money?, enable_tasks?, event_date?, event_type?, event_type_category?, container_type?, recurrence_cadence?, recurrence_days?, recurrence_start?, recurrence_end?, budget_target?"
+ },
+ {
+  "name": "create_member",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "display_name, is_proxy?, relationship_to_head?, relationship_category?, date_of_birth?, admin_notes?"
+ },
+ {
+  "name": "add_participants",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "money_enabled?, tasks_enabled?"
+ },
+ {
+  "name": "update_member",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "display_name?, relationship_to_head?, relationship_category?, date_of_birth?, admin_notes?"
+ },
+ {
+  "name": "add_participants_batch",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "participants"
+ },
+ {
+  "name": "update_participant",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "money_enabled?, tasks_enabled?, role?, notes?"
+ },
+ {
+  "name": "set_target",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "amount, due_date?"
+ },
+ {
+  "name": "override_cycle",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "override_type, amount?, reason"
+ },
+ {
+  "name": "override_task_status",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "status, note?"
+ },
+ {
+  "name": "complete_container",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": "outcome_details?"
+ },
+ {
+  "name": "delete_container",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "remove_participant",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "delete_member",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "delete_task",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "delete_milestone",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "update_task_details",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "title?, description?, due_date?"
+ },
+ {
+  "name": "create_milestone",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "title, milestone_date, description?, milestone_type?"
+ },
+ {
+  "name": "update_milestone",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "title?, milestone_date?, description?, milestone_type?"
+ },
+ {
+  "name": "restore_container",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "create_public_link",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "add_participants_from_group",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "money_enabled?, tasks_enabled?"
+ },
+ {
+  "name": "announce_to_workspace",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "title, body, target_role?"
+ },
+ {
+  "name": "remind_members",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "remove_group_member",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": ""
+ },
+ {
+  "name": "convert_to_recurring",
+  "kind": "write",
+  "tier": 3,
+  "role": "admin",
+  "args": "recurrence_cadence, recurrence_start, recurrence_end?, recurrence_days?, carry_forward_unpaid?, new_name?"
+ },
+ {
+  "name": "confirm_pending_payments",
+  "kind": "write",
+  "tier": 4,
+  "role": "admin",
+  "args": ""
+ }
+]
