@@ -2,6 +2,7 @@
 //
 // DB/audit logic lives in services/group.service.js.
 
+const { withMemberAvatars } = require('../services/avatar.service');
 const { noContent, success } = require('../utils/response');
 const { createGroupSchema, updateGroupSchema, addGroupMembersSchema } = require('../validators/workspace.validator');
 const audit = require('../services/audit.service');
@@ -11,7 +12,10 @@ async function listGroups(req, res, next) {
   try {
     const { workspaceId } = req.params;
     const groups = await groupService.listGroups({ workspaceId });
-    success(res, { groups });
+    // One lookup for everyone in every group.
+    const people = await withMemberAvatars(workspaceId, groups.flatMap((g) => g.members || []), { id: 'avatar_url' });
+    const byId = new Map(people.map((m) => [m.id, m.avatar_url]));
+    success(res, { groups: groups.map((g) => ({ ...g, members: (g.members || []).map((m) => ({ ...m, avatar_url: byId.get(m.id) || null })) })) });
   } catch (err) { next(err); }
 }
 
@@ -37,7 +41,7 @@ async function getGroup(req, res, next) {
   try {
     const { workspaceId, groupId } = req.params;
     const result = await groupService.getGroup({ workspaceId, groupId });
-    success(res, result);
+    success(res, { ...result, members: await withMemberAvatars(workspaceId, result.members, { id: 'avatar_url' }) });
   } catch (err) { next(err); }
 }
 

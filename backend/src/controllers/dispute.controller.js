@@ -2,6 +2,7 @@
 //
 // Dispute lifecycle logic lives in services/dispute.service.js.
 
+const { withMemberAvatars, withMemberAvatar } = require('../services/avatar.service');
 const { success, paginate } = require('../utils/response');
 const {
   createDisputeSchema, addDisputeNoteSchema, resolveDisputeSchema, listDisputesQuerySchema,
@@ -9,6 +10,16 @@ const {
 const audit = require('../services/audit.service');
 const { getPagination } = require('../utils/pagination');
 const disputeService = require('../services/dispute.service');
+
+const DISPUTE_PEOPLE = { raised_by: 'raised_by_avatar_url', resolved_by: 'resolved_by_avatar_url' };
+
+/** A dispute with pictures for the people on it and on each of its notes. */
+async function withDisputePictures(workspaceId, dispute) {
+  if (!dispute) return dispute;
+  const people = await withMemberAvatar(workspaceId, dispute, DISPUTE_PEOPLE);
+  if (!Array.isArray(dispute.notes)) return people;
+  return { ...people, notes: await withMemberAvatars(workspaceId, dispute.notes, { author_id: 'avatar_url' }) };
+}
 
 async function sendDisputePage(req, res, raisedBy) {
   const { workspaceId } = req.params;
@@ -19,7 +30,7 @@ async function sendDisputePage(req, res, raisedBy) {
     workspaceId, statusFilter: status, raisedBy, perPage, offset,
   });
 
-  paginate(res, { disputes }, count, page, perPage);
+  paginate(res, { disputes: await withMemberAvatars(workspaceId, disputes, DISPUTE_PEOPLE) }, count, page, perPage);
 }
 
 // Admin: every dispute in the workspace.
@@ -44,7 +55,11 @@ async function getDispute(req, res, next) {
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
     });
-    success(res, result);
+    success(res, {
+      ...result,
+      dispute: await withDisputePictures(workspaceId, result.dispute),
+      entry: await withMemberAvatar(workspaceId, result.entry, { contributor_id: 'contributor_avatar_url' }),
+    });
   } catch (err) { next(err); }
 }
 
@@ -78,7 +93,7 @@ async function addDisputeNote(req, res, next) {
       callerId: req.member.id,
     });
 
-    success(res, { dispute });
+    success(res, { dispute: await withDisputePictures(workspaceId, dispute) });
   } catch (err) { next(err); }
 }
 
@@ -95,7 +110,7 @@ async function resolveDispute(req, res, next) {
       actorCtx: audit.fromReq(req),
     });
 
-    success(res, { dispute });
+    success(res, { dispute: await withDisputePictures(workspaceId, dispute) });
   } catch (err) { next(err); }
 }
 

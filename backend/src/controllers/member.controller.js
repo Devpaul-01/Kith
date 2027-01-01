@@ -3,6 +3,7 @@
 // Member CRUD/profile/engagement logic lives in services/member.service.js.
 
 const { getFilter } = require('../utils/queryFilter');
+const { withMemberAvatars, withMemberAvatar } = require('../services/avatar.service');
 const { success } = require('../utils/response');
 const { createMemberSchema, updateMemberSchema } = require('../validators/workspace.validator');
 const audit = require('../services/audit.service');
@@ -20,7 +21,8 @@ async function listMembers(req, res, next) {
       workspaceId, isAdmin, viewerMemberId: req.member.id, search, filterRole, filterProxy, sortQuery: req.query,
     });
 
-    success(res, result);
+    const members = await withMemberAvatars(workspaceId, result.members, { id: 'avatar_url' });
+    success(res, { ...result, members });
   } catch (err) { next(err); }
 }
 
@@ -38,7 +40,9 @@ async function getMember(req, res, next) {
     const { workspaceId, memberId } = req.params;
     const isAdmin = req.member.role === 'admin';
     const member = await memberService.getMember({ workspaceId, memberId, isAdmin, viewerMemberId: req.member.id });
-    success(res, { member });
+    // proxy_managed_by is only present for viewers allowed to know who manages a proxy.
+    const withPictures = await withMemberAvatars(workspaceId, [member], { id: 'avatar_url', proxy_managed_by: 'proxy_manager_avatar_url' });
+    success(res, { member: withPictures[0] });
   } catch (err) { next(err); }
 }
 
@@ -77,7 +81,7 @@ async function getProfileHistory(req, res, next) {
   try {
     const { workspaceId, memberId } = req.params;
     const history = await memberService.getProfileHistory({ workspaceId, memberId });
-    success(res, { history });
+    success(res, { history: await withMemberAvatars(workspaceId, history, { changed_by: 'changed_by_avatar_url' }) });
   } catch (err) { next(err); }
 }
 
@@ -93,7 +97,7 @@ async function getMemberEngagement(req, res, next) {
   try {
     const { workspaceId } = req.params;
     const members = await memberService.getMemberEngagement({ workspaceId, timezone: req.workspace?.timezone });
-    success(res, { members });
+    success(res, { members: await withMemberAvatars(workspaceId, members, { member_id: 'avatar_url' }) });
   } catch (err) { next(err); }
 }
 
