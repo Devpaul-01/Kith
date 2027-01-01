@@ -27,4 +27,9 @@ router.post(
 // Shared read-only view of a container. Privacy is controlled by
 // containers.public_show_names — names are omitted if false.
 router.get('/containers/:publicToken', publicLookupLimiter, cCtrl.getPublicContainer);
+
+// A page loads one picture per contributor, far more than publicLookupLimiter allows; the
+// app-wide limiter still applies.
+router.get('/containers/:publicToken/avatars/:participantId', cCtrl.getPublicAvatar);
+
 module.exports = router;

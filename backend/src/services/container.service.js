@@ -4,10 +4,12 @@
 // the fail-closed count-query guards, the atomic convert-to-recurring
 // RPC, and all notification/audit orchestration.
 
+const crypto = require('crypto');
 const { supabaseAdmin }      = require('../config/supabase');
 const { NotFoundError, BusinessRuleError, ConflictError, ValidationError } = require('../utils/errors');
 const { generatePublicToken } = require('../utils/crypto');
-const { generateUploadUrl, resolveStoredFile, verifyUploadedFile, withSignedFileUrls } = require('./storage.service');
+const { generateUploadUrl, resolveStoredFile, verifyUploadedFile, withSignedFileUrls, downloadAvatarImage } = require('./storage.service');
+const { storedAvatars, isAllowedExternalUrl } = require('./avatar.service');
 const notification = require('./notification.service');
 const audit        = require('./audit.service');
 const { getQueue } = require('../queues');
@@ -614,6 +616,63 @@ async function generateCoverPhotoUploadUrl({ workspaceId, containerId, filename,
   return generateUploadUrl({ workspaceId, folder: `covers/${containerId}`, filename, contentType, fileSize, fileType: 'cover_photo' });
 }
 
+/**
+ * Map of memberId -> short cache buster for contributors who have a picture. It changes when
+ * the picture does, and reveals neither the storage path nor the user id inside it.
+ */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function publicPictureVersions(container, participants) {
+  try {
+    const stored = await storedAvatars(container.workspace_id, participants.map((p) => p.workspace_member_id));
+    return new Map([...stored].map(([memberId, value]) => [
+      memberId, crypto.createHash('sha256').update(value).digest('hex').slice(0, 12),
+    ]));
+  } catch (err) {
+    logger.warn('Could not load public contributor pictures', { containerId: container.id, error: err.message });
+    return new Map();
+  }
+}
+
+/**
+ * One contributor's picture for the public page. Every condition that puts the person's
+ * name on that page is checked again here, so switching names off also withdraws pictures.
+ * Returns { redirect } for a Google-hosted picture, else { buffer, contentType }.
+ */
+async function getPublicAvatar({ publicToken, participantId }) {
+  const missing = () => new NotFoundError('Picture not found');
+  if (!UUID_RE.test(participantId)) throw missing();
+
+  const { data: container, error } = await supabaseAdmin
+    .from('containers')
+    .select('id, workspace_id, status, public_show_names')
+    .eq('public_token', publicToken)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!container || container.status === 'archived' || !container.public_show_names) throw missing();
+
+  const { data: participant, error: partErr } = await supabaseAdmin
+    .from('container_participants')
+    .select('workspace_member_id')
+    .eq('id', participantId)
+    .eq('container_id', container.id)
+    .eq('exclude_from_public', false)
+    .eq('money_enabled', true)
+    .maybeSingle();
+  if (partErr) throw new Error(partErr.message);
+  if (!participant) throw missing();
+
+  const stored = (await storedAvatars(container.workspace_id, [participant.workspace_member_id]))
+    .get(participant.workspace_member_id);
+  if (!stored) throw missing();
+  if (isAllowedExternalUrl(stored)) return { redirect: stored };
+
+  const image = await downloadAvatarImage(stored);
+  if (!image) throw missing();
+  return image;
+}
+
 async function getPublicContainer({ publicToken }) {
   const { data: container, error } = await supabaseAdmin
     .from('containers')
@@ -650,17 +709,25 @@ async function getPublicContainer({ publicToken }) {
     // (PGRST201) and, with the error ignored, the list was always empty.
     const { data: participants, error: partErr } = await supabaseAdmin
       .from('container_participants')
-      .select('workspace_member_id, workspace_members!container_participants_workspace_member_id_fkey(display_name), contributor_targets(target_amount, is_current)')
+      .select('id, workspace_member_id, workspace_members!container_participants_workspace_member_id_fkey(display_name), contributor_targets(target_amount, is_current)')
       .eq('container_id', container.id)
       .eq('exclude_from_public', false)
       .eq('money_enabled', true);
 
     if (partErr) throw new Error(partErr.message);
 
+    const pictures = await publicPictureVersions(container, participants || []);
+
     response.contributors = (participants || []).map((p) => {
       const paidAmount = sumCredits((ledger || []).filter((le) => le.contributor_id === p.workspace_member_id));
       const target     = toMoney((p.contributor_targets || []).find((t) => t.is_current)?.target_amount);
-      return { display_name: p.workspace_members?.display_name, status: compareMoney(paidAmount, target) >= 0 ? 'paid' : 'pending' };
+      const version    = pictures.get(p.workspace_member_id);
+      return {
+        display_name: p.workspace_members?.display_name,
+        status: compareMoney(paidAmount, target) >= 0 ? 'paid' : 'pending',
+        // Relative to the API. Only present when there is a picture to fetch.
+        ...(version && { avatar_path: `/v1/public/containers/${publicToken}/avatars/${p.id}?v=${version}` }),
+      };
     });
   }
 
@@ -684,4 +751,5 @@ module.exports = {
   generateOutcomeFileUploadUrl,
   generateCoverPhotoUploadUrl,
   getPublicContainer,
+  getPublicAvatar,
 };
