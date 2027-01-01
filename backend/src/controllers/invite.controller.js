@@ -2,6 +2,7 @@
 //
 // Invite lifecycle logic lives in services/invite.service.js.
 
+const { withMemberAvatars } = require('../services/avatar.service');
 const { success } = require('../utils/response');
 const audit = require('../services/audit.service');
 const inviteService = require('../services/invite.service');
@@ -42,7 +43,7 @@ async function listInvites(req, res, next) {
   try {
     const { workspaceId } = req.params;
     const invites = await inviteService.listInvites({ workspaceId });
-    success(res, { invites });
+    success(res, { invites: await withMemberAvatars(workspaceId, invites, { created_by: 'created_by_avatar_url' }) });
   } catch (err) { next(err); }
 }
 

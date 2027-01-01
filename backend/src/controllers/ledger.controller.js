@@ -5,8 +5,11 @@
 // Clients should still send X-Idempotency-Key: <uuid-per-submission> on
 // POST /ledger to guarantee exactly-once recording.
 
+const { withMemberAvatars, withMemberAvatar } = require('../services/avatar.service');
 const { success, paginate } = require('../utils/response');
 const { createLedgerEntrySchema, updateLedgerEntrySchema, uploadFileSchema, confirmProofSchema, addCorrectionSchema, rejectEntrySchema } = require('../validators/ledger.validator');
+// Who paid, who recorded it and who confirmed it.
+const LEDGER_PEOPLE = { contributor_id: 'contributor_avatar_url', recorded_by: 'recorded_by_avatar_url', confirmed_by: 'confirmed_by_avatar_url' };
 const audit = require('../services/audit.service');
 const { getPagination } = require('../utils/pagination');
 const ledgerService = require('../services/ledger.service');
@@ -23,7 +26,7 @@ async function listEntries(req, res, next) {
       workspaceId, containerId, isAdmin, callerId, query: req.query, page, perPage, offset,
     });
 
-    paginate(res, { entries }, count, page, perPage);
+    paginate(res, { entries: await withMemberAvatars(workspaceId, entries, LEDGER_PEOPLE) }, count, page, perPage);
   } catch (err) { next(err); }
 }
 
@@ -35,7 +38,7 @@ async function getEntry(req, res, next) {
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
     });
-    success(res, { entry });
+    success(res, { entry: await withMemberAvatar(req.params.workspaceId, entry, LEDGER_PEOPLE) });
   } catch (err) { next(err); }
 }
 

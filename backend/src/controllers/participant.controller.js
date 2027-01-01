@@ -3,6 +3,7 @@
 // Participant/target/cycle-override logic lives in
 // services/participant.service.js.
 
+const { withMemberAvatars } = require('../services/avatar.service');
 const { success } = require('../utils/response');
 const { addParticipantsSchema, addParticipantsFromGroupSchema, updateParticipantSchema, setTargetSchema, cycleOverrideSchema } = require('../validators/ledger.validator');
 const audit = require('../services/audit.service');
@@ -12,7 +13,7 @@ async function listParticipants(req, res, next) {
   try {
     const { containerId } = req.params;
     const participants = await participantService.listParticipants({ containerId });
-    success(res, { participants });
+    success(res, { participants: await withMemberAvatars(req.params.workspaceId, participants, { workspace_member_id: 'avatar_url' }) });
   } catch (err) { next(err); }
 }
 
@@ -91,7 +92,7 @@ async function getTargetHistory(req, res, next) {
   try {
     const { containerId, participantId } = req.params;
     const history = await participantService.getTargetHistory({ containerId, participantId });
-    success(res, { history });
+    success(res, { history: await withMemberAvatars(req.params.workspaceId, history, { set_by: 'set_by_avatar_url' }) });
   } catch (err) { next(err); }
 }
 

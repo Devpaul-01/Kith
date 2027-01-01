@@ -3,6 +3,7 @@
 // Task CRUD/proof/export logic lives in services/task.service.js.
 
 const { getFilter } = require('../utils/queryFilter');
+const { withMemberAvatars, withMemberAvatar } = require('../services/avatar.service');
 const { noContent, success } = require('../utils/response');
 const {
   createTaskSchema,
@@ -13,6 +14,7 @@ const {
   uploadFileSchema,
   confirmProofSchema,
 } = require('../validators/ledger.validator');
+const TASK_PEOPLE = { assigned_to: 'assigned_to_avatar_url', created_by: 'created_by_avatar_url' };
 const audit = require('../services/audit.service');
 const taskService = require('../services/task.service');
 
@@ -30,7 +32,7 @@ async function listTasks(req, res, next) {
       sortQuery: req.query,
     });
 
-    success(res, { tasks });
+    success(res, { tasks: await withMemberAvatars(req.params.workspaceId, tasks, TASK_PEOPLE) });
   } catch (err) { next(err); }
 }
 
@@ -42,7 +44,7 @@ async function getTask(req, res, next) {
       isAdmin: req.member.role === 'admin',
       callerId: req.member.id,
     });
-    success(res, { task });
+    success(res, { task: await withMemberAvatar(req.params.workspaceId, task, TASK_PEOPLE) });
   } catch (err) { next(err); }
 }
 

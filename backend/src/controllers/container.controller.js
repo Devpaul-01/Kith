@@ -4,6 +4,7 @@
 // services/container.service.js.
 
 const { success, paginate } = require('../utils/response');
+const { withMemberAvatars } = require('../services/avatar.service');
 const { createContainerSchema, updateContainerSchema, completeContainerSchema, convertToRecurringSchema } = require('../validators/workspace.validator');
 const { uploadFileSchema }    = require('../validators/ledger.validator');
 const audit = require('../services/audit.service');
@@ -158,7 +159,8 @@ async function getSummary(req, res, next) {
       callerId: req.member.id,
       timezone: req.workspace?.timezone,
     });
-    success(res, result);
+    const participants = await withMemberAvatars(workspaceId, result.participants, { member_id: 'avatar_url' });
+    success(res, { ...result, participants });
   } catch (err) { next(err); }
 }
 
