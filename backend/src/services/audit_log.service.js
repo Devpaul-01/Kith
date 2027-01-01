@@ -15,6 +15,8 @@ const { AUDIT_EXPORT_MAX_ROWS, AUDIT_EXPORT_BATCH_SIZE } = require('../constants
 const { csvSafe } = require('../utils/csv-safe');
 const { selectAll } = require('../utils/select-all');
 
+const { getMemberAvatars } = require('./avatar.service');
+
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // PostgREST answers 416 / PGRST103 when the requested offset is past the last row.
@@ -93,7 +95,7 @@ async function getAuditLog({ workspaceId, filters: requested, page, perPage, off
 
   let query = supabaseAdmin
     .from('audit_log')
-    .select('id, action, target_type, metadata, created_at, actor_member:workspace_members!actor_member_id(display_name)', { count: 'exact' })
+    .select('id, action, target_type, metadata, created_at, actor_member_id, actor_member:workspace_members!actor_member_id(display_name)', { count: 'exact' })
     .eq('workspace_id', workspaceId);
 
   if (memberView) query = query.in('action', MEMBER_VISIBLE_ACTIONS);
@@ -108,6 +110,8 @@ async function getAuditLog({ workspaceId, filters: requested, page, perPage, off
     throw dbError(error);
   }
 
+  const avatars = await getMemberAvatars(workspaceId, (data || []).map((e) => e.actor_member_id));
+
   // Explicit allowlist of response fields. The row also holds ip_address,
   // user_agent, actor ids and raw target ids; none of those belong in the
   // Activities page payload, and metadata is turned into readable details
@@ -117,6 +121,7 @@ async function getAuditLog({ workspaceId, filters: requested, page, perPage, off
     action:      e.action,
     target_type: e.target_type,
     actor_name:  e.actor_member?.display_name || 'System',
+    actor_avatar_url: avatars.get(e.actor_member_id) || null,
     details:     describeAuditDetails(memberView ? memberMetadata(e.metadata) : e.metadata),
     created_at:  e.created_at,
   }));

@@ -249,6 +249,7 @@ describe('services/dashboard.service', () => {
       expect(result.recent_activity[0]).toEqual({
         action: 'container.created',
         actor_name: 'Bob',
+        actor_avatar_url: null,
         description: 'created a container',
         created_at: '2026-01-01',
       });

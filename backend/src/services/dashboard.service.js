@@ -24,6 +24,7 @@ const {
   getCachedDashboard, setCachedDashboard,
   getCachedOverdueSummary, setCachedOverdueSummary,
 } = require('./dashboard-cache.service');
+const { getMemberAvatars } = require('./avatar.service');
 const { todayInZone, addDays, daysBetween } = require('../utils/workspace-time');
 
 async function getUnreadNotificationCount(memberId) {
@@ -134,7 +135,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
     (() => {
       let q = supabaseAdmin
         .from('audit_log')
-        .select(`action, metadata, created_at, actor_member:workspace_members!actor_member_id(display_name)`)
+        .select(`action, metadata, created_at, actor_member_id, actor_member:workspace_members!actor_member_id(display_name)`)
         .eq('workspace_id', workspaceId);
       if (!isAdmin) q = q.in('action', MEMBER_VISIBLE_ACTIONS);
       return q.order('created_at', { ascending: false }).limit(10);
@@ -146,6 +147,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
   ]);
 
   let memberNamesMap = {};
+  let memberIdsMap = {};
   let containerNamesMap = {};
 
   if (targetsData && targetsData.length > 0) {
@@ -162,6 +164,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
         participantMap[p.id] = p.workspace_members?.display_name || null;
       });
       memberNamesMap = participantMap;
+      memberIdsMap = Object.fromEntries((participants || []).map((p) => [p.id, p.workspace_member_id]));
     }
 
     const containerIds = [...new Set(targetsData.map(t => t.container_id).filter(Boolean))];
@@ -224,6 +227,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
       const participantId = t.container_participant_id;
       return {
         type:           'contribution',
+        member_id:      memberIdsMap[participantId] || null,
         member_name:    memberNamesMap[participantId] || null,
         title:          `${t.target_amount} ${t.target_currency}`,
         container_name: containerNamesMap[t.container_id] || null,
@@ -245,6 +249,7 @@ async function buildSharedDashboardPayload({ workspaceId, isAdmin, timezone }) {
   // Only what the Recent Activity card renders. No target ids, raw metadata
   // or actor ids are sent to the dashboard.
   const enrichedActivity = (activity || []).map((a) => ({
+    actor_member_id: a.actor_member_id,
     action:      a.action,
     actor_name:  a.actor_member?.display_name || 'System',
     description: describeAuditAction(a.action, a.metadata),
@@ -378,6 +383,34 @@ async function getEngagementSummary({ workspaceId }) {
  * (admin only), recent activity, and unread notification count, plus:
  * overdue summary, my-tasks summary, open disputes count, engagement summary.
  */
+/**
+ * Pictures are added after the cache is read, so a new photo shows at once and signed URLs
+ * are never stored in Redis. Internal member ids used for the lookup are not sent out.
+ */
+async function withDashboardPictures(workspaceId, shared, engagement) {
+  const pending  = shared.pending_confirmations || [];
+  const activity = shared.recent_activity || [];
+  const deadlines = shared.upcoming_deadlines || [];
+  const inactive = engagement?.inactive_members || [];
+  const avatars = await getMemberAvatars(workspaceId, [
+    ...pending.map((e) => e.contributor_id),
+    ...activity.map((a) => a.actor_member_id),
+    ...deadlines.map((d) => d.member_id),
+    ...inactive.map((m) => m.member_id),
+  ]);
+  const url = (id) => avatars.get(id) || null;
+
+  return {
+    shared: {
+      ...shared,
+      pending_confirmations: pending.map((e) => ({ ...e, contributor_avatar_url: url(e.contributor_id) })),
+      recent_activity: activity.map(({ actor_member_id: actor, ...a }) => ({ ...a, actor_avatar_url: url(actor) })),
+      upcoming_deadlines: deadlines.map(({ member_id: member, ...d }) => ({ ...d, member_avatar_url: url(member) })),
+    },
+    engagement: engagement && { ...engagement, inactive_members: inactive.map((m) => ({ ...m, avatar_url: url(m.member_id) })) },
+  };
+}
+
 async function getDashboardData({ workspaceId, isAdmin, memberId, timezone }) {
   const [cached, unreadCount] = await Promise.all([
     getCachedDashboard(workspaceId, isAdmin),
@@ -399,12 +432,14 @@ async function getDashboardData({ workspaceId, isAdmin, memberId, timezone }) {
     ? await getEngagementSummary({ workspaceId })
     : null;
 
+  const pictured = await withDashboardPictures(workspaceId, shared, engagementSummary);
+
   return {
-    ...shared,
+    ...pictured.shared,
     unread_notification_count: unreadCount,
     unread_activity_count:     shared.recent_activity.length,
     my_tasks_summary:          myTasksSummary,
-    engagement_summary:        engagementSummary,
+    engagement_summary:        pictured.engagement,
   };
 }
 
@@ -413,9 +448,12 @@ async function getDashboardData({ workspaceId, isAdmin, memberId, timezone }) {
  * money-enabled containers where their current target is past due.
  */
 async function getOverdueSummaryData({ workspaceId, timezone }) {
-  const cached = await getCachedOverdueSummary(workspaceId);
-  if (cached) return cached;
+  const result = await getCachedOverdueSummary(workspaceId) || await buildOverdueSummary({ workspaceId, timezone });
+  const avatars = await getMemberAvatars(workspaceId, result.overdue.map((m) => m.member_id));
+  return { ...result, overdue: result.overdue.map((m) => ({ ...m, avatar_url: avatars.get(m.member_id) || null })) };
+}
 
+async function buildOverdueSummary({ workspaceId, timezone }) {
   const today = todayInZone(timezone);
 
   const { data: participants, error: pErr } = await supabaseAdmin
