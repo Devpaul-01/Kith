@@ -207,6 +207,19 @@ async function getPublicContainer(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function getPublicAvatar(req, res, next) {
+  try {
+    const { publicToken, participantId } = req.params;
+    const picture = await containerService.getPublicAvatar({ publicToken, participantId });
+    // The web app may be served from another origin than the API; helmet's default is same-origin.
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    // Short enough that switching names off on the event takes effect within minutes.
+    res.set('Cache-Control', 'private, max-age=300');
+    if (picture.redirect) return res.redirect(302, picture.redirect);
+    res.type(picture.contentType).send(picture.buffer);
+  } catch (err) { next(err); }
+}
+
 module.exports = {
   listContainers,
   createContainer,
@@ -224,4 +237,5 @@ module.exports = {
   generateOutcomeFileUploadUrl,
   generateCoverPhotoUploadUrl,
   getPublicContainer,
+  getPublicAvatar,
 };

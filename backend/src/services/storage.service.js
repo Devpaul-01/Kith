@@ -238,6 +238,18 @@ async function resolveAvatarUrl(userId, stored) {
   }
 }
 
+/**
+ * The bytes of a stored picture, typed by their signature rather than the file name.
+ * Null when the object is missing or is not an allowed image.
+ */
+async function downloadAvatarImage(filePath) {
+  const { data, error } = await supabase.storage.from(BUCKET).download(filePath);
+  if (error || !data) return null;
+  const buffer = Buffer.from(await data.arrayBuffer());
+  const contentType = ALLOWED_TYPES.avatar.find((type) => matchesMagicBytes(buffer, type));
+  return contentType ? { buffer, contentType } : null;
+}
+
 /** Confirms the caller's upload exists and really is an allowed image. */
 async function verifyAvatarUpload(userId, filePath) {
   if (!isOwnAvatarPath(userId, filePath)) {
@@ -379,5 +391,5 @@ async function deleteFile(filePath) {
 module.exports = {
   generateUploadUrl, generateDownloadUrl, generateDownloadUrls, deleteFile,
   validateUpload, withSignedFileUrls, verifyUploadedFile, assertUploadPath, assertStoredFileName, resolveStoredFile,
-  isOwnAvatarPath, resolveAvatarUrl, verifyAvatarUpload, removeStaleAvatars,
+  isOwnAvatarPath, downloadAvatarImage, resolveAvatarUrl, verifyAvatarUpload, removeStaleAvatars,
 };
