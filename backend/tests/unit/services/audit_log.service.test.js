@@ -93,6 +93,7 @@ describe('services/audit_log.service', () => {
         action: 'ledger.corrected',
         target_type: 'ledger_entry',
         actor_name: 'Bob',
+        actor_avatar_url: null,
         details: [
           { label: 'Previous amount', value: '5000' },
           { label: 'Corrected amount', value: '7000' },
