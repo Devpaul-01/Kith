@@ -3,7 +3,7 @@
 // Member CRUD/profile/engagement logic lives in services/member.service.js.
 
 const { getFilter } = require('../utils/queryFilter');
-const { withMemberAvatars, withMemberAvatar } = require('../services/avatar.service');
+const { withMemberAvatars } = require('../services/avatar.service');
 const { success } = require('../utils/response');
 const { createMemberSchema, updateMemberSchema } = require('../validators/workspace.validator');
 const audit = require('../services/audit.service');
