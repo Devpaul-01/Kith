@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/services/auth.service';
 import { useAuthStore } from '@/store/authStore';
 import { Input } from '@/components/ui/Input';
@@ -49,6 +49,7 @@ const formValuesFor = (u: User | null): Form => ({
 export default function ProfileSettingsPage() {
   const { dbUser, setDbUser, memberships } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
   const { uploadFile, uploading } = useFileUpload();
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'preferences' | 'security'>('profile');
 
@@ -129,6 +130,8 @@ export default function ProfileSettingsPage() {
     );
     if (result && updated) {
       setDbUser(updated, useAuthStore.getState().memberships);
+      // Lists fetched earlier still hold the old picture.
+      queryClient.invalidateQueries();
       showToast.success('Avatar updated');
     }
   }
