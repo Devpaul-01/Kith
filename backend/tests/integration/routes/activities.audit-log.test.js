@@ -118,7 +118,7 @@ describe('Activities audit log — remediation regression suite', () => {
 
       const entry = (await getLog(workspace.id, adminAuth)).body.data.entries[0];
 
-      expect(Object.keys(entry).sort()).toEqual(['action', 'actor_name', 'created_at', 'details', 'id', 'target_type']);
+      expect(Object.keys(entry).sort()).toEqual(['action', 'actor_avatar_url', 'actor_name', 'created_at', 'details', 'id', 'target_type']);
       expect(JSON.stringify(entry)).not.toMatch(/203\.0\.113\.9|UA-secret|some_id/);
     });
   });
