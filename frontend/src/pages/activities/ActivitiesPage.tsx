@@ -383,7 +383,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-text-secondary mt-1">
-                    by <Avatar src={entry.actor_avatar_url} name={entry.actor_name} size="xs" decorative className="align-middle mr-1" /><span className="font-medium text-text-primary break-words">{entry.actor_name}</span>
+                    <Avatar src={entry.actor_avatar_url} name={entry.actor_name} size="xs" decorative className="align-middle mr-1" />by <span className="font-medium text-text-primary break-words">{entry.actor_name}</span>
                     {entry.target_type && (
                       <span data-testid="target-type">
                         {' · '}

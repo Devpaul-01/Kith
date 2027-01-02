@@ -169,7 +169,7 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
             <p className="text-sm text-text-primary bg-slate-50 rounded-xl p-3 whitespace-pre-wrap break-words">{dispute.resolution_note}</p>
           )}
           <p className="text-xs text-text-secondary">
-            Resolved by {dispute.resolved_by_name && <Avatar src={dispute.resolved_by_avatar_url} name={dispute.resolved_by_name} size="xs" decorative className="align-middle mr-1" />}{dispute.resolved_by_name ?? 'an admin'}
+            {dispute.resolved_by_name && <Avatar src={dispute.resolved_by_avatar_url} name={dispute.resolved_by_name} size="xs" decorative className="align-middle mr-1" />}Resolved by {dispute.resolved_by_name ?? 'an admin'}
             {dispute.resolved_at ? ` · ${timeAgo(dispute.resolved_at)}` : ''}
           </p>
         </Card>
