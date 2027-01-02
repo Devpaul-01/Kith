@@ -11,11 +11,11 @@ import { getStatusStyle } from './statusColor';
 
 describe('getStatusStyle', () => {
   it('returns the fallback gray style for an unrecognized status', () => {
-    expect(getStatusStyle('some_future_status_not_yet_added')).toBe('bg-gray-100 text-gray-500');
+    expect(getStatusStyle('some_future_status_not_yet_added')).toBe('bg-gray-100 text-gray-600');
   });
 
   it('returns the fallback style for an empty string', () => {
-    expect(getStatusStyle('')).toBe('bg-gray-100 text-gray-500');
+    expect(getStatusStyle('')).toBe('bg-gray-100 text-gray-600');
   });
 
   it('maps a known ledger status (confirmed) to a distinct, non-fallback style', () => {
@@ -37,6 +37,6 @@ describe('getStatusStyle', () => {
     // Documents current behavior: if a caller ever passes a
     // differently-cased status (e.g. from an inconsistent API response),
     // it silently falls back to gray instead of matching.
-    expect(getStatusStyle('CONFIRMED')).toBe('bg-gray-100 text-gray-500');
+    expect(getStatusStyle('CONFIRMED')).toBe('bg-gray-100 text-gray-600');
   });
 });
