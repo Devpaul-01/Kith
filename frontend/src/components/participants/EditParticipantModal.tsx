@@ -10,6 +10,7 @@ import { X } from 'lucide-react';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate } from '@/utils/date';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface Props {
   open: boolean;
@@ -116,9 +117,9 @@ export function EditParticipantModal({
               {participant.display_name}
             </p>
           </div>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1">
+          <IconButton label="Close menu" onClick={onClose}>
             <X size={18} />
-          </button>
+          </IconButton>
         </div>
 
         {/* Body */}
@@ -238,7 +239,7 @@ export function EditParticipantModal({
                   />
                 </div>
                 {targetChanged && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-amber-700">
                     Saving will supersede the current target and record a new one.
                   </p>
                 )}

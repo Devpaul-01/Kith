@@ -16,6 +16,7 @@ import showToast from '@/lib/toast';
 import { formatDate } from '@/utils/date';
 import { Pencil, Trash2, Image as ImageIcon, X, Upload } from 'lucide-react';
 import type { Milestone } from '@/types/models';
+import { IconButton } from '@/components/ui/IconButton';
 
 type MilestoneType = NonNullable<Milestone['milestone_type']>;
 
@@ -240,30 +241,21 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
             
             {isAdmin && (
               <div className="flex items-center gap-1 flex-shrink-0">
-                <button
-                  onClick={() => setShowPhotoModal(true)}
-                  className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors"
-                  title="Add photo"
-                >
-                  <ImageIcon size={14} />
-                </button>
-                <button
-                  onClick={openEdit}
-                  className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
-                  title="Edit milestone"
-                >
-                  <Pencil size={14} />
-                </button>
-                <button
+                <IconButton label="Add photo" tone="primary"
+                  onClick={() => setShowPhotoModal(true)}>
+                  <ImageIcon size={16} />
+                </IconButton>
+                <IconButton label="Edit milestone"
+                  onClick={openEdit}>
+                  <Pencil size={16} />
+                </IconButton>
+                <IconButton label="Delete milestone" tone="danger"
                   onClick={() => {
                     if (confirm('Delete this milestone?')) deleteMutation.mutate();
                   }}
-                  disabled={deleteMutation.isPending}
-                  className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors"
-                  title="Delete milestone"
-                >
-                  <Trash2 size={14} />
-                </button>
+                  disabled={deleteMutation.isPending}>
+                  <Trash2 size={16} />
+                </IconButton>
               </div>
             )}
           </div>
@@ -329,13 +321,10 @@ export function MilestoneCard({ milestone, workspaceId, isAdmin, onDelete, onUpd
                   <ImageIcon size={32} className="text-text-secondary" />
                 </div>
               )}
-              <button
-                onClick={() => setSelectedFile(null)}
-                aria-label="Remove selected file"
-                className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1 transition"
-              >
+              <IconButton label="Remove selected file" className="absolute right-2 top-2 rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-white"
+                onClick={() => setSelectedFile(null)}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
           ) : (
             <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary transition-colors">

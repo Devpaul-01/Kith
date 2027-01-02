@@ -7,7 +7,6 @@ import { memberService } from '@/services/member.service';
 import { containerService } from '@/services/container.service';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
@@ -21,6 +20,8 @@ import { Plus, Users,UsersRound, MoreVertical } from 'lucide-react';
 import showToast from '@/lib/toast';
 import type { Participant, WorkspaceMember } from '@/types/models';
 import { formatDate } from '@/utils/date';
+import { IconButton } from '@/components/ui/IconButton';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 export default function ContainerParticipantsPage() {
   const { id } = useParams<{ id: string }>();
@@ -128,7 +129,7 @@ export default function ContainerParticipantsPage() {
   )}
 </div>
 
-      {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+      {isLoading && <SkeletonList label="Loading participants" />}
 
       {!isLoading && participants.length === 0 && (
         <EmptyState
@@ -166,12 +167,10 @@ export default function ContainerParticipantsPage() {
 
             {/* 3-dot action menu */}
             <div className="relative">
-              <button
-                onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === p.id ? null : p.id); }}
-                className="p-1.5 rounded-lg hover:bg-surface text-text-secondary"
-              >
+              <IconButton label="Participant actions"
+                onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === p.id ? null : p.id); }}>
                 <MoreVertical size={16} />
-              </button>
+              </IconButton>
 
               {openMenuId === p.id && (
                 <div className="absolute right-0 top-8 z-10 w-48 bg-white border border-border rounded-xl shadow-lg py-1">
@@ -205,7 +204,7 @@ export default function ContainerParticipantsPage() {
                   <button
                     onClick={(e) => handleMenuAction(e, 'remove', p)}
                     disabled={removeMutation.isPending}
-                    className="w-full text-left px-3 py-2 text-sm text-danger hover:bg-surface disabled:opacity-50"
+                    className="w-full text-left px-3 py-2 text-sm text-danger-text hover:bg-surface disabled:opacity-50"
                   >
                     Remove
                   </button>

@@ -45,6 +45,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiError } from '@/types/api';
 import { userMessage } from '@/utils/errors';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -444,14 +446,11 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
           </select>
 
           {isAdmin && (
-            <button
+            <IconButton label="Export CSV" tone="primary" className="border border-border"
               title="Export CSV"
-              aria-label="Export CSV"
-              onClick={handleExport}
-              className="p-1.5 rounded-lg border border-border text-text-secondary hover:text-primary hover:border-primary transition-colors"
-            >
-              <Download size={14} />
-            </button>
+              onClick={handleExport}>
+              <Download size={16} />
+            </IconButton>
           )}
 
           <Button size="sm" onClick={() => setShowAdd(true)}>
@@ -461,7 +460,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
       </div>
 
       {/* ── Loading ── */}
-      {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+      {isLoading && <SkeletonList label="Loading ledger" />}
 
       {/* ── Error / not found ── */}
       {isError && (
@@ -517,7 +516,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                   <p className="text-xs text-text-secondary mt-1 italic truncate">{entry.note}</p>
                 )}
                 {entry.confirmed_by_name && (
-                  <p className="text-xs text-emerald-600 mt-0.5">
+                  <p className="text-xs text-emerald-700 mt-0.5">
                     ✓ confirmed by <Avatar src={entry.confirmed_by_avatar_url} name={entry.confirmed_by_name} size="xs" decorative className="align-middle mr-1" />{entry.confirmed_by_name}
                   </p>
                 )}
@@ -537,112 +536,91 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                   </button>
                 )}
 
-                {canReject(entry) && (
-                  <button
-                    title="Reject payment"
-                    aria-label="Reject payment"
-                    onClick={() => { rejectForm.reset(); setRejectEntry(entry); }}
-                    className="text-text-secondary hover:text-danger transition-colors"
-                  >
-                    <XCircle size={14} />
-                  </button>
-                )}
+                {/* Grouped so that on a narrow phone the icons wrap together, never one alone. */}
+                <div className="ml-auto flex items-center sm:ml-0">
+                  {canReject(entry) && (
+                    <IconButton label="Reject payment" tone="danger"
+                      title="Reject payment"
+                      onClick={() => { rejectForm.reset(); setRejectEntry(entry); }}>
+                      <XCircle size={16} />
+                    </IconButton>
+                  )}
 
-                {canEdit(entry) && (
-                  <button 
-                    title="Edit entry"
-                    aria-label="Edit entry" 
-                    onClick={() => openEdit(entry)}
-                    className="text-text-secondary hover:text-primary transition-colors"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                )}
+                  {canEdit(entry) && (
+                    <IconButton label="Edit entry" tone="primary" 
+                      title="Edit entry"
+                      onClick={() => openEdit(entry)}>
+                      <Pencil size={16} />
+                    </IconButton>
+                  )}
 
-                {canUploadProof(entry) && (
-                  <button 
-                    title="Upload proof"
-                    aria-label="Upload proof"
-                    onClick={() => { setProofEntry(entry); setUploadFile(null); }}
-                    className="text-text-secondary hover:text-primary transition-colors"
-                  >
-                    <Upload size={14} />
-                  </button>
-                )}
+                  {canUploadProof(entry) && (
+                    <IconButton label="Upload proof" tone="primary" 
+                      title="Upload proof"
+                      onClick={() => { setProofEntry(entry); setUploadFile(null); }}>
+                      <Upload size={16} />
+                    </IconButton>
+                  )}
 
-                {hasProofs && (isAdmin || entry.contributor_id === memberId) && (
-                  <button
-                    title={`View proof${entry.proofs!.length > 1 ? ` (${entry.proofs!.length})` : ''}`}
-                    aria-label="View proof"
-                    onClick={() => handleViewProof(entry)}
-                    className="text-text-secondary hover:text-primary transition-colors"
-                  >
-                    <Eye size={14} />
-                  </button>
-                )}
+                  {hasProofs && (isAdmin || entry.contributor_id === memberId) && (
+                    <IconButton label="View proof" tone="primary"
+                      title={`View proof${entry.proofs!.length > 1 ? ` (${entry.proofs!.length})` : ''}`}
+                      onClick={() => handleViewProof(entry)}>
+                      <Eye size={16} />
+                    </IconButton>
+                  )}
 
-                {hasProofs && canDeleteProof(entry) && (
-                  <button
-                    title="Remove proof"
-                    aria-label="Remove proof"
-                    onClick={() => {
-                      if (confirm('Remove this proof file?')) {
-                        deleteProofMutation.mutate({ entryId: entry.id, proofIndex: entry.proofs!.length - 1 });
-                      }
-                    }}
-                    disabled={deleteProofMutation.isPending}
-                    className="text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
+                  {hasProofs && canDeleteProof(entry) && (
+                    <IconButton label="Remove proof" tone="danger"
+                      title="Remove proof"
+                      onClick={() => {
+                        if (confirm('Remove this proof file?')) {
+                          deleteProofMutation.mutate({ entryId: entry.id, proofIndex: entry.proofs!.length - 1 });
+                        }
+                      }}
+                      disabled={deleteProofMutation.isPending}>
+                      <X size={16} />
+                    </IconButton>
+                  )}
 
-                {myDisputeByEntry.has(entry.id) && (
-                  <Link
-                    to={`/app/disputes/${myDisputeByEntry.get(entry.id)}`}
-                    className="text-xs text-primary font-semibold hover:underline whitespace-nowrap"
-                  >
-                    View dispute
-                  </Link>
-                )}
+                  {myDisputeByEntry.has(entry.id) && (
+                    <Link
+                      to={`/app/disputes/${myDisputeByEntry.get(entry.id)}`}
+                      className="text-xs text-primary font-semibold hover:underline whitespace-nowrap"
+                    >
+                      View dispute
+                    </Link>
+                  )}
 
-                {canDispute(entry) && (
-                  <button
-                    title="Raise dispute"
-                    aria-label="Raise dispute"
-                    onClick={() => { disputeForm.reset(); setDisputeEntry(entry); }}
-                    className="text-text-secondary hover:text-amber-500 transition-colors"
-                  >
-                    <AlertTriangle size={14} />
-                  </button>
-                )}
+                  {canDispute(entry) && (
+                    <IconButton label="Raise dispute" tone="warning"
+                      title="Raise dispute"
+                      onClick={() => { disputeForm.reset(); setDisputeEntry(entry); }}>
+                      <AlertTriangle size={16} />
+                    </IconButton>
+                  )}
 
-                {canCorrect(entry) && (
-                  <button 
-                    title="Correct the amount"
-                    aria-label="Correct the amount"
-                    onClick={() => { corrForm.reset({ corrected_amount: entry.original_amount }); setCorrEntry(entry); }}
-                    className="text-text-secondary hover:text-primary transition-colors"
-                  >
-                    <GitBranch size={14} />
-                  </button>
-                )}
+                  {canCorrect(entry) && (
+                    <IconButton label="Correct the amount" tone="primary" 
+                      title="Correct the amount"
+                      onClick={() => { corrForm.reset({ corrected_amount: entry.original_amount }); setCorrEntry(entry); }}>
+                      <GitBranch size={16} />
+                    </IconButton>
+                  )}
 
-                {canDelete(entry) && (
-                  <button
-                    title="Delete entry"
-                    aria-label="Delete entry"
-                    onClick={() => {
-                      if (confirm('Delete this entry? This cannot be undone.')) {
-                        deleteMutation.mutate(entry.id);
-                      }
-                    }}
-                    disabled={deleteMutation.isPending}
-                    className="text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
+                  {canDelete(entry) && (
+                    <IconButton label="Delete entry" tone="danger"
+                      title="Delete entry"
+                      onClick={() => {
+                        if (confirm('Delete this entry? This cannot be undone.')) {
+                          deleteMutation.mutate(entry.id);
+                        }
+                      }}
+                      disabled={deleteMutation.isPending}>
+                      <Trash2 size={16} />
+                    </IconButton>
+                  )}
+                </div>
               </div>
             </div>
           );

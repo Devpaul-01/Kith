@@ -203,7 +203,7 @@ export default function ContainerSummaryPage() {
         {isAdmin && participants.length > 0 && hasMoneyTracking && (
           <div className="mt-4 pt-4 border-t border-border">
             <h3 className="text-sm font-semibold text-text-primary mb-3">Contributors</h3>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <div tabIndex={0} role="group" aria-label="Contributors" className="space-y-2 max-h-64 overflow-y-auto">
               {participants.map((p) => (
                 <div key={p.member_id} className="flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">

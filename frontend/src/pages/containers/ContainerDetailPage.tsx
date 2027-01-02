@@ -18,7 +18,6 @@ import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
-import { Spinner } from '@/components/ui/Spinner';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -28,6 +27,8 @@ import { formatDate } from '@/utils/date';
 import { cn } from '@/utils/cn';
 import showToast from '@/lib/toast';
 import type { Container } from '@/types/models';
+import { IconButton } from '@/components/ui/IconButton';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared type for an outcome file object (matches backend completeContainerSchema)
@@ -248,32 +249,32 @@ export function ConvertToRecurringModal({
             <input type="text" placeholder={container.name}
               className="w-full border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 bg-white"
               {...register('new_name')} />
-            {errors.new_name && <p className="text-xs text-danger mt-1">{errors.new_name.message}</p>}
+            {errors.new_name && <p className="text-xs text-danger-text mt-1">{errors.new_name.message}</p>}
           </div>
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Recurrence cadence <span className="text-danger">*</span></label>
+            <label className="block text-xs font-medium text-text-secondary mb-1">Recurrence cadence <span className="text-danger-text">*</span></label>
             <select className="w-full text-sm border border-border rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40 bg-white" {...register('recurrence_cadence')}>
               <option value="monthly">Monthly</option>
               <option value="quarterly">Quarterly</option>
               <option value="yearly">Yearly</option>
               <option value="custom">Custom (every X days)</option>
             </select>
-            {errors.recurrence_cadence && <p className="text-xs text-danger mt-1">{errors.recurrence_cadence.message}</p>}
+            {errors.recurrence_cadence && <p className="text-xs text-danger-text mt-1">{errors.recurrence_cadence.message}</p>}
           </div>
           {cadence === 'custom' && (
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1">Every X days <span className="text-danger">*</span></label>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Every X days <span className="text-danger-text">*</span></label>
               <input type="number" min="1" placeholder="e.g. 14"
                 className="w-full border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 bg-white"
                 {...register('recurrence_days')} />
-              {errors.recurrence_days && <p className="text-xs text-danger mt-1">{errors.recurrence_days.message}</p>}
+              {errors.recurrence_days && <p className="text-xs text-danger-text mt-1">{errors.recurrence_days.message}</p>}
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1">Start date <span className="text-danger">*</span></label>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Start date <span className="text-danger-text">*</span></label>
               <input type="date" className="w-full border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 bg-white" {...register('recurrence_start')} />
-              {errors.recurrence_start && <p className="text-xs text-danger mt-1">{errors.recurrence_start.message}</p>}
+              {errors.recurrence_start && <p className="text-xs text-danger-text mt-1">{errors.recurrence_start.message}</p>}
             </div>
             <div>
               <label className="block text-xs font-medium text-text-secondary mb-1">End date <span className="font-normal text-text-secondary">(optional)</span></label>
@@ -324,8 +325,8 @@ export function FilePill({
 }: { pf: PendingFile; onRemove: () => void }) {
   const Icon = isImageFile(pf.file) ? ImageIcon : FileText;
   const statusColor =
-    pf.status === 'done'      ? 'text-success'  :
-    pf.status === 'error'     ? 'text-danger'   :
+    pf.status === 'done'      ? 'text-success-text'  :
+    pf.status === 'error'     ? 'text-danger-text'   :
     pf.status === 'uploading' ? 'text-primary'  :
     'text-text-secondary';
 
@@ -341,10 +342,9 @@ export function FilePill({
       {/* E2E-07: a failed file used to have no remove button, so one bad upload left the
           dialog with no way forward. Anything that is not mid-upload can be removed. */}
       {pf.status !== 'uploading' && (
-        <button onClick={onRemove} aria-label={`Remove ${pf.file.name}`}
-          className="shrink-0 text-text-secondary hover:text-danger transition-colors">
-          <X size={13} />
-        </button>
+        <IconButton label={`Remove ${pf.file.name}`} tone="danger" onClick={onRemove}>
+          <X size={16} />
+        </IconButton>
       )}
     </div>
   );
@@ -565,7 +565,7 @@ export function CompleteContainerModal({
 
         {/* Re-try hint if any uploads errored */}
         {hasErrors && (
-          <p className="text-xs text-danger bg-danger/5 border border-danger/20 rounded-lg px-3 py-2">
+          <p className="text-xs text-danger-text bg-danger/5 border border-danger/20 rounded-lg px-3 py-2">
             Some files failed to upload. Remove them, or press Complete Container to try them again.
           </p>
         )}
@@ -683,7 +683,7 @@ export default function ContainerDetailPage() {
     navigate(`/app/containers/${newId}`);
   };
 
-  if (isLoading) return <div className="flex justify-center py-16"><Spinner size="lg" /></div>;
+  if (isLoading) return <PageSkeleton />;
   if (!container) return <div className="p-6 text-center text-text-secondary">Container not found.</div>;
 
   const containerType = container.container_type;
@@ -726,70 +726,56 @@ export default function ContainerDetailPage() {
         </div>
 
         {/* Action icon buttons — compact row, no longer competing with cover */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-1 sm:flex-shrink-0 sm:flex-nowrap">
           {isAdmin && (
-            <button onClick={() => setShowEdit(true)}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
-              title="Edit container">
-              <Pencil size={15} />
-            </button>
+            <IconButton label="Edit container" onClick={() => setShowEdit(true)}>
+              <Pencil size={16} />
+            </IconButton>
           )}
 
           {isAdmin && !container.public_token && (
-            <button onClick={() => generatePublicLinkMutation.mutate()}
-              disabled={generatePublicLinkMutation.isPending}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors disabled:opacity-50"
-              title="Generate public link">
-              <Share2 size={15} />
-            </button>
+            <IconButton label="Generate public link" tone="primary" onClick={() => generatePublicLinkMutation.mutate()}
+              disabled={generatePublicLinkMutation.isPending}>
+              <Share2 size={16} />
+            </IconButton>
           )}
 
           {isAdmin && container.public_token && (
             <>
-              <button onClick={handleCopyPublicLink}
-                className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors"
-                title="Copy public link" aria-label="Copy public link">
-                <LinkIcon size={15} />
-              </button>
-              <button onClick={handleRevokePublicLink}
+              <IconButton label="Copy public link" tone="primary" onClick={handleCopyPublicLink}
+                title="Copy public link">
+                <LinkIcon size={16} />
+              </IconButton>
+              <IconButton label="Turn off public page" tone="danger" onClick={handleRevokePublicLink}
                 disabled={revokePublicLinkMutation.isPending}
-                className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors disabled:opacity-50"
-                title="Turn off public page" aria-label="Turn off public page">
-                <Link2Off size={15} />
-              </button>
+                title="Turn off public page">
+                <Link2Off size={16} />
+              </IconButton>
             </>
           )}
 
           {isAdmin && isEvent && isActive && (
-            <button onClick={() => setShowConvert(true)}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors"
-              title="Convert to recurring pool">
-              <RefreshCw size={15} />
-            </button>
+            <IconButton label="Convert to recurring pool" tone="primary" onClick={() => setShowConvert(true)}>
+              <RefreshCw size={16} />
+            </IconButton>
           )}
 
           {isAdmin && isActive && (
-            <button onClick={() => setShowComplete(true)}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-success hover:bg-surface-secondary transition-colors"
-              title="Mark as completed">
-              <CheckCircle size={15} />
-            </button>
+            <IconButton label="Mark as completed" tone="success" onClick={() => setShowComplete(true)}>
+              <CheckCircle size={16} />
+            </IconButton>
           )}
 
           {isAdmin && !isArchived && (
-            <button onClick={handleArchive} disabled={archiveMutation.isPending}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-warning hover:bg-surface-secondary transition-colors disabled:opacity-50"
-              title="Archive container">
-              <Archive size={15} />
-            </button>
+            <IconButton label="Archive container" tone="warning" onClick={handleArchive} disabled={archiveMutation.isPending}>
+              <Archive size={16} />
+            </IconButton>
           )}
 
           {isAdmin && (isArchived || !isActive) && (
-            <button onClick={handleDelete} disabled={deleteMutation.isPending}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors disabled:opacity-50"
-              title="Delete container">
-              <Trash2 size={15} />
-            </button>
+            <IconButton label="Delete container" tone="danger" onClick={handleDelete} disabled={deleteMutation.isPending}>
+              <Trash2 size={16} />
+            </IconButton>
           )}
 
           <Badge status={container.status} />
@@ -850,7 +836,7 @@ export default function ContainerDetailPage() {
               <p className="text-text-secondary text-xs">Public Page</p>
               <p className="font-medium text-text-primary">
                 {container.public_token
-                  ? <span className="text-success">Enabled</span>
+                  ? <span className="text-success-text">Enabled</span>
                   : <span className="text-text-secondary">Disabled</span>}
               </p>
             </div>

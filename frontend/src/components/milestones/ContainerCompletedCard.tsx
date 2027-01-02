@@ -29,7 +29,7 @@ export function ContainerCompletedCard({ item }: ContainerCompletedCardProps) {
                   ✓ Completed
                 </span>
               </div>
-              <p className="text-xs text-success font-medium mt-0.5">
+              <p className="text-xs text-success-text font-medium mt-0.5">
                 📅 Completed on {formatDate(item.date)}
               </p>
               {item.description && (

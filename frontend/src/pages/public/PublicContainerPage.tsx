@@ -91,7 +91,7 @@ export default function PublicContainerPage() {
                   <Avatar src={p.avatar_path ? `${API_BASE_URL ?? ''}${p.avatar_path}` : null} name={p.display_name} size="sm" decorative />
                   <span className="text-text-primary break-words min-w-0">{p.display_name || 'A contributor'}</span>
                 </span>
-                <span className={p.status === 'paid' ? 'text-green-600 font-medium' : 'text-text-secondary'}>
+                <span className={p.status === 'paid' ? 'text-green-700 font-medium' : 'text-text-secondary'}>
                   {p.status === 'paid' ? 'Paid' : 'Pending'}
                 </span>
               </li>

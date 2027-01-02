@@ -37,7 +37,7 @@ function setup() {
 
 async function clickRemove() {
   await screen.findByText('Ada Obi');
-  await userEvent.click(document.querySelector('button.p-1\\.5') as HTMLElement);
+  await userEvent.click(screen.getByRole('button', { name: 'Participant actions' }));
   await userEvent.click(screen.getByRole('button', { name: /^remove$/i }));
 }
 

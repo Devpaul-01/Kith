@@ -7,6 +7,7 @@ import type { Participant, ContributorTarget } from '@/types/models';
 import { X, CheckCircle } from 'lucide-react';
 import { formatDate } from '@/utils/date';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface Props {
   open: boolean;
@@ -40,9 +41,9 @@ export function TargetHistoryModal({ open, onClose, participant, workspaceId, co
               {participant.display_name}
             </p>
           </div>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1">
+          <IconButton label="Close menu" onClick={onClose}>
             <X size={18} />
-          </button>
+          </IconButton>
         </div>
 
         {/* Body */}
@@ -69,7 +70,7 @@ export function TargetHistoryModal({ open, onClose, participant, workspaceId, co
                         <CurrencyAmount amount={t.target_amount} currency={t.target_currency} />
                       </span>
                       {t.is_current && !t.cycle_id && (
-                        <span className="flex items-center gap-0.5 text-xs text-green-600 font-medium">
+                        <span className="flex items-center gap-0.5 text-xs text-green-700 font-medium">
                           <CheckCircle size={12} /> Current
                         </span>
                       )}

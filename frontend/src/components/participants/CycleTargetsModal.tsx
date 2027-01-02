@@ -11,6 +11,7 @@ import type { Participant, CycleTargetEntry } from '@/types/models';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatDate } from '@/utils/date';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface Props {
   open: boolean;
@@ -34,7 +35,7 @@ const STATUS_STYLES: Record<string, string> = {
   partial: 'bg-amber-100 text-amber-700',
   pending: 'bg-gray-100 text-gray-600',
   overdue: 'bg-red-100 text-red-700',
-  skipped: 'bg-gray-100 text-gray-400',
+  skipped: 'bg-gray-100 text-gray-600',
 };
 
 export function CycleTargetsModal({ open, onClose, participant, workspaceId, containerId }: Props) {
@@ -121,9 +122,9 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
               {participant.display_name}
             </p>
           </div>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1">
+          <IconButton label="Close menu" onClick={onClose}>
             <X size={18} />
-          </button>
+          </IconButton>
         </div>
 
         {/* Body */}

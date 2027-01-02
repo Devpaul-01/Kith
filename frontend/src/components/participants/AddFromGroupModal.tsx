@@ -171,7 +171,7 @@ export function AddFromGroupModal({
 
         {/* Warning if no money/tasks enabled but container has them */}
         {enableMoney && !moneyEnabled && (
-          <p className="text-xs text-warning bg-warning/10 rounded-lg p-2">
+          <p className="text-xs text-warning-text bg-warning/10 rounded-lg p-2">
             ⚠️ Money tracking is enabled for this container, but you're not enabling it for these participants. They won't be able to record contributions.
           </p>
         )}

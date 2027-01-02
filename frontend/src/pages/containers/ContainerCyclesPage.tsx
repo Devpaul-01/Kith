@@ -7,7 +7,6 @@ import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Badge } from '@/components/ui/Badge';
-import { Spinner } from '@/components/ui/Spinner';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { formatDate } from '@/utils/date';
@@ -17,6 +16,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import type { Cycle } from '@/types/models';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { CycleOverrideModal } from '@/components/cycles/CycleOverrideModal';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 export default function ContainerCyclesPage() {
   const { id: containerId } = useParams<{ id: string }>();
@@ -65,7 +65,7 @@ export default function ContainerCyclesPage() {
         )}
       </div>
 
-      {cyclesLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+      {cyclesLoading && <SkeletonList label="Loading cycles" />}
 
       {!cyclesLoading && cycles.length === 0 && (
         <div className="text-center py-8 text-text-secondary">
@@ -79,7 +79,7 @@ export default function ContainerCyclesPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <p className="font-medium text-text-primary">Cycle {c.cycle_number}</p>
-                <Badge status={c.status} />
+                <Badge status={c.status === 'open' ? 'cycle_open' : c.status} label={c.status} />
               </div>
               {/* FIX: backend override allows 'open' or 'upcoming' cycles */}
               {isAdmin && (c.status === 'open' || c.status === 'upcoming') && (

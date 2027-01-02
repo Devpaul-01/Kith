@@ -9,6 +9,7 @@ import showToast from '@/lib/toast';
 import { loadIntoMemory, putToSignedUrl } from '@/utils/upload';
 import { shrinkImage } from '@/utils/shrinkImage';
 import { Upload, X, Image } from 'lucide-react';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface CoverPhotoUploadProps {
   workspaceId: string;
@@ -176,12 +177,10 @@ export function CoverPhotoUpload({
                 alt="Preview"
                 className="w-full h-48 object-cover"
               />
-              <button
-                onClick={clearSelection}
-                className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1 transition"
-              >
+              <IconButton label="Close menu"
+                onClick={clearSelection}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
           ) : (
             <div

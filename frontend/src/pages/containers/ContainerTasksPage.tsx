@@ -10,7 +10,6 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Spinner } from '@/components/ui/Spinner';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -25,6 +24,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -61,10 +62,10 @@ function TaskStatusChip({ task }: { task: Task }) {
     <div className="flex flex-col items-end gap-0.5">
       <Badge status={task.status} />
       {task.status === 'completed' && !task.admin_confirmed_at && (
-        <span className="text-[10px] text-warning font-medium">Awaiting confirmation</span>
+        <span className="text-[10px] text-warning-text font-medium">Awaiting confirmation</span>
       )}
       {task.admin_confirmed_at && (
-        <span className="text-[10px] text-success font-medium flex items-center gap-0.5">
+        <span className="text-[10px] text-success-text font-medium flex items-center gap-0.5">
           <CheckCircle size={10} /> Confirmed
         </span>
       )}
@@ -118,33 +119,24 @@ function TaskCard({
 
         {isAdmin ? (
           <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            <button title="View details"
-              className="p-1 rounded hover:bg-surface-alt text-text-secondary hover:text-text-primary transition"
-              onClick={() => onViewDetail(task)}
-            >
-              <Eye size={14} />
-            </button>
+            <IconButton label="View details" 
+              onClick={() => onViewDetail(task)}>
+              <Eye size={16} />
+            </IconButton>
             {needsConfirm && (
-              <button
-                title={hasProofs ? 'View proof & confirm' : 'Confirm task'}
-                className="p-1 rounded hover:bg-surface-alt text-success hover:text-success transition"
-                onClick={() => onConfirm(task)}
-              >
-                <CheckCircle size={14} />
-              </button>
+              <IconButton label={hasProofs ? 'View proof & confirm' : 'Confirm task'} tone="success"
+                onClick={() => onConfirm(task)}>
+                <CheckCircle size={16} />
+              </IconButton>
             )}
-            <button title="Reassign"
-              className="p-1 rounded hover:bg-surface-alt text-text-secondary hover:text-text-primary transition"
-              onClick={() => onReassign(task)}
-            >
-              <UserCheck size={14} />
-            </button>
-            <button title="Delete task"
-              className="p-1 rounded hover:bg-surface-alt text-danger hover:text-danger transition"
-              onClick={() => onDelete(task)}
-            >
-              <Trash2 size={14} />
-            </button>
+            <IconButton label="Reassign" 
+              onClick={() => onReassign(task)}>
+              <UserCheck size={16} />
+            </IconButton>
+            <IconButton label="Delete task" tone="danger" 
+              onClick={() => onDelete(task)}>
+              <Trash2 size={16} />
+            </IconButton>
           </div>
         ) : (
           <div className="flex items-center gap-2">
@@ -154,7 +146,7 @@ function TaskCard({
               </button>
             )}
             {isMyTask && task.status === 'in_progress' && (
-              <button className="text-xs text-success font-semibold hover:underline" onClick={() => onComplete(task)}>
+              <button className="text-xs text-success-text font-semibold hover:underline" onClick={() => onComplete(task)}>
                 Complete
               </button>
             )}
@@ -376,13 +368,13 @@ export default function ContainerTasksPage() {
       {isAdmin && tasks.length > 0 && (() => {
         const needConfirm = tasks.filter(t => t.status === 'completed' && !t.admin_confirmed_at).length;
         return needConfirm > 0 ? (
-          <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-2 text-sm text-warning font-medium">
+          <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-2 text-sm text-warning-text font-medium">
             {needConfirm} task{needConfirm !== 1 ? 's' : ''} awaiting your confirmation
           </div>
         ) : null;
       })()}
 
-      {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+      {isLoading && <SkeletonList label="Loading tasks" />}
       {!isLoading && tasks.length === 0 && (
         <EmptyState
           icon={<CheckSquare size={36} />}
@@ -429,6 +421,7 @@ export default function ContainerTasksPage() {
               <div className="text-xs text-text-secondary py-1">Loading members…</div>
             ) : (
               <select
+                aria-label="Assign to"
                 className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
                 {...createForm.register('assigned_to')}
               >
@@ -517,18 +510,15 @@ export default function ContainerTasksPage() {
                           Uploaded {formatDate(proof.uploaded_at)}
                         </p>
                         {(isAdmin || detailTask.assigned_to === currentMemberId) && (
-                          <button
-                            title="Remove proof"
+                          <IconButton label="Remove proof" tone="danger"
                             onClick={() => {
                               if (confirm('Remove this proof file?')) {
                                 deleteProofMutation.mutate({ taskId: detailTask.id, proofIndex: i });
                               }
                             }}
-                            disabled={deleteProofMutation.isPending}
-                            className="text-text-secondary hover:text-danger transition-colors disabled:opacity-50"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+                            disabled={deleteProofMutation.isPending}>
+                            <Trash2 size={16} />
+                          </IconButton>
                         )}
                       </div>
                     </div>
@@ -537,7 +527,7 @@ export default function ContainerTasksPage() {
               </div>
             )}
             {detailTask.admin_confirmed_at && (
-              <div className="rounded-lg bg-success/10 border border-success/30 px-3 py-2 text-xs text-success">
+              <div className="rounded-lg bg-success/10 border border-success/30 px-3 py-2 text-xs text-success-text">
                 ✓ Confirmed {formatDate(detailTask.admin_confirmed_at)}
                 {detailTask.admin_note && ` — "${detailTask.admin_note}"`}
               </div>
@@ -637,6 +627,7 @@ export default function ContainerTasksPage() {
                 <div className="text-xs text-text-secondary py-1">Loading members…</div>
               ) : (
                 <select
+                  aria-label="Assign to"
                   className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
                   value={reassignMemberId}
                   onChange={e => setReassignMemberId(e.target.value)}
@@ -688,7 +679,7 @@ export default function ContainerTasksPage() {
                   <div className="flex items-center justify-between border border-border rounded-lg px-3 py-2 bg-surface-alt">
                     <span className="text-xs truncate text-text-primary">{proofFile.name}</span>
                     <button
-                      className="text-xs text-danger hover:underline ml-2 flex-shrink-0"
+                      className="text-xs text-danger-text hover:underline ml-2 flex-shrink-0"
                       onClick={() => { setProofFile(null); if (proofInputRef.current) proofInputRef.current.value = ''; }}
                     >
                       Remove
