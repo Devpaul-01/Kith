@@ -1,6 +1,8 @@
 {
   "name": "kith-backend",
   "version": "1.0.0",
+  "license": "UNLICENSED",
+  "private": true,
   "description": "Kith — Family Coordination Platform Backend API",
   "main": "src/start-all.js",
   "scripts": {

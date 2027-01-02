@@ -1,6 +1,7 @@
 {
   "name": "kith-frontend",
   "version": "1.0.0",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "scripts": {
