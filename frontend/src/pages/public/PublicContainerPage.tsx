@@ -6,6 +6,8 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
+import { Avatar } from '@/components/ui/Avatar';
+import { API_BASE_URL } from '@/lib/axios';
 
 interface PublicContainer {
   name: string;
@@ -24,6 +26,8 @@ interface PublicContainer {
 interface PublicContributor {
   display_name?: string | null;
   status: 'paid' | 'pending';
+  /** API-relative; only sent when the person has a picture. */
+  avatar_path?: string;
 }
 
 export default function PublicContainerPage() {
@@ -83,7 +87,10 @@ export default function PublicContainerPage() {
           <ul className="divide-y divide-border">
             {c.contributors.map((p, i) => (
               <li key={`${p.display_name ?? 'anon'}-${i}`} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-text-primary">{p.display_name || 'A contributor'}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Avatar src={p.avatar_path ? `${API_BASE_URL ?? ''}${p.avatar_path}` : null} name={p.display_name} size="sm" decorative />
+                  <span className="text-text-primary break-words min-w-0">{p.display_name || 'A contributor'}</span>
+                </span>
                 <span className={p.status === 'paid' ? 'text-green-600 font-medium' : 'text-text-secondary'}>
                   {p.status === 'paid' ? 'Paid' : 'Pending'}
                 </span>
