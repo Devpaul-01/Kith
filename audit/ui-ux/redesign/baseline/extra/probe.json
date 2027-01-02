@@ -1,0 +1,934 @@
+{
+  "axe": {
+    "desktop:landing": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "landmark-unique",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".gap-8"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 48,
+        "sample": ".max-w-3xl.text-center.mx-auto > .translate-y-0.opacity-100.duration-700:nth-child(1)"
+      }
+    ],
+    "desktop:login": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 8,
+        "sample": ".mb-8"
+      }
+    ],
+    "desktop:signup": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 10,
+        "sample": ".mb-8"
+      }
+    ],
+    "desktop:public-event": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".text-green-600"
+      }
+    ],
+    "desktop:dashboard": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:events": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:event": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".text-success"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:ledger": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 4,
+        "sample": ".sm\\:flex-row.sm\\:items-center.sm\\:justify-between:nth-child(1) > .flex-1.min-w-0 > .text-emerald-600.mt-0\\.5.text-xs"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:tasks": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:participants": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 6,
+        "sample": ".border.p-4.bg-white:nth-child(1) > .relative > .hover\\:bg-surface.p-1\\.5.rounded-lg"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:summary": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:cycles": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "sample": ".border.p-4.space-y-3:nth-child(2) > .justify-between.items-center.flex > .gap-3.items-center.flex > .bg-gray-100.text-gray-500.px-2\\.5"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:members": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".bg-gray-100"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:member": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:engagement": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 5,
+        "sample": ".text-green-600"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:groups": [
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h3"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:disputes": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:dispute": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".hover\\:bg-red-600"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:activities": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:timeline": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:notifications": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 6,
+        "sample": ".border > .text-left.hover\\:bg-slate-50.last\\:border-0:nth-child(1) > .items-start.gap-3.flex > .min-w-0.flex-1 > .text-slate-400.mt-1.text-xs"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:profile": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "desktop:workspace-settings": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "desktop:notification-settings": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".justify-between.last\\:border-0.py-3 > .w-11.h-6.relative"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:landing": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 48,
+        "sample": ".translate-y-0.opacity-100.duration-700:nth-child(1)"
+      }
+    ],
+    "360:login": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 8,
+        "sample": ".mb-8"
+      }
+    ],
+    "360:signup": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 10,
+        "sample": ".mb-8"
+      }
+    ],
+    "360:public-event": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".text-green-600"
+      }
+    ],
+    "360:dashboard": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:events": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:event": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".text-success"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:ledger": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "sample": ".sm\\:flex-row.sm\\:items-center.sm\\:justify-between:nth-child(1) > .flex-1.min-w-0 > .text-emerald-600.mt-0\\.5.text-xs"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:tasks": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".lg\\:hidden.rounded-lg.p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:participants": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 7,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:summary": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      },
+      {
+        "id": "scrollable-region-focusable",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".space-y-2"
+      }
+    ],
+    "360:cycles": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "sample": ".border.p-4.space-y-3:nth-child(2) > .justify-between.items-center.flex > .gap-3.items-center.flex > .bg-gray-100.text-gray-500.px-2\\.5"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:members": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".bg-gray-100"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:member": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".lg\\:hidden.p-1.rounded-lg"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:engagement": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "sample": ".text-green-600"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:groups": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h3"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:disputes": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:dispute": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:activities": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:timeline": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".lg\\:hidden.p-1.rounded-lg"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:notifications": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 6,
+        "sample": ".border > .text-left.hover\\:bg-slate-50.last\\:border-0:nth-child(1) > .items-start.gap-3.flex > .min-w-0.flex-1 > .text-slate-400.mt-1.text-xs"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:profile": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".lg\\:hidden.p-1.rounded-lg"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "360:workspace-settings": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".lg\\:hidden.p-1.rounded-lg"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "360:notification-settings": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 2,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": "h2"
+      }
+    ],
+    "dialog:new-event": [],
+    "dialog:invite": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".bg-gray-100"
+      }
+    ],
+    "dialog:add-member": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "sample": ".bg-gray-100"
+      }
+    ],
+    "dialog:ledger-add": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 4,
+        "sample": ".sm\\:flex-row.sm\\:items-center.sm\\:justify-between:nth-child(1) > .flex-1.min-w-0 > .text-emerald-600.mt-0\\.5.text-xs"
+      }
+    ],
+    "dialog:task-add": [
+      {
+        "id": "select-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": "select"
+      }
+    ],
+    "dialog:task-bulk": [],
+    "dialog:create-group": [],
+    "dialog:milestone": [],
+    "dialog:workspace-switcher": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ],
+    "dialog:mobile-menu": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "nodes": 1,
+        "sample": ".p-1"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "sample": ".py-4 > h2"
+      }
+    ]
+  },
+  "overflow": [
+    {
+      "name": "360:event",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Tasks Participants Summary"
+      ]
+    },
+    {
+      "name": "360:ledger",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Tasks Participants Summary"
+      ]
+    },
+    {
+      "name": "360:tasks",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Tasks Participants Summary"
+      ]
+    },
+    {
+      "name": "360:participants",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Tasks Participants Summary"
+      ]
+    },
+    {
+      "name": "360:summary",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Tasks Participants Summary"
+      ]
+    },
+    {
+      "name": "360:cycles",
+      "px": 0,
+      "clipped": [
+        "Overview Ledger Participants Cycles Summary"
+      ]
+    }
+  ],
+  "smallTargets": {
+    "desktop:landing": "10/31",
+    "desktop:login": "3/7",
+    "desktop:signup": "2/8",
+    "desktop:public-event": "0/0",
+    "desktop:dashboard": "3/25",
+    "desktop:events": "2/26",
+    "desktop:event": "9/36",
+    "desktop:ledger": "14/42",
+    "desktop:tasks": "10/40",
+    "desktop:participants": "7/36",
+    "desktop:summary": "1/28",
+    "desktop:cycles": "1/32",
+    "desktop:members": "1/34",
+    "desktop:member": "3/28",
+    "desktop:engagement": "6/28",
+    "desktop:groups": "2/25",
+    "desktop:disputes": "1/27",
+    "desktop:dispute": "2/27",
+    "desktop:activities": "1/27",
+    "desktop:timeline": "4/30",
+    "desktop:notifications": "1/30",
+    "desktop:profile": "1/34",
+    "desktop:workspace-settings": "1/34",
+    "desktop:notification-settings": "3/26",
+    "360:landing": "6/25",
+    "360:login": "3/7",
+    "360:signup": "2/8",
+    "360:public-event": "0/0",
+    "360:dashboard": "4/27",
+    "360:events": "2/28",
+    "360:event": "10/38",
+    "360:ledger": "15/44",
+    "360:tasks": "11/42",
+    "360:participants": "8/38",
+    "360:summary": "2/30",
+    "360:cycles": "2/34",
+    "360:members": "2/36",
+    "360:member": "4/30",
+    "360:engagement": "2/30",
+    "360:groups": "3/27",
+    "360:disputes": "2/29",
+    "360:dispute": "3/29",
+    "360:activities": "2/29",
+    "360:timeline": "5/32",
+    "360:notifications": "2/32",
+    "360:profile": "2/36",
+    "360:workspace-settings": "2/36",
+    "360:notification-settings": "4/28",
+    "dialog:new-event": "5/39",
+    "dialog:invite": "2/37",
+    "dialog:add-member": "2/43",
+    "dialog:ledger-add": "15/49",
+    "dialog:task-add": "11/47",
+    "dialog:task-bulk": "11/44",
+    "dialog:create-group": "9/36",
+    "dialog:milestone": "5/37",
+    "dialog:workspace-switcher": "3/27",
+    "dialog:mobile-menu": "4/27"
+  },
+  "unlabelled": {
+    "desktop:landing": 0,
+    "desktop:login": 0,
+    "desktop:signup": 0,
+    "desktop:public-event": 0,
+    "desktop:dashboard": 0,
+    "desktop:events": 0,
+    "desktop:event": 0,
+    "desktop:ledger": 0,
+    "desktop:tasks": 0,
+    "desktop:participants": 6,
+    "desktop:summary": 0,
+    "desktop:cycles": 0,
+    "desktop:members": 0,
+    "desktop:member": 0,
+    "desktop:engagement": 0,
+    "desktop:groups": 0,
+    "desktop:disputes": 0,
+    "desktop:dispute": 0,
+    "desktop:activities": 0,
+    "desktop:timeline": 0,
+    "desktop:notifications": 0,
+    "desktop:profile": 0,
+    "desktop:workspace-settings": 0,
+    "desktop:notification-settings": 2,
+    "360:landing": 0,
+    "360:login": 0,
+    "360:signup": 0,
+    "360:public-event": 0,
+    "360:dashboard": 1,
+    "360:events": 1,
+    "360:event": 1,
+    "360:ledger": 1,
+    "360:tasks": 1,
+    "360:participants": 7,
+    "360:summary": 1,
+    "360:cycles": 1,
+    "360:members": 1,
+    "360:member": 1,
+    "360:engagement": 1,
+    "360:groups": 1,
+    "360:disputes": 1,
+    "360:dispute": 1,
+    "360:activities": 1,
+    "360:timeline": 1,
+    "360:notifications": 1,
+    "360:profile": 1,
+    "360:workspace-settings": 1,
+    "360:notification-settings": 3,
+    "dialog:new-event": 0,
+    "dialog:invite": 0,
+    "dialog:add-member": 0,
+    "dialog:ledger-add": 0,
+    "dialog:task-add": 0,
+    "dialog:task-bulk": 0,
+    "dialog:create-group": 0,
+    "dialog:milestone": 0,
+    "dialog:workspace-switcher": 0,
+    "dialog:mobile-menu": 1
+  },
+  "focus": {
+    "new-event:open-after-escape": 0,
+    "invite:open-after-escape": 0,
+    "add-member:open-after-escape": 0,
+    "ledger-add:open-after-escape": 0,
+    "task-add:open-after-escape": 0,
+    "task-bulk:open-after-escape": 0,
+    "create-group:open-after-escape": 0,
+    "milestone:open-after-escape": 0,
+    "workspace-switcher:open-after-escape": 0,
+    "dashboardTabOrder": [
+      {
+        "el": "A Dashboard",
+        "ring": true
+      },
+      {
+        "el": "A Events & Pools",
+        "ring": true
+      },
+      {
+        "el": "A Members",
+        "ring": true
+      },
+      {
+        "el": "A Timeline",
+        "ring": true
+      },
+      {
+        "el": "A Notifications",
+        "ring": true
+      },
+      {
+        "el": "A Groups",
+        "ring": true
+      },
+      {
+        "el": "A Disputes",
+        "ring": true
+      },
+      {
+        "el": "A Profile",
+        "ring": true
+      },
+      {
+        "el": "A Workspace",
+        "ring": true
+      },
+      {
+        "el": "A Activities",
+        "ring": true
+      }
+    ]
+  },
+  "skipped": []
+}
