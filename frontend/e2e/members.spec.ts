@@ -102,9 +102,9 @@ test.describe('Members', () => {
     await expect(page.getByRole('heading', { name: f.member.name })).toBeVisible();
     await expect(page.getByText('Joined', { exact: true })).toBeVisible();
     await expect(page.getByText(/invalid date/i)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Profile History' }).click();
+    await page.getByRole('tab', { name: 'Profile History' }).click();
     await expect(page.getByText('No profile changes recorded yet.')).toBeVisible();
-    await page.getByRole('button', { name: 'Contributions', exact: true }).click();
+    await page.getByRole('tab', { name: 'Contributions', exact: true }).click();
     await expect(page.getByText('Total Paid')).toBeVisible();
   });
 
@@ -296,7 +296,7 @@ test.describe('Members', () => {
     await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(page.getByText('Member updated successfully')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Grandma Fourteen' })).toBeVisible();
-    await page.getByRole('button', { name: 'Profile History' }).click();
+    await page.getByRole('tab', { name: 'Profile History' }).click();
     await expect(page.getByText(/Gran Fourteen/).first()).toBeVisible();
   });
 
@@ -354,7 +354,7 @@ test.describe('Members', () => {
 
     await signIn(page, f.admin);
     await goTo(page, `/app/members/${f.member.id}`);
-    await page.getByRole('button', { name: 'Contributions', exact: true }).click();
+    await page.getByRole('tab', { name: 'Contributions', exact: true }).click();
     await expect(page.getByText('Open Collection')).toBeVisible();
     await expect(page.getByText('No target')).toBeVisible();
     await expect(page.getByText(/^(paid|pending)$/)).toHaveCount(0);

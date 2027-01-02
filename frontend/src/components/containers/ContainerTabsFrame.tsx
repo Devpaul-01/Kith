@@ -12,6 +12,7 @@ import { KEYS } from '@/constants/queryKeys';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Badge } from '@/components/ui/Badge';
+import { ScrollRow } from '@/components/ui/ScrollRow';
 import { cn } from '@/utils/cn';
 
 export interface ContainerTab { id: string; label: string; path: string }
@@ -34,7 +35,7 @@ export function buildContainerTabs(opts: {
 export function ContainerTabBar({ tabs, basePath }: { tabs: ContainerTab[]; basePath: string }) {
   const { pathname } = useLocation();
   return (
-    <div className="flex gap-0 border-b border-border overflow-x-auto" role="tablist" aria-label="Container sections">
+    <ScrollRow wrapperClassName="border-b border-border" role="tablist" aria-label="Container sections">
       {tabs.map((t) => {
         const active = pathname === `${basePath}${t.path}` || (t.path === '' && pathname === `${basePath}/`);
         return (
@@ -44,7 +45,8 @@ export function ContainerTabBar({ tabs, basePath }: { tabs: ContainerTab[]; base
             role="tab"
             aria-selected={active}
             className={cn(
-              'px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors',
+              'flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors sm:px-4',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
               active ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary',
             )}
           >
@@ -52,7 +54,7 @@ export function ContainerTabBar({ tabs, basePath }: { tabs: ContainerTab[]; base
           </Link>
         );
       })}
-    </div>
+    </ScrollRow>
   );
 }
 

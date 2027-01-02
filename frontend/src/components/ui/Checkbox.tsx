@@ -27,7 +27,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             disabled={disabled}
             className={`
               h-4 w-4 rounded border-gray-300 
-              text-primary-600 focus:ring-primary-500
+              accent-primary text-primary focus:ring-primary
               disabled:cursor-not-allowed disabled:opacity-50
               ${className}
             `}
@@ -36,7 +36,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           {label && (
             <span className={`
               text-sm font-medium
-              ${disabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700'}
+              ${disabled ? 'text-gray-500 cursor-not-allowed' : 'text-gray-700'}
             `}>
               {label}
             </span>

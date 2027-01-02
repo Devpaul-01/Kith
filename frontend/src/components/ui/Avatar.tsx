@@ -70,7 +70,7 @@ export function AvatarGroup({ people, max = 4, size = 'xs', className }: { peopl
         <Avatar key={p.id} src={p.src} name={p.name} size={size} decorative className="ring-2 ring-white dark:ring-gray-900" />
       ))}
       {rest > 0 && (
-        <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-gray-100 font-bold text-gray-600 ring-2 ring-white dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-900', SIZES[size])}>
+        <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-gray-100 font-bold text-gray-700 ring-2 ring-white dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-900', SIZES[size])}>
           +{rest}
         </span>
       )}
