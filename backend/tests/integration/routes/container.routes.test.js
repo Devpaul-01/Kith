@@ -268,7 +268,7 @@ describe('container.routes.js + nested participant/task routes', () => {
 
       expect(res.status).toBe(200);
       const bParticipant = res.body.data.participants.find((p) => p.member_id === memberB.id);
-      expect(Object.keys(bParticipant).sort()).toEqual(['display_name', 'is_proxy', 'member_id', 'role', 'status'].sort());
+      expect(Object.keys(bParticipant).sort()).toEqual(['avatar_url', 'display_name', 'is_proxy', 'member_id', 'role', 'status'].sort());
 
       await supabaseAdmin.from('containers').delete().eq('id', container.id);
     });

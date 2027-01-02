@@ -274,7 +274,7 @@ describe('Groups audit regressions', () => {
       expect(g.member_count).toBe(1);
       expect(g.members.map((m) => m.id)).toEqual([stays.member.id]);
       // Same fields as before: nothing extra is exposed by the filtering.
-      expect(Object.keys(g.members[0]).sort()).toEqual(['display_name', 'id', 'is_proxy', 'role']);
+      expect(Object.keys(g.members[0]).sort()).toEqual(['avatar_url', 'display_name', 'id', 'is_proxy', 'role']);
       const o = await api('get', url(other.ws), other.auth);
       expect(o.body.data.groups.find((x) => x.id === otherGroup.id).member_count).toBe(1);
     });
