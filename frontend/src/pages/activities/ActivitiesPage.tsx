@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/Select';
 import { formatDate, localDayEndIso, localDayStartIso, timeAgo } from '@/utils/date';
 import { Filter, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import showToast from '@/lib/toast';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface AuditDetail {
   label: string;
@@ -23,6 +24,7 @@ interface AuditEntry {
   action: string;
   target_type?: string | null;
   actor_name: string;
+  actor_avatar_url?: string | null;
   details: AuditDetail[];
   created_at: string;
 }
@@ -381,7 +383,7 @@ function ActivitiesView({ workspaceId }: { workspaceId: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-text-secondary mt-1">
-                    by <span className="font-medium text-text-primary break-words">{entry.actor_name}</span>
+                    by <Avatar src={entry.actor_avatar_url} name={entry.actor_name} size="xs" decorative className="align-middle mr-1" /><span className="font-medium text-text-primary break-words">{entry.actor_name}</span>
                     {entry.target_type && (
                       <span data-testid="target-type">
                         {' · '}

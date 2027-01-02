@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, User, Box } from 'lucide-react';
+import { Search, Box } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { searchService } from '@/services/search.service';
 import { useDebounce } from '@/hooks/useDebounce';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface Props {
   open: boolean;
@@ -76,7 +77,7 @@ export function GlobalSearchModal({ open, onClose, workspaceId }: Props) {
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 text-left transition-colors"
               >
                 {r.type === 'member' ? (
-                  <User size={16} className="text-text-secondary shrink-0" />
+                  <Avatar src={r.avatar_url} name={r.display_name} size="xs" decorative />
                 ) : (
                   <Box size={16} className="text-text-secondary shrink-0" />
                 )}

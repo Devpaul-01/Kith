@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { formatDate } from '@/utils/date';
 import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import { BarChart3, Users } from 'lucide-react';
+import { Avatar } from '@/components/ui/Avatar';
 
 const ENGAGEMENT_COLORS = {
   active: 'bg-green-100 text-green-700',
@@ -133,6 +134,7 @@ export default function MemberEngagementPage() {
                   >
                     <td className="px-4 py-3">
                       {/* The link is the keyboard route; the row click is a mouse convenience. */}
+                      <Avatar src={member.avatar_url} name={member.display_name} size="xs" decorative className="align-middle mr-2" />
                       <Link
                         to={`/app/members/${member.member_id}`}
                         onClick={(e) => e.stopPropagation()}

@@ -10,6 +10,7 @@ import showToast from '@/lib/toast';
 import type { Participant, CycleTargetEntry } from '@/types/models';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatDate } from '@/utils/date';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface Props {
   open: boolean;
@@ -115,7 +116,10 @@ export function CycleTargetsModal({ open, onClose, participant, workspaceId, con
         <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
           <div>
             <h3 className="font-semibold text-text-primary">Cycle Targets</h3>
-            <p className="text-xs text-text-secondary">{participant.display_name}</p>
+            <p className="flex items-center gap-1.5 text-xs text-text-secondary mt-0.5">
+              <Avatar src={participant.avatar_url} name={participant.display_name} size="xs" decorative />
+              {participant.display_name}
+            </p>
           </div>
           <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1">
             <X size={18} />

@@ -16,6 +16,7 @@ import { formatCurrency } from '@/utils/currency';
 import { userMessage } from '@/utils/errors';
 import { outcomeDisplay } from '@/utils/dispute';
 import type { Dispute, DisputeStatus } from '@/types/models';
+import { Avatar } from '@/components/ui/Avatar';
 
 const PER_PAGE = 20;
 type Filter = DisputeStatus | 'all';
@@ -89,7 +90,7 @@ export default function DisputeListPage() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-text-primary text-sm">
                         {d.original_amount != null ? `${formatCurrency(Number(d.original_amount), d.original_currency ?? '')} payment` : 'Payment'}
-                        {' · raised by '}{d.raised_by_name ?? 'a former member'}
+                        {' · raised by '}{d.raised_by_name && <Avatar src={d.raised_by_avatar_url} name={d.raised_by_name} size="xs" decorative className="align-middle mr-1" />}{d.raised_by_name ?? 'a former member'}
                       </p>
                       <p className="text-xs text-text-secondary mt-0.5 line-clamp-2 break-words">{d.reason}</p>
                       <p className="text-xs text-text-secondary mt-1">Raised {timeAgo(d.raised_at)}</p>

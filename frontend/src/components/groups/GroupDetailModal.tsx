@@ -182,7 +182,7 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
                   className="flex items-center justify-between p-3 bg-surface-alt rounded-lg"
                 >
                   <div className="flex items-center gap-3">
-                    <Avatar name={member.display_name} size="sm" />
+                    <Avatar src={member.avatar_url} name={member.display_name} size="sm" decorative />
                     <div>
                       <p className="font-medium text-text-primary text-sm">{member.display_name}</p>
                       <div className="flex items-center gap-2 mt-0.5">
@@ -298,7 +298,7 @@ function AddMembersModal({ open, onClose, availableMembers, onAdd, isLoading }: 
                   onChange={() => toggleMember(member.id)}
                   className="w-4 h-4 accent-primary"
                 />
-                <Avatar name={member.display_name} size="sm" />
+                <Avatar src={member.avatar_url} name={member.display_name} size="sm" decorative />
                 <div className="flex-1">
                   <p className="font-medium text-text-primary text-sm">{member.display_name}</p>
                   <div className="flex items-center gap-2 mt-0.5">

@@ -1,6 +1,7 @@
 import { api } from '@/lib/axios';
 
 export interface MemberSearchResult {
+  avatar_url?: string | null;
   type: 'member';
   id: string;
   display_name: string;

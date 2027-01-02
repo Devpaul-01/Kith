@@ -146,7 +146,7 @@ export default function ContainerParticipantsPage() {
         {participants.map(p => (
           <div key={p.id} className="bg-white border border-border rounded-xl p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Avatar name={p.display_name} size="sm" />
+              <Avatar src={p.avatar_url} name={p.display_name} size="sm" decorative />
               <div>
                 <p className="font-medium text-text-primary text-sm">{p.display_name}</p>
                 <div className="flex gap-2 text-xs text-text-secondary flex-wrap">

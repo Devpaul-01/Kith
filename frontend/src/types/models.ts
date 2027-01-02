@@ -36,7 +36,8 @@ export interface WorkspaceMember{id:string;user_id:string|null;workspace_id:stri
   // Which of these are present depends on the endpoint and on who is asking.
   joined_at?:string;relationship_to_head?:string|null;relationship_category?:RelationshipCategory;date_of_birth?:string|null;admin_notes?:string|null;proxy_managed_by?:string|null;
   /** Single-member reads only: the manager's name, resolved by the API. */
-  proxy_manager?:{display_name:string;status:'active'|'inactive'|'removed'}|null;}
+  proxy_manager?:{display_name:string;status:'active'|'inactive'|'removed'}|null;
+  proxy_manager_avatar_url?:string|null;}
 export interface WorkspaceSettings{reminder_days_before:number;overdue_notify_after_days:number;weekly_digest_enabled?:boolean;reminder_template?:string;invite_message_template?:string;}
 // In models.ts - replace the existing Group interface
 export interface Group {
@@ -51,6 +52,7 @@ export interface Group {
 }
 
 export interface GroupMember {
+  avatar_url?: string | null;
   id: string;
   display_name: string;
   role: 'admin' | 'member';
@@ -133,6 +135,7 @@ export interface Container {
 
 // Updated to match the actual API response from participant_controller.js
 export interface Participant {
+  avatar_url?: string | null;
   id: string;
   container_id: string;
   workspace_member_id: string;
@@ -199,6 +202,9 @@ export interface LedgerProofFile {
 }
 
 export interface LedgerEntry {
+  contributor_avatar_url?: string | null;
+  recorded_by_avatar_url?: string | null;
+  confirmed_by_avatar_url?: string | null;
   id: string;
   workspace_id: string;
   container_id: string;
@@ -229,6 +235,8 @@ export type DisputeOutcome = 'payment_valid' | 'payment_invalid';
 
 /** A dispute as the API returns it. Mirrors backend/src/services/dispute.service.js. */
 export interface Dispute {
+  raised_by_avatar_url?: string | null;
+  resolved_by_avatar_url?: string | null;
   id: string;
   workspace_id: string;
   ledger_entry_id: string;
@@ -254,6 +262,7 @@ export interface Dispute {
 }
 /** The disputed ledger entry, as embedded in the detail response. */
 export interface DisputeEntry {
+  contributor_avatar_url?: string | null;
   id: string;
   container_id: string;
   container_name?: string;
@@ -267,6 +276,7 @@ export interface DisputeEntry {
   recorded_at: string;
 }
 export interface DisputeNote {
+  avatar_url?: string | null;
   id: string;
   author_id: string | null;
   member_name: string;
@@ -315,6 +325,7 @@ export interface Cycle {
 }
 
 export interface AuditEntry {
+  actor_avatar_url?: string | null;
   id: string;
   action: string;
   actor_name: string;
@@ -331,7 +342,7 @@ export interface RecurringPool{
 export interface FileInfo{filename:string;content_type:string;file_size:number;}
 export interface ActiveEvent{id:string;name:string;event_date?:string;status:ContainerStatus;progress_pct:number;days_until?:number;total_confirmed?:number;budget_target?:number;}
 // Shape built by backend dashboard.service.js (upcomingDeadlines). days_until/due_date are null when a target has no due date.
-export interface Deadline{type:string;title:string;member_name:string|null;container_name:string|null;due_date:string|null;days_until:number|null;}
+export interface Deadline{member_avatar_url?:string|null;type:string;title:string;member_name:string|null;container_name:string|null;due_date:string|null;days_until:number|null;}
 export interface ContainerSummary{container:Container;total_confirmed:number;total_expected:number;total_pending:number;progress_pct:number;participant_count:number;confirmed_count:number;pending_count:number;currency:string;}
 export interface DashboardData{
   workspace_summary:{member_count:number;admin_count:number;proxy_count:number};
@@ -352,7 +363,7 @@ export interface DashboardData{
   engagement_summary?: {
     quiet_count: number;
     inactive_count: number;
-    inactive_members: { member_id: string; display_name: string }[];
+    inactive_members: { member_id: string; display_name: string; avatar_url?: string | null }[];
   } | null;
   recent_milestones?: {
     id: string;
@@ -373,6 +384,8 @@ export interface TaskProofFile {
 }
 
 export interface Task {
+  assigned_to_avatar_url?: string | null;
+  created_by_avatar_url?: string | null;
   id:           string;
   container_id: string;
   workspace_id?: string;

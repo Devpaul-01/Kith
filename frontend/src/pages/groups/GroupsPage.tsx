@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/Spinner';
-import { Avatar } from '@/components/ui/Avatar';
+import { AvatarGroup } from '@/components/ui/Avatar';
 import { GroupDetailModal } from '@/components/groups/GroupDetailModal';
 import { CreateGroupModal } from '@/components/groups/CreateGroupModal';
 import { Plus, Users2, Trash2, Edit } from 'lucide-react';
@@ -143,20 +143,8 @@ export default function GroupsPage() {
 
               {/* Member Avatars Preview */}
               {group.members && group.members.length > 0 && (
-                <div className="flex items-center gap-1 mt-3 pt-3 border-t border-border">
-                  {group.members.slice(0, 4).map((member) => (
-                    <Avatar
-                      key={member.id}
-                      name={member.display_name}
-                      size="xs"
-                      className="border-2 border-white"
-                    />
-                  ))}
-                  {group.members.length > 4 && (
-                    <div className="w-6 h-6 rounded-full bg-surface-alt flex items-center justify-center text-xs text-text-secondary">
-                      +{group.members.length - 4}
-                    </div>
-                  )}
+                <div className="mt-3 pt-3 border-t border-border">
+                  <AvatarGroup people={group.members.map((m) => ({ id: m.id, name: m.display_name, src: m.avatar_url }))} />
                 </div>
               )}
             </Card>
