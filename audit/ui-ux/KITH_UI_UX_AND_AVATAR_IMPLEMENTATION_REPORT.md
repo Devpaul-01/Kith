@@ -37,18 +37,18 @@ Screenshot = visible in `updated/`. Before this work none of these showed anothe
 
 | Location | Implementation | Tests | Verification |
 |---|---|---|---|
-| Member list | `avatar_url` | service unit | Browser, screenshot |
-| Member detail, proxy manager, change history | `avatar_url` and related | service unit | Screenshot (detail) |
-| Member engagement | `avatar_url` | service unit | Screenshot |
-| Event participants | `avatar_url` | service unit, page test | Browser, screenshot |
-| Event summary | `avatar_url` | service unit | Browser, screenshot |
-| Ledger (contributor, recorder, confirmer) | three fields | service unit | Screenshot |
-| Tasks | assignee, creator | service unit | Screenshot |
-| Groups and group dialogs | `avatar_url` | service unit | Screenshot (group cards) |
-| Disputes (list, detail, notes) | per person | service unit | Screenshot |
+| Member list | `avatar_url` | shared resolver unit only | Browser, screenshot |
+| Member detail, proxy manager, change history | `avatar_url` and related | shared resolver unit only | Screenshot (detail) |
+| Member engagement | `avatar_url` | shared resolver unit only | Screenshot |
+| Event participants | `avatar_url` | shared resolver unit, page test | Browser, screenshot |
+| Event summary | `avatar_url` | shared resolver unit only | Browser, screenshot |
+| Ledger (contributor, recorder, confirmer) | three fields | shared resolver unit only | Screenshot |
+| Tasks | assignee, creator | shared resolver unit only | Screenshot |
+| Groups and group dialogs | `avatar_url` | shared resolver unit only | Screenshot (group cards) |
+| Disputes (list, detail, notes) | per person | shared resolver unit only | Screenshot |
 | Activities | `actor_avatar_url` | unit, integration shape (not run) | Browser, screenshot |
 | Dashboard (pending, deadlines, overdue, activity, engagement) | per person | unit | Screenshot (partly) |
-| Search results | `avatar_url` | service unit | Screenshot |
+| Search results | `avatar_url` | shared resolver unit only | Screenshot |
 | Invites, target dialogs, bulk task chips | per person | types only | Not visually checked |
 | Public event page | image endpoint | endpoint unit, page test | Browser, screenshot |
 
