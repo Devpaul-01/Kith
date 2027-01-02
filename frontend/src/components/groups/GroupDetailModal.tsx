@@ -17,6 +17,7 @@ import { userMessage } from '@/utils/errors';
 import { groupFormSchema, type GroupForm } from './groupForm';
 import { Users, UserPlus, Trash2, Pencil, X } from 'lucide-react';
 import type { WorkspaceMember } from '@/types/models';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface GroupDetailModalProps {
   open: boolean;
@@ -137,24 +138,18 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
               <span className="text-sm text-text-secondary">{members.length} member{members.length !== 1 ? 's' : ''}</span>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <IconButton label="Edit group"
                 onClick={() => {
                   setEditForm({ name: group.name, description: group.description || '' });
                   setEditErrors({});
                   setShowEditModal(true);
-                }}
-                className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
-                title="Edit group"
-              >
-                <Pencil size={14} />
-              </button>
-              <button
-                onClick={() => setShowAddMembersModal(true)}
-                className="p-1.5 rounded-lg text-text-secondary hover:text-primary hover:bg-surface-secondary transition-colors"
-                title="Add members"
-              >
-                <UserPlus size={14} />
-              </button>
+                }}>
+                <Pencil size={16} />
+              </IconButton>
+              <IconButton label="Add members" tone="primary"
+                onClick={() => setShowAddMembersModal(true)}>
+                <UserPlus size={16} />
+              </IconButton>
             </div>
           </div>
 
@@ -196,19 +191,16 @@ export function GroupDetailModal({ open, onClose, groupId, workspaceId }: GroupD
                       </div>
                     </div>
                   </div>
-                  <button
+                  <IconButton label={`Remove ${member.display_name} from group`} tone="danger"
                     onClick={() => {
                       if (confirm(`Remove ${member.display_name} from this group?`)) {
                         removeMemberMutation.mutate(member.id);
                       }
                     }}
                     disabled={removeMemberMutation.isPending}
-                    aria-label={`Remove ${member.display_name} from group`}
-                    title="Remove from group"
-                    className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                    title="Remove from group">
+                    <Trash2 size={16} />
+                  </IconButton>
                 </div>
               ))}
             </div>

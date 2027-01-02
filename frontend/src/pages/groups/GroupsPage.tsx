@@ -8,12 +8,13 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Spinner } from '@/components/ui/Spinner';
 import { AvatarGroup } from '@/components/ui/Avatar';
 import { GroupDetailModal } from '@/components/groups/GroupDetailModal';
 import { CreateGroupModal } from '@/components/groups/CreateGroupModal';
 import { Plus, Users2, Trash2, Edit } from 'lucide-react';
 import showToast from '@/lib/toast';
+import { IconButton } from '@/components/ui/IconButton';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 export default function GroupsPage() {
   const { workspaceId } = useWorkspace();
@@ -69,9 +70,7 @@ export default function GroupsPage() {
 
       {/* Loading */}
       {isLoading && (
-        <div className="flex justify-center py-16">
-          <Spinner size="lg" />
-        </div>
+        <SkeletonList label="Loading groups" />
       )}
 
       {/* Load error */}
@@ -126,18 +125,15 @@ export default function GroupsPage() {
                   </div>
                 </div>
                 {isAdmin && (
-                  <button
+                  <IconButton label={`Delete group ${group.name}`} tone="danger"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDelete(group.id, group.name);
                     }}
                     disabled={deleteMutation.isPending}
-                    aria-label={`Delete group ${group.name}`}
-                    title="Delete group"
-                    className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                    title="Delete group">
+                    <Trash2 size={16} />
+                  </IconButton>
                 )}
               </div>
 

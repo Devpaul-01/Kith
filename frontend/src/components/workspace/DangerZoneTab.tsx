@@ -36,7 +36,7 @@ export function DangerZoneTab({ workspaceName, onDelete, isDeleting }: DangerZon
     <>
       <Card className="border-danger/30 bg-danger/5">
         <div className="space-y-4">
-          <div className="flex items-center gap-3 text-danger">
+          <div className="flex items-center gap-3 text-danger-text">
             <AlertTriangle size={20} />
             <h3 className="font-semibold">Delete Workspace</h3>
           </div>
@@ -57,7 +57,7 @@ export function DangerZoneTab({ workspaceName, onDelete, isDeleting }: DangerZon
       <Modal open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Delete Workspace">
         <div className="space-y-4">
           <div className="rounded-lg bg-danger/10 border border-danger/30 p-3">
-            <p className="text-sm text-danger font-medium">Warning: This action cannot be undone!</p>
+            <p className="text-sm text-danger-text font-medium">Warning: This action cannot be undone!</p>
           </div>
 
           <div>

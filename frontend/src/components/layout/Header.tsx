@@ -8,6 +8,7 @@ import { InviteModal } from '@/components/workspace/InviteModal';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { IconButton } from '@/components/ui/IconButton';
 
 export function Header() {
   const { toggleSidebar, toggleNotificationDrawer } = useUIStore();
@@ -22,33 +23,25 @@ export function Header() {
     <>
       <header className="h-16 bg-white border-b border-border flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 sticky top-0 z-20">
         <div className="flex flex-1 items-center gap-1 sm:gap-3 min-w-0">
-          <button onClick={toggleSidebar} aria-label="Open menu" className="lg:hidden shrink-0 p-2 rounded-lg hover:bg-slate-100">
+          <IconButton label="Open menu" className="lg:hidden" onClick={toggleSidebar}>
             <Menu size={20} />
-          </button>
+          </IconButton>
           <WorkspaceSwitcher />
         </div>
         
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Search Button */}
-          <button
-            onClick={() => setShowSearchModal(true)}
-            className="p-2 rounded-xl hover:bg-slate-100 text-text-secondary transition-colors"
-            title="Search members and events"
-            aria-label="Search members and events"
-          >
+          <IconButton label="Search members and events"
+            onClick={() => setShowSearchModal(true)}>
             <Search size={20} />
-          </button>
+          </IconButton>
 
           {/* Invite Members Button - Admin Only */}
           {isAdmin && (
-            <button
-              onClick={() => setShowInviteModal(true)}
-              className="relative p-2 rounded-xl hover:bg-slate-100 text-text-secondary transition-colors"
-              title="Invite members"
-              aria-label="Invite members"
-            >
+            <IconButton label="Invite members"
+              onClick={() => setShowInviteModal(true)}>
               <UserPlus size={20} />
-            </button>
+            </IconButton>
           )}
 
           {/* Notifications Button */}

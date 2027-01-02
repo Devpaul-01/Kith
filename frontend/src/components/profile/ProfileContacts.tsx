@@ -11,6 +11,7 @@ import showToast from '@/lib/toast';
 import { parseApiError, userMessage } from '@/utils/errors';
 import { Phone, MessageCircle, Instagram, Facebook, Twitter, Linkedin, Mail, Globe, Trash2, Plus, Pencil, CheckCircle } from 'lucide-react';
 import type { UserContact } from '@/types/models';
+import { IconButton } from '@/components/ui/IconButton';
 
 const CONTACT_TYPES = [
   { value: 'email_secondary', label: 'Secondary Email', icon: Mail },
@@ -200,7 +201,7 @@ export function ProfileContacts({ userId }: ProfileContactsProps) {
                         <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">Primary</span>
                       )}
                       {contact.is_verified && (
-                        <CheckCircle size={12} className="text-success" aria-label="Verified" role="img" />
+                        <CheckCircle size={12} className="text-success-text" aria-label="Verified" role="img" />
                       )}
                     </div>
                     {contact.label && (
@@ -210,24 +211,16 @@ export function ProfileContacts({ userId }: ProfileContactsProps) {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
+                  <IconButton label={`Edit ${what}`}
                     onClick={() => handleEdit(contact)}
-                    aria-label={`Edit ${what}`}
-                    title="Edit contact"
-                    className={`${iconButton} hover:text-text-primary hover:bg-surface`}
-                  >
-                    <Pencil size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
+                    title="Edit contact">
+                    <Pencil size={16} aria-hidden="true" />
+                  </IconButton>
+                  <IconButton label={`Delete ${what}`} tone="danger"
                     onClick={() => setDeletingContact(contact)}
-                    aria-label={`Delete ${what}`}
-                    title="Delete contact"
-                    className={`${iconButton} hover:text-danger hover:bg-red-50`}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
+                    title="Delete contact">
+                    <Trash2 size={16} aria-hidden="true" />
+                  </IconButton>
                 </div>
               </li>
             );

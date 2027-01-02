@@ -1,6 +1,7 @@
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { describePushState } from './pushToggleCopy';
 import { Spinner } from '@/components/ui/Spinner';
+import { Switch } from '@/components/ui/Switch';
 import { PushTestButton } from './PushTestButton';
 import { cn } from '@/utils/cn';
 
@@ -23,22 +24,13 @@ export function PushNotificationToggle({ className }: { className?: string }) {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {push.busy && <Spinner size="sm" />}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={view.checked}
+          <Switch
+            checked={view.checked}
             aria-labelledby="push-toggle-label"
             aria-describedby="push-toggle-desc"
             disabled={disabled}
-            onClick={() => (view.checked ? push.disable() : push.enable())}
-            className={cn(
-              'relative w-11 h-6 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
-              view.checked ? 'bg-primary' : 'bg-slate-200',
-              disabled && 'opacity-50 cursor-not-allowed',
-            )}
-          >
-            <span className={cn('absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform', view.checked && 'translate-x-5')} />
-          </button>
+            onCheckedChange={() => (view.checked ? push.disable() : push.enable())}
+          />
         </div>
       </div>
       {view.checked && <PushTestButton />}

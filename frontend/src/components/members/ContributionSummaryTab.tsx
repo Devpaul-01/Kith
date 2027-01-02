@@ -72,7 +72,7 @@ export function ContributionSummaryTab({ workspaceId, memberId }: ContributionSu
         </Card>
         <Card padding="sm" className="text-center">
           <p className="text-xs text-text-secondary">Total Paid</p>
-          <p className="text-xl font-bold text-success mt-1">
+          <p className="text-xl font-bold text-success-text mt-1">
             <CurrencyAmount amount={summary.total_paid_base_currency} currency={currency} />
           </p>
         </Card>

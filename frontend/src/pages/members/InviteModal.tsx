@@ -72,7 +72,7 @@ export function InviteModal({ onClose }: Props) {
               className="flex-1 text-xs border border-border rounded-xl px-3 py-2 bg-slate-50 text-text-secondary" 
             />
             <Button variant="secondary" size="sm" onClick={copyLink}>
-              {copied ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+              {copied ? <Check size={14} className="text-success-text" /> : <Copy size={14} />}
             </Button>
           </div>
           <Button fullWidth variant="secondary" onClick={onClose}>

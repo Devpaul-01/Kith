@@ -9,7 +9,6 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Spinner } from '@/components/ui/Spinner';
 import { Select } from '@/components/ui/Select';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
@@ -18,6 +17,7 @@ import { Search, Users, UserPlus, Filter, BarChart3 } from 'lucide-react';
 import { InviteModal } from './InviteModal';
 import { CreateMemberModal } from '@/components/members/CreateMemberModal';
 import type { WorkspaceMember } from '@/types/models';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 const ROLE_FILTERS = [
   { value: '', label: 'All Roles' },
@@ -149,7 +149,7 @@ export default function MemberListPage() {
 
       {/* Member List */}
       {isLoading && (
-        <div className="flex justify-center py-8"><Spinner /></div>
+        <SkeletonList label="Loading members" />
       )}
 
       {/* A failed request is not an empty workspace. */}

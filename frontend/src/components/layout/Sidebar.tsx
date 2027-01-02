@@ -20,6 +20,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { useUIStore } from '@/store/uiStore';
 import { useLogout } from '@/hooks/useLogout';
 import { InstallAppButton } from '@/components/pwa/InstallAppButton';
+import { IconButton } from '@/components/ui/IconButton';
 
 export function Sidebar() {
   const isAdmin = useIsAdmin();
@@ -64,12 +65,10 @@ export function Sidebar() {
           <span className="text-xl font-extrabold text-text-primary">
             ki<span className="text-primary">th</span>
           </span>
-          <button 
-            className="lg:hidden p-1 rounded-lg hover:bg-slate-100" 
-            onClick={() => setSidebarOpen(false)}
-          >
+          <IconButton label="Close menu" className="lg:hidden" 
+            onClick={() => setSidebarOpen(false)}>
             <X size={18} />
-          </button>
+          </IconButton>
         </div>
         
         {workspace && (
@@ -113,7 +112,7 @@ export function Sidebar() {
             type="button"
             onClick={logout}
             disabled={isLoggingOut}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-red-50 hover:text-danger disabled:opacity-50"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-red-50 hover:text-danger-text disabled:opacity-50"
           >
             <LogOut size={18} />
             {isLoggingOut ? 'Logging out…' : 'Log out'}

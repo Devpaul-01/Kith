@@ -183,7 +183,7 @@ export default function TimelinePage() {
       {hasNextPage && (
         <div className="flex flex-col items-center gap-2">
           {isFetchNextPageError && (
-            <p role="alert" className="text-sm text-danger">We couldn't load older entries.</p>
+            <p role="alert" className="text-sm text-danger-text">We couldn't load older entries.</p>
           )}
           <Button variant="secondary" size="sm" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>
             Load older

@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { authService } from '@/services/auth.service';
 import { useAuthStore } from '@/store/authStore';
 import { Card } from '@/components/ui/Card';
+import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import showToast from '@/lib/toast';
 import { useState } from 'react';
@@ -20,9 +21,7 @@ export default function NotificationSettingsPage() {
   const Toggle = ({ label, sub, checked, onChange }: { label: string; sub?: string; checked: boolean; onChange: (v: boolean) => void }) => (
     <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
       <div><p className="text-sm font-medium text-text-primary">{label}</p>{sub && <p className="text-xs text-text-secondary">{sub}</p>}</div>
-      <button onClick={() => onChange(!checked)} className={`relative w-11 h-6 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-slate-200'}`}>
-        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : ''}`} />
-      </button>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
     </div>
   );
   return (

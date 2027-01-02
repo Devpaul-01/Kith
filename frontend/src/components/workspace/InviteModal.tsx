@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
 import { Copy, Check, Trash2, RefreshCw } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface Invite {
   created_by_avatar_url?: string | null;
@@ -130,10 +131,10 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                         <span className="inline-flex items-center gap-1.5">Created by <Avatar src={invite.created_by_avatar_url} name={invite.created_by_name} size="xs" decorative /> {invite.created_by_name}</span>
                         <span>Expires {formatDate(invite.expires_at)}</span>
                         {invite.used_at && (
-                          <span className="text-success">✓ Used on {formatDate(invite.used_at)}</span>
+                          <span className="text-success-text">✓ Used on {formatDate(invite.used_at)}</span>
                         )}
                         {expired && !invite.used_at && (
-                          <span className="text-danger">Expired</span>
+                          <span className="text-danger-text">Expired</span>
                         )}
                       </div>
                     </div>
@@ -148,19 +149,16 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                           {copiedInviteId === invite.id ? <Check size={14} /> : <Copy size={14} />}
                         </button>
                       )}
-                      <button
+                      <IconButton label="Revoke invite link" tone="danger"
                         onClick={() => {
                           if (confirm('Revoke this invite link? It will no longer work.')) {
                             revokeInviteMutation.mutate(invite.id);
                           }
                         }}
                         disabled={revokeInviteMutation.isPending}
-                        className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-red-50 transition-colors disabled:opacity-50"
-                        title="Revoke invite"
-                        aria-label="Revoke invite link"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                        title="Revoke invite">
+                        <Trash2 size={16} />
+                      </IconButton>
                     </div>
                   </div>
                 </div>

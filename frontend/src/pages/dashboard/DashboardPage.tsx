@@ -16,6 +16,7 @@ import { Users, AlertTriangle, CheckCircle2, Circle, Calendar, RefreshCcw, ListC
 import type { DashboardData, LedgerEntry } from '@/types/models';
 import showToast from '@/lib/toast';
 import { Avatar, AvatarGroup } from '@/components/ui/Avatar';
+import { ErrorState } from '@/components/ui/ErrorState';
 
 // ── Overdue summary types (matches dashboard_service.js#getOverdueSummaryData) ──
 interface OverdueContainerEntry {
@@ -106,21 +107,12 @@ export default function DashboardPage() {
 
   if (error) {
     return (
-      <div className="p-4 text-center">
-        <div className="bg-danger/10 rounded-lg p-6 max-w-md mx-auto">
-          <AlertTriangle className="text-danger mx-auto mb-3" size={32} />
-          <p className="text-danger font-semibold mb-2">Failed to load dashboard</p>
-          <p className="text-sm text-text-secondary mb-4">
-            {error.message || "Please try again later"}
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary/90"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
+      <ErrorState
+        title="Failed to load dashboard"
+        message="Check your connection and try again."
+        retryLabel="Retry"
+        onRetry={() => window.location.reload()}
+      />
     );
   }
 
@@ -137,7 +129,7 @@ export default function DashboardPage() {
   if (!d.workspace_summary) {
     return (
       <div className="p-4 text-center">
-        <p className="text-danger">Invalid dashboard data structure</p>
+        <p className="text-danger-text">Invalid dashboard data structure</p>
       </div>
     );
   }
@@ -157,7 +149,7 @@ export default function DashboardPage() {
         {[
           { label: 'Members', value: d.workspace_summary.member_count, Icon: Users, color: 'text-blue-500' },
           { label: 'Admins',  value: d.workspace_summary.admin_count,  Icon: Users, color: 'text-purple-500' },
-          { label: 'Proxies', value: d.workspace_summary.proxy_count,  Icon: Users, color: 'text-orange-500' },
+          { label: 'Proxies', value: d.workspace_summary.proxy_count,  Icon: Users, color: 'text-orange-700' },
         ].map(item => (
           <Card key={item.label} padding="sm" className="text-center">
             <item.Icon className={`mx-auto mb-1 ${item.color}`} size={20} />
@@ -174,7 +166,7 @@ export default function DashboardPage() {
           <p className="text-sm text-text-secondary mb-3">Three steps and your family is tracking contributions together.</p>
           <ol className="space-y-2 text-sm">
             <li className="flex items-center gap-2 text-text-primary">
-              <CheckCircle2 size={16} className="text-green-600 shrink-0" aria-hidden="true" /> Create your workspace
+              <CheckCircle2 size={16} className="text-green-700 shrink-0" aria-hidden="true" /> Create your workspace
             </li>
             <li className="flex items-center gap-2">
               <Circle size={16} className="text-text-secondary shrink-0" aria-hidden="true" />
@@ -200,10 +192,10 @@ export default function DashboardPage() {
               onClick={() => nav('/app/members/engagement')}
             >
               <div className="flex items-center gap-2 mb-2">
-                <AlertTriangle className="text-danger" size={18} />
+                <AlertTriangle className="text-danger-text" size={18} />
                 <h2 className="font-semibold text-text-primary text-sm">Overdue Contributions</h2>
               </div>
-              <p className="text-2xl font-bold text-danger">{overdue.overdue_count}</p>
+              <p className="text-2xl font-bold text-danger-text">{overdue.overdue_count}</p>
               <p className="text-xs text-text-secondary mb-2">member{overdue.overdue_count === 1 ? '' : 's'} behind</p>
               <div className="space-y-1">
                 {overdue.overdue.slice(0, 3).map((m) => (
@@ -212,7 +204,7 @@ export default function DashboardPage() {
                       <Avatar src={m.avatar_url} name={m.display_name} size="xs" decorative />
                       <span className="text-text-primary truncate">{m.display_name}</span>
                     </span>
-                    <span className="text-danger font-medium">
+                    <span className="text-danger-text font-medium">
                       <CurrencyAmount amount={m.total_outstanding} currency={m.containers[0]?.currency || ''} />
                     </span>
                   </div>
@@ -227,10 +219,10 @@ export default function DashboardPage() {
               onClick={() => nav('/app/disputes')}
             >
               <div className="flex items-center gap-2 mb-2">
-                <Scale className="text-warning" size={18} />
+                <Scale className="text-warning-text" size={18} />
                 <h2 className="font-semibold text-text-primary text-sm">Open Disputes</h2>
               </div>
-              <p className="text-2xl font-bold text-warning">{d.open_disputes_count}</p>
+              <p className="text-2xl font-bold text-warning-text">{d.open_disputes_count}</p>
               <p className="text-xs text-text-secondary">awaiting resolution</p>
             </Card>
           )}
@@ -241,10 +233,10 @@ export default function DashboardPage() {
               onClick={() => nav('/app/members/engagement')}
             >
               <div className="flex items-center gap-2 mb-2">
-                <UserX className="text-orange-500" size={18} />
+                <UserX className="text-orange-700" size={18} />
                 <h2 className="font-semibold text-text-primary text-sm">Member Engagement</h2>
               </div>
-              <p className="text-2xl font-bold text-orange-500">{engagement.inactive_count}</p>
+              <p className="text-2xl font-bold text-orange-700">{engagement.inactive_count}</p>
               <p className="text-xs text-text-secondary mb-2">inactive · {engagement.quiet_count} quiet</p>
               {engagement.inactive_members.length > 0 && (
                 <>
@@ -262,7 +254,7 @@ export default function DashboardPage() {
       {isAdmin && d.pending_confirmations?.length > 0 && (
         <Card>
           <div className="flex items-center gap-2 mb-4">
-            <AlertTriangle className="text-warning" size={18} />
+            <AlertTriangle className="text-warning-text" size={18} />
             <h2 className="font-semibold text-text-primary">Pending Confirmations ({d.pending_confirmations.length})</h2>
           </div>
           <div className="space-y-3">
@@ -331,7 +323,7 @@ export default function DashboardPage() {
                   <div className="text-right">
                     <p className="text-xs font-semibold text-text-primary">{dl.due_date ? formatDate(dl.due_date, 'MMM d') : 'No due date'}</p>
                     {dl.days_until !== null && (
-                      <p className={dl.days_until <= 3 ? 'text-xs text-danger font-semibold' : 'text-xs text-text-secondary'}>
+                      <p className={dl.days_until <= 3 ? 'text-xs text-danger-text font-semibold' : 'text-xs text-text-secondary'}>
                         {dl.days_until}d
                       </p>
                     )}
@@ -368,7 +360,7 @@ export default function DashboardPage() {
                   )}
                 </div>
                 {p.current_cycle && (
-                  <Badge status={p.current_cycle.status} />
+                  <Badge status={p.current_cycle.status === 'open' ? 'cycle_open' : p.current_cycle.status} label={p.current_cycle.status} />
                 )}
               </div>
             ))}
@@ -393,7 +385,7 @@ export default function DashboardPage() {
               <p className="text-xs text-text-secondary">In progress</p>
             </div>
             <div className="text-center">
-              <p className="text-xl font-bold text-danger">{myTasks.overdue_count}</p>
+              <p className="text-xl font-bold text-danger-text">{myTasks.overdue_count}</p>
               <p className="text-xs text-text-secondary">Overdue</p>
             </div>
           </div>

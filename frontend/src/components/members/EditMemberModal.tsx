@@ -190,7 +190,7 @@ export function EditMemberModal({ open, onClose, member, workspaceId, isSelf, ad
                 {...register('role')}
               />
               {isLastAdmin && (
-                <p className="text-xs text-warning -mt-2">You are the last admin. Promote another member first to change your role.</p>
+                <p className="text-xs text-warning-text -mt-2">You are the last admin. Promote another member first to change your role.</p>
               )}
 
               {/* Active Status - only for admins editing others */}

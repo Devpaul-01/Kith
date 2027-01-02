@@ -18,7 +18,7 @@ import { Avatar } from '@/components/ui/Avatar';
 const ENGAGEMENT_COLORS = {
   active: 'bg-green-100 text-green-700',
   quiet: 'bg-yellow-100 text-yellow-700',
-  inactive: 'bg-gray-100 text-gray-500',
+  inactive: 'bg-gray-100 text-gray-600',
 };
 
 export default function MemberEngagementPage() {
@@ -86,11 +86,11 @@ export default function MemberEngagementPage() {
           <p className="text-xl font-bold text-text-primary">{members.length}</p>
         </Card>
         <Card padding="sm" className="text-center bg-green-50">
-          <p className="text-xs text-green-600">Active</p>
+          <p className="text-xs text-green-700">Active</p>
           <p className="text-xl font-bold text-green-700">{activeCount}</p>
         </Card>
         <Card padding="sm" className="text-center bg-yellow-50">
-          <p className="text-xs text-yellow-600">Quiet</p>
+          <p className="text-xs text-yellow-700">Quiet</p>
           <p className="text-xl font-bold text-yellow-700">{quietCount}</p>
         </Card>
         <Card padding="sm" className="text-center bg-gray-50">
@@ -154,7 +154,7 @@ export default function MemberEngagementPage() {
                     <td className="px-4 py-3 text-text-primary">
                       {member.confirmed_contributions_count}
                     </td>
-                    <td className="px-4 py-3 text-warning">
+                    <td className="px-4 py-3 text-warning-text">
                       {member.pending_contributions_count}
                     </td>
                   </tr>

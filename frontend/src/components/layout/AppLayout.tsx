@@ -7,7 +7,7 @@ import { NetworkStatusBanner } from './NetworkStatusBanner';
 import { NotificationDrawer } from '@/components/notifications/NotificationDrawer';
 import { PushLifecycle } from '@/components/notifications/PushLifecycle';
 import { PushPrompt } from '@/components/notifications/PushPrompt';
-import { Spinner } from '@/components/ui/Spinner';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 export function AppLayout() {
   return (
@@ -21,7 +21,7 @@ export function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header />
         <main tabIndex={0} aria-label="Main content" className="flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-          <Suspense fallback={<div className="flex h-64 items-center justify-center"><Spinner size="lg" /></div>}>
+          <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>
         </main>

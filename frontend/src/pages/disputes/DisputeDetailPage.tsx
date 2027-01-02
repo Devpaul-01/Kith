@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Spinner } from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/Textarea';
 import { timeAgo } from '@/utils/date';
 import { formatCurrency } from '@/utils/currency';
@@ -21,6 +20,7 @@ import { invalidateAfterDisputeChange } from '@/utils/invalidateMoney';
 import showToast from '@/lib/toast';
 import type { DisputeEntry, DisputeOutcome } from '@/types/models';
 import { Avatar } from '@/components/ui/Avatar';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 const MIN_RESOLUTION = 10;
 
@@ -109,7 +109,7 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
     },
   });
 
-  if (isLoading) return <div className="flex justify-center py-16"><Spinner size="lg" /></div>;
+  if (isLoading) return <PageSkeleton />;
 
   const status = error ? parseApiError(error).status : null;
   // Access can be withdrawn while the page is open, so these win over cached data.
@@ -135,7 +135,7 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
       </div>
 
       {error && (
-        <p className="text-sm text-danger" role="status">
+        <p className="text-sm text-danger-text" role="status">
           Could not refresh. What you see may be out of date.{' '}
           <button type="button" className="underline font-medium" onClick={() => refetch()}>Try again</button>
         </p>

@@ -9,7 +9,6 @@ import { useMember } from '@/hooks/useMember';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
-import { Spinner } from '@/components/ui/Spinner';
 import { Tabs } from '@/components/ui/Tabs';
 import { Button } from '@/components/ui/Button';
 import { EditMemberModal } from '@/components/members/EditMemberModal';
@@ -21,6 +20,8 @@ import { formatDate } from '@/utils/date';
 import { isUsableAdmin } from '@/utils/member';
 import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import type { WorkspaceMember } from '@/types/models';
+import { IconButton } from '@/components/ui/IconButton';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type TabId = 'overview' | 'contributions' | 'history';
 
@@ -84,7 +85,7 @@ export default function MemberDetailPage() {
     ...(isAdmin ? [{ id: 'history', label: 'Profile History' }] : []),
   ];
 
-  if (isLoading) return <div className="flex justify-center py-16"><Spinner size="lg" /></div>;
+  if (isLoading) return <PageSkeleton />;
   if (!member) {
     const notFound = !error || (error as { response?: { status?: number } }).response?.status === 404;
     return (
@@ -105,22 +106,16 @@ export default function MemberDetailPage() {
               <h1 className="text-xl font-bold text-text-primary">{member.display_name}</h1>
               <div className="flex items-center gap-2">
                 {isAdmin && !isSelf && (
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="p-1.5 rounded-lg text-text-secondary hover:text-danger hover:bg-surface-secondary transition-colors"
-                    title="Remove member"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  <IconButton label="Remove member" tone="danger"
+                    onClick={() => setShowDeleteConfirm(true)}>
+                    <Trash2 size={16} />
+                  </IconButton>
                 )}
                 {(isAdmin || isSelf) && (
-                  <button
-                    onClick={() => setShowEditModal(true)}
-                    className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-secondary transition-colors"
-                    title="Edit member"
-                  >
-                    <Pencil size={15} />
-                  </button>
+                  <IconButton label="Edit member"
+                    onClick={() => setShowEditModal(true)}>
+                    <Pencil size={16} />
+                  </IconButton>
                 )}
               </div>
             </div>
@@ -231,7 +226,7 @@ export default function MemberDetailPage() {
       {showDeleteConfirm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center gap-3 text-danger">
+            <div className="flex items-center gap-3 text-danger-text">
               <AlertTriangle size={24} />
               <h3 className="text-lg font-semibold">Remove Member</h3>
             </div>
@@ -240,7 +235,7 @@ export default function MemberDetailPage() {
               {member.user_id && ' Unused invite links will stop working, so create a new one if you invite them or anyone else.'}
             </p>
             {isLastAdmin && (
-              <p className="text-sm text-danger bg-danger/10 p-2 rounded-lg">
+              <p className="text-sm text-danger-text bg-danger/10 p-2 rounded-lg">
                 ⚠️ This is the last admin. You cannot remove them. Promote another member first.
               </p>
             )}

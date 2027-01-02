@@ -3,9 +3,9 @@ import { workspaceService } from '@/services/workspace.service';
 import { KEYS } from '@/constants/queryKeys';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { useNavigate, Link } from 'react-router-dom';
-import { Spinner } from '@/components/ui/Spinner';
 import { Building2, Plus } from 'lucide-react';
 import type { Membership } from '@/types/models';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 export default function WorkspaceSelectPage() {
   const { setActive, lostAccess } = useWorkspaceStore();
@@ -25,7 +25,7 @@ export default function WorkspaceSelectPage() {
             You no longer have access to that workspace. An admin may have removed or deactivated your membership, or the workspace was deleted.
           </p>
         )}
-        {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+        {isLoading && <SkeletonList label="Loading workspaces" />}
         {memberships.map(m => (
           <button key={m.workspace_id} onClick={() => { setActive(m.workspace_id); nav('/app/dashboard'); }}
             className="w-full bg-white border border-border rounded-2xl p-5 text-left hover:border-primary hover:shadow-card-hover transition-all flex items-center gap-4">

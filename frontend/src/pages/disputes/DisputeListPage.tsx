@@ -9,7 +9,6 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
-import { Spinner } from '@/components/ui/Spinner';
 import { cn } from '@/utils/cn';
 import { timeAgo } from '@/utils/date';
 import { formatCurrency } from '@/utils/currency';
@@ -17,6 +16,7 @@ import { userMessage } from '@/utils/errors';
 import { outcomeDisplay } from '@/utils/dispute';
 import type { Dispute, DisputeStatus } from '@/types/models';
 import { Avatar } from '@/components/ui/Avatar';
+import { SkeletonList } from '@/components/ui/Skeleton';
 
 const PER_PAGE = 20;
 type Filter = DisputeStatus | 'all';
@@ -63,7 +63,7 @@ export default function DisputeListPage() {
         ))}
       </div>
 
-      {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+      {isLoading && <SkeletonList label="Loading disputes" />}
 
       {/* A failed request must never read as "there are no disputes". */}
       {isError && <ErrorState message={userMessage(error, 'Could not load disputes. Please try again.')} onRetry={() => refetch()} />}
