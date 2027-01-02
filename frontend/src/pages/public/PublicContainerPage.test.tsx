@@ -51,3 +51,29 @@ describe('PublicContainerPage contributors', () => {
     expect(screen.getByText('Pending')).toBeTruthy();
   });
 });
+
+describe('PublicContainerPage contributor pictures', () => {
+  it("asks the API for each contributor's own picture, and shows initials without one", async () => {
+    const { publicService } = await import('@/services/public.service');
+    vi.mocked(publicService.getPublicContainer).mockResolvedValueOnce({
+      name: 'Naming ceremony',
+      contributors: [
+        { display_name: 'Ada Obi', status: 'paid', avatar_path: '/v1/public/containers/tok/avatars/p1?v=abc' },
+        { display_name: 'Tunde Bello', status: 'pending' },
+      ],
+    } as never);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/event/tok']}>
+          <Routes><Route path="/event/:publicToken" element={<PublicContainerPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const row = (await screen.findByText('Ada Obi')).closest('li')!;
+    expect(row.querySelector('img')!.getAttribute('src')).toMatch(/\/v1\/public\/containers\/tok\/avatars\/p1\?v=abc$/);
+    const other = screen.getByText('Tunde Bello').closest('li')!;
+    expect(other.querySelector('img')).toBeNull();
+    expect(other.textContent).toContain('TB');
+  });
+});
