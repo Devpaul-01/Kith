@@ -99,7 +99,7 @@ export default function MemberDetailPage() {
       {/* Header Card */}
       <Card className="relative">
         <div className="flex items-start gap-4">
-          <Avatar src={member.avatar_url} name={member.display_name} size="lg" />
+          <Avatar src={member.avatar_url} name={member.display_name} size="lg" decorative />
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h1 className="text-xl font-bold text-text-primary">{member.display_name}</h1>
@@ -164,6 +164,7 @@ export default function MemberDetailPage() {
               <div>
                 <p className="text-text-secondary text-xs">Managed By</p>
                 <p className="font-medium text-text-primary">
+                  {member.proxy_manager && <Avatar src={member.proxy_manager_avatar_url} name={member.proxy_manager.display_name} size="xs" decorative className="align-middle mr-1.5" />}
                   {member.proxy_manager?.display_name ?? 'Unknown'}
                   {member.proxy_manager && member.proxy_manager.status !== 'active' && (
                     <span className="text-text-secondary"> ({member.proxy_manager.status})</span>

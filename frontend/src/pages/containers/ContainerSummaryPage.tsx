@@ -10,11 +10,13 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { CurrencyAmount } from '@/components/ui/CurrencyAmount';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { sumMoney } from '@/utils/money';
+import { Avatar } from '@/components/ui/Avatar';
 
 // Type for the API response from getSummary
 interface SummaryParticipant {
   member_id: string;
   display_name: string;
+  avatar_url?: string | null;
   is_proxy?: boolean;
   role: string;
   status: 'paid' | 'partial' | 'overdue' | 'pending' | 'no_target';
@@ -205,6 +207,7 @@ export default function ContainerSummaryPage() {
               {participants.map((p) => (
                 <div key={p.member_id} className="flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
+                    <Avatar src={p.avatar_url} name={p.display_name} size="xs" decorative />
                     <span className="text-text-primary break-words">{p.display_name}</span>
                     {p.is_proxy && (
                       <span className="text-xs text-text-secondary bg-surface px-1.5 py-0.5 rounded">

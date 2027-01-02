@@ -7,13 +7,14 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import showToast from '@/lib/toast';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface BulkCreateTasksModalProps {
   open: boolean;
   onClose: () => void;
   workspaceId: string;
   containerId: string;
-  participants: Array<{ workspace_member_id: string; display_name: string }>;
+  participants: Array<{ workspace_member_id: string; display_name: string; avatar_url?: string | null }>;
 }
 
 export function BulkCreateTasksModal({
@@ -162,7 +163,8 @@ Send invitations | Email invites to all guests"
             <p className="text-xs font-medium text-text-secondary mb-1">Available Participants:</p>
             <div className="flex flex-wrap gap-1">
               {participants.map(p => (
-                <span key={p.workspace_member_id} className="text-xs bg-white px-2 py-0.5 rounded-full border border-border">
+                <span key={p.workspace_member_id} className="inline-flex items-center gap-1.5 text-xs bg-white pl-0.5 pr-2 py-0.5 rounded-full border border-border">
+                  <Avatar src={p.avatar_url} name={p.display_name} size="xs" decorative />
                   {p.display_name}
                 </span>
               ))}

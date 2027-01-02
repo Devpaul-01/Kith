@@ -30,6 +30,7 @@ export interface ProfileHistoryEntry {
   workspace_member_id: string;
   changed_by: string;
   changed_by_name?: string;
+  changed_by_avatar_url?: string | null;
   changed_at: string;
   field_name: string;
   old_value: string | null;
@@ -52,6 +53,7 @@ export interface ContributionSummary {
 }
 
 export interface EngagementMember {
+  avatar_url?: string | null;
   member_id: string;
   display_name: string;
   last_activity: string | null;

@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
 import { useLeaveIfWorkspaceGone } from '@/hooks/useLeaveIfWorkspaceGone';
 import { formatDate } from '@/utils/date';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface ProfileHistoryTabProps {
   workspaceId: string;
@@ -75,7 +76,7 @@ export function ProfileHistoryTab({ workspaceId, memberId }: ProfileHistoryTabPr
           </div>
           <div className="mt-1 flex items-center gap-2 text-xs">
             <span className="text-text-secondary">Changed by:</span>
-            <span className="font-medium text-text-primary">{entry.changed_by_name || 'System'}</span>
+            {entry.changed_by_name && <Avatar src={entry.changed_by_avatar_url} name={entry.changed_by_name} size="xs" decorative className="align-middle mr-1" />}<span className="font-medium text-text-primary">{entry.changed_by_name || 'System'}</span>
             <span className="text-text-secondary">({entry.change_source})</span>
           </div>
           <div className="mt-1 grid grid-cols-2 gap-2 text-xs">

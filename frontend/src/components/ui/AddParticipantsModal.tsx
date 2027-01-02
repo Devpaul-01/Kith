@@ -176,7 +176,7 @@ export function AddParticipantsModal({
         <div className="space-y-4">
           <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
             <div className="flex items-center gap-3">
-              <Avatar name={currentMember.display_name} size="md" />
+              <Avatar src={currentMember.avatar_url} name={currentMember.display_name} size="md" decorative />
               <div>
                 <p className="font-medium text-text-primary">{currentMember.display_name}</p>
                 <p className="text-xs text-text-secondary">
@@ -275,7 +275,7 @@ export function AddParticipantsModal({
                   onChange={(e) => handleSelectMember(member.id, e.target.checked)}
                   className="rounded"
                 />
-                <Avatar name={member.display_name} size="sm" />
+                <Avatar src={member.avatar_url} name={member.display_name} size="sm" decorative />
                 <div className="flex-1">
                   <p className="font-medium text-text-primary">{member.display_name}</p>
                   <p className="text-xs text-text-secondary capitalize">{member.role}</p>

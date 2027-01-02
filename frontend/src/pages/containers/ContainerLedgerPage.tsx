@@ -44,6 +44,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiError } from '@/types/api';
 import { userMessage } from '@/utils/errors';
+import { Avatar } from '@/components/ui/Avatar';
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -500,15 +501,16 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
             >
               {/* Left */}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-text-primary text-sm truncate">
-                  {entry.contributor_name ?? '—'}
+                <p className="flex items-center gap-2 font-medium text-text-primary text-sm min-w-0">
+                  {entry.contributor_name && <Avatar src={entry.contributor_avatar_url} name={entry.contributor_name} size="xs" decorative />}
+                  <span className="truncate">{entry.contributor_name ?? '—'}</span>
                 </p>
                 <p className="text-xs text-text-secondary mt-0.5">
                   <CurrencyAmount amount={entry.original_amount} currency={entry.original_currency} />
                   {' · '}
                   {timeAgo(entry.recorded_at ?? entry.created_at)}
                   {entry.recorded_by_name && entry.recorded_by_name !== entry.contributor_name && (
-                    <> · by {entry.recorded_by_name}</>
+                    <> · by <Avatar src={entry.recorded_by_avatar_url} name={entry.recorded_by_name} size="xs" decorative className="align-middle mr-1" />{entry.recorded_by_name}</>
                   )}
                 </p>
                 {entry.note && (
@@ -516,7 +518,7 @@ const moneyEnabledParticipants = participants.filter(p => p.money_enabled);
                 )}
                 {entry.confirmed_by_name && (
                   <p className="text-xs text-emerald-600 mt-0.5">
-                    ✓ confirmed by {entry.confirmed_by_name}
+                    ✓ confirmed by <Avatar src={entry.confirmed_by_avatar_url} name={entry.confirmed_by_name} size="xs" decorative className="align-middle mr-1" />{entry.confirmed_by_name}
                   </p>
                 )}
               </div>

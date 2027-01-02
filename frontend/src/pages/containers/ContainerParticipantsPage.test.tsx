@@ -75,3 +75,19 @@ describe('<ContainerParticipantsPage /> due date', () => {
     expect(await screen.findByText(/Due Jul 21, 2026/)).toBeInTheDocument();
   });
 });
+
+describe('<ContainerParticipantsPage /> pictures', () => {
+  it('gives each participant their own picture, not another row\'s', async () => {
+    const { participantService } = await import('@/services/participant.service');
+    vi.mocked(participantService.list).mockResolvedValueOnce({ participants: [
+      { id: 'p1', display_name: 'Ada Obi', money_enabled: true, avatar_url: 'https://storage.test/ada.png' },
+      { id: 'p2', display_name: 'Eze Nwa', money_enabled: true, avatar_url: null },
+      { id: 'p3', display_name: 'Bola Ade', money_enabled: true, avatar_url: 'https://storage.test/bola.png' },
+    ] } as never);
+    setup();
+    const row = async (name: string) => (await screen.findByText(name)).closest('div.rounded-xl')!;
+    expect((await row('Ada Obi')).querySelector('img')).toHaveAttribute('src', 'https://storage.test/ada.png');
+    expect((await row('Bola Ade')).querySelector('img')).toHaveAttribute('src', 'https://storage.test/bola.png');
+    expect((await row('Eze Nwa')).querySelector('img')).toBeNull();
+  });
+});

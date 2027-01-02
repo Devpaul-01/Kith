@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import showToast from '@/lib/toast';
 import { Copy, Check, Trash2, RefreshCw } from 'lucide-react';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface Invite {
+  created_by_avatar_url?: string | null;
   id: string;
   token: string;
   created_by_name: string;
@@ -125,7 +127,7 @@ export function InviteModal({ open, onClose, workspaceId }: InviteModalProps) {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-text-primary truncate">Invite link ending …{invite.token.slice(-6)}</p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-text-secondary flex-wrap">
-                        <span>Created by {invite.created_by_name}</span>
+                        <span className="inline-flex items-center gap-1.5">Created by <Avatar src={invite.created_by_avatar_url} name={invite.created_by_name} size="xs" decorative /> {invite.created_by_name}</span>
                         <span>Expires {formatDate(invite.expires_at)}</span>
                         {invite.used_at && (
                           <span className="text-success">✓ Used on {formatDate(invite.used_at)}</span>

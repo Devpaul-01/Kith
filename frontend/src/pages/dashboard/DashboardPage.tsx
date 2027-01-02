@@ -15,6 +15,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Users, AlertTriangle, CheckCircle2, Circle, Calendar, RefreshCcw, ListChecks, Scale, UserX, Sparkles } from 'lucide-react';
 import type { DashboardData, LedgerEntry } from '@/types/models';
 import showToast from '@/lib/toast';
+import { Avatar, AvatarGroup } from '@/components/ui/Avatar';
 
 // ── Overdue summary types (matches dashboard_service.js#getOverdueSummaryData) ──
 interface OverdueContainerEntry {
@@ -27,6 +28,7 @@ interface OverdueContainerEntry {
 interface OverdueMemberEntry {
   member_id: string;
   display_name: string | null;
+  avatar_url?: string | null;
   total_outstanding: number;
   containers: OverdueContainerEntry[];
 }
@@ -205,8 +207,11 @@ export default function DashboardPage() {
               <p className="text-xs text-text-secondary mb-2">member{overdue.overdue_count === 1 ? '' : 's'} behind</p>
               <div className="space-y-1">
                 {overdue.overdue.slice(0, 3).map((m) => (
-                  <div key={m.member_id} className="flex justify-between text-xs">
-                    <span className="text-text-primary truncate">{m.display_name}</span>
+                  <div key={m.member_id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Avatar src={m.avatar_url} name={m.display_name} size="xs" decorative />
+                      <span className="text-text-primary truncate">{m.display_name}</span>
+                    </span>
                     <span className="text-danger font-medium">
                       <CurrencyAmount amount={m.total_outstanding} currency={m.containers[0]?.currency || ''} />
                     </span>
@@ -242,9 +247,12 @@ export default function DashboardPage() {
               <p className="text-2xl font-bold text-orange-500">{engagement.inactive_count}</p>
               <p className="text-xs text-text-secondary mb-2">inactive · {engagement.quiet_count} quiet</p>
               {engagement.inactive_members.length > 0 && (
-                <p className="text-xs text-text-secondary truncate">
-                  {engagement.inactive_members.map((m) => m.display_name).join(', ')}
-                </p>
+                <>
+                  <AvatarGroup className="mb-1" people={engagement.inactive_members.map((m) => ({ id: m.member_id, name: m.display_name, src: m.avatar_url }))} />
+                  <p className="text-xs text-text-secondary truncate">
+                    {engagement.inactive_members.map((m) => m.display_name).join(', ')}
+                  </p>
+                </>
               )}
             </Card>
           )}
@@ -260,9 +268,12 @@ export default function DashboardPage() {
           <div className="space-y-3">
             {d.pending_confirmations.slice(0, 5).map((e: LedgerEntry) => (
               <div key={e.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                <div>
-                  <p className="text-sm font-medium text-text-primary">{e.contributor_name}</p>
-                  <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.original_amount} currency={e.original_currency} /> · {timeAgo(e.created_at)}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar src={e.contributor_avatar_url} name={e.contributor_name} size="sm" decorative />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-text-primary">{e.contributor_name}</p>
+                    <p className="text-xs text-text-secondary"><CurrencyAmount amount={e.original_amount} currency={e.original_currency} /> · {timeAgo(e.created_at)}</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge status={e.status} />
@@ -310,9 +321,12 @@ export default function DashboardPage() {
             <div className="space-y-3">
               {d.upcoming_deadlines.slice(0, 5).map((dl, i) => (
                 <div key={i} className="flex justify-between items-center py-2 border-b border-border last:border-0">
-                  <div>
-                    <p className="text-sm font-medium text-text-primary">{dl.member_name}</p>
-                    <p className="text-xs text-text-secondary">{dl.container_name}</p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar src={dl.member_avatar_url} name={dl.member_name} size="sm" decorative />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-text-primary">{dl.member_name}</p>
+                      <p className="text-xs text-text-secondary">{dl.container_name}</p>
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="text-xs font-semibold text-text-primary">{dl.due_date ? formatDate(dl.due_date, 'MMM d') : 'No due date'}</p>
@@ -440,9 +454,7 @@ export default function DashboardPage() {
           <div className="space-y-3">
             {d.recent_activity.map((a, idx) => (
               <div key={idx} className="flex gap-3 py-2 border-b border-border last:border-0">
-                <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0 text-xs font-bold text-text-secondary">
-                  {a.actor_name?.[0]?.toUpperCase() ?? '?'}
-                </div>
+                <Avatar src={a.actor_avatar_url} name={a.actor_name} size="sm" decorative />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-text-primary line-clamp-1">{a.description}</p>
                   <p className="text-xs text-text-secondary mt-0.5">{timeAgo(a.created_at)}</p>

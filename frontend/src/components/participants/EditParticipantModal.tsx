@@ -9,6 +9,7 @@ import type { Participant } from '@/types/models';
 import { X } from 'lucide-react';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate } from '@/utils/date';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface Props {
   open: boolean;
@@ -110,7 +111,10 @@ export function EditParticipantModal({
         <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
           <div>
             <h3 className="font-semibold text-text-primary">Edit Participant</h3>
-            <p className="text-xs text-text-secondary">{participant.display_name}</p>
+            <p className="flex items-center gap-1.5 text-xs text-text-secondary mt-0.5">
+              <Avatar src={participant.avatar_url} name={participant.display_name} size="xs" decorative />
+              {participant.display_name}
+            </p>
           </div>
           <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1">
             <X size={18} />

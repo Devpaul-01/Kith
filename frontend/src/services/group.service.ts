@@ -13,6 +13,7 @@ export interface Group {
 }
 
 export interface GroupMember {
+  avatar_url?: string | null;
   id: string;
   display_name: string;
   role: 'admin' | 'member';

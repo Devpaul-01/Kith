@@ -20,6 +20,7 @@ import { outcomeDisplay } from '@/utils/dispute';
 import { invalidateAfterDisputeChange } from '@/utils/invalidateMoney';
 import showToast from '@/lib/toast';
 import type { DisputeEntry, DisputeOutcome } from '@/types/models';
+import { Avatar } from '@/components/ui/Avatar';
 
 const MIN_RESOLUTION = 10;
 
@@ -49,7 +50,9 @@ function PaymentCard({ entry }: { entry: DisputeEntry }) {
         )}
       </p>
       <p className="text-sm text-text-secondary">
-        {entry.contributor_name ? `From ${entry.contributor_name} · ` : ''}recorded {timeAgo(entry.recorded_at)}
+        {entry.contributor_name ? (
+          <>From <Avatar src={entry.contributor_avatar_url} name={entry.contributor_name} size="xs" decorative className="align-middle mr-1" />{entry.contributor_name} · </>
+        ) : ''}recorded {timeAgo(entry.recorded_at)}
       </p>
       <p className="text-sm">
         {entry.container_name ? <span className="text-text-secondary">{entry.container_name} · </span> : null}
@@ -143,7 +146,10 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
       <Card className="space-y-3">
         <div>
           <p className="text-xs text-text-secondary">Raised by</p>
-          <p className="font-medium text-text-primary">{dispute.raised_by_name ?? 'A former member'}</p>
+          <p className="flex items-center gap-2 font-medium text-text-primary mt-0.5">
+            <Avatar src={dispute.raised_by_avatar_url} name={dispute.raised_by_name} size="sm" decorative />
+            {dispute.raised_by_name ?? 'A former member'}
+          </p>
         </div>
         <div>
           <p className="text-xs text-text-secondary">Reason</p>
@@ -163,7 +169,7 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
             <p className="text-sm text-text-primary bg-slate-50 rounded-xl p-3 whitespace-pre-wrap break-words">{dispute.resolution_note}</p>
           )}
           <p className="text-xs text-text-secondary">
-            Resolved by {dispute.resolved_by_name ?? 'an admin'}
+            Resolved by {dispute.resolved_by_name && <Avatar src={dispute.resolved_by_avatar_url} name={dispute.resolved_by_name} size="xs" decorative className="align-middle mr-1" />}{dispute.resolved_by_name ?? 'an admin'}
             {dispute.resolved_at ? ` · ${timeAgo(dispute.resolved_at)}` : ''}
           </p>
         </Card>
@@ -176,7 +182,10 @@ function DisputeDetail({ workspaceId, disputeId }: { workspaceId: string; disput
             {dispute.notes.map((n) => (
               <li key={n.id} className="border-b border-border pb-3 last:border-0 last:pb-0">
                 <div className="flex justify-between gap-3 text-xs text-text-secondary mb-1">
-                  <span className="font-medium">{n.member_name}</span>
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Avatar src={n.avatar_url} name={n.member_name} size="xs" decorative />
+                    {n.member_name}
+                  </span>
                   <span className="shrink-0">{timeAgo(n.created_at)}</span>
                 </div>
                 <p className="text-sm text-text-primary whitespace-pre-wrap break-words">{n.note}</p>

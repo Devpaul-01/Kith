@@ -182,7 +182,7 @@ export default function MemberListPage() {
             to={`/app/members/${m.id}`}
             className="bg-white border border-border rounded-xl p-4 flex items-center gap-3 hover:border-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <Avatar src={m.avatar_url} name={m.display_name} size="md" />
+            <Avatar src={m.avatar_url} name={m.display_name} size="md" decorative />
             <div className="flex-1 min-w-0">
               <p className="font-medium text-text-primary text-sm truncate">{m.display_name}</p>
               {m.email && <p className="text-xs text-text-secondary truncate">{m.email}</p>}

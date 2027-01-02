@@ -24,6 +24,7 @@ import type { Task } from '@/types/models';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Avatar } from '@/components/ui/Avatar';
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,12 @@ function TaskCard({
           <p className="text-xs text-text-secondary mt-0.5 line-clamp-2">{task.description}</p>
         )}
         <div className="flex items-center flex-wrap gap-3 mt-2 text-xs text-text-secondary">
-          {task.assigned_to_name && <span>👤 {task.assigned_to_name}</span>}
+          {task.assigned_to_name && (
+            <span className="inline-flex items-center gap-1.5">
+              <Avatar src={task.assigned_to_avatar_url} name={task.assigned_to_name} size="xs" decorative />
+              {task.assigned_to_name}
+            </span>
+          )}
           {task.due_date          && <span>📅 {formatDate(task.due_date)}</span>}
           {hasProofs              && <span>📎 {task.proofs!.length} proof{task.proofs!.length !== 1 ? 's' : ''}</span>}
           {task.completion_note   && <span className="italic truncate max-w-[180px]">"{task.completion_note}"</span>}
@@ -464,7 +470,10 @@ export default function ContainerTasksPage() {
               {detailTask.assigned_to_name && (
                 <div>
                   <p className="text-xs text-text-secondary uppercase tracking-wide mb-0.5">Assigned to</p>
-                  <p>{detailTask.assigned_to_name}</p>
+                  <p className="flex items-center gap-2">
+                    <Avatar src={detailTask.assigned_to_avatar_url} name={detailTask.assigned_to_name} size="xs" decorative />
+                    {detailTask.assigned_to_name}
+                  </p>
                 </div>
               )}
               {detailTask.due_date && (
@@ -567,7 +576,10 @@ export default function ContainerTasksPage() {
             <div className="rounded-lg bg-surface-alt px-4 py-3 text-sm">
               <p className="font-medium text-text-primary">{confirmTask.title}</p>
               {confirmTask.assigned_to_name && (
-                <p className="text-text-secondary text-xs mt-0.5">Completed by {confirmTask.assigned_to_name}</p>
+                <p className="flex items-center gap-1.5 text-text-secondary text-xs mt-1">
+                  Completed by <Avatar src={confirmTask.assigned_to_avatar_url} name={confirmTask.assigned_to_name} size="xs" decorative />
+                  {confirmTask.assigned_to_name}
+                </p>
               )}
               {confirmTask.completion_note && (
                 <p className="text-text-secondary text-xs italic mt-1">"{confirmTask.completion_note}"</p>
