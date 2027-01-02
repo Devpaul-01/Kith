@@ -13,7 +13,7 @@ const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_C
 const result = { axe: {}, overflow: [], smallTargets: {}, unlabelled: {}, focus: {}, skipped: [] };
 
 async function open(viewport = { width: 1440, height: 900 }) {
-  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: viewport.width < 500, isMobile: viewport.width < 500 });
   await ctx.route('https://fonts.googleapis.com/**', async (route) => {
     if (!FONT_DIR) return route.abort();
     const css = await Promise.all([400, 500, 600, 700, 800].map(async (w) => `@font-face{font-family:'Plus Jakarta Sans';font-weight:${w};src:url(data:font/woff2;base64,${(await readFile(`${FONT_DIR}/plus-jakarta-sans-latin-${w}-normal.woff2`)).toString('base64')}) format('woff2')}`));
