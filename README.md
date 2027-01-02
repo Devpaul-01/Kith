@@ -472,3 +472,5 @@ The frontend is an installable Progressive Web App with Firebase Cloud Messaging
 Further reading: [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design and every documented trade-off, and [PRODUCT_OVERVIEW.md](PRODUCT_OVERVIEW.md) for the complete feature and product-decision reference.
 
 ## License
+
+Copyright (c) 2026 Ogunsola Toluwase Paul. All Rights Reserved. No permission is granted to use, copy, modify or distribute this code without prior written permission. See [LICENSE](LICENSE).
